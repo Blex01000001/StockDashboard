@@ -1,5 +1,8 @@
 ﻿// StockCompare.razor.js
 
+// 事件標記共用函式 (版本參數沿用本檔網址的 ?v=)
+const { EVENT_COLOR, eventMarkLineData, eventTooltipHtml } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
+
 // 使用者設定的預設股票代號：存在瀏覽器 localStorage (只在這台電腦的這個瀏覽器有效；讀寫失敗時安靜略過)
 export function loadDefaultIds(key) {
     try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
@@ -9,7 +12,8 @@ export function saveDefaultIds(key, value) {
     try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
 }
 
-export function renderCompareChart(containerId, chartData) {
+// events：事件標記 (已對齊到這張圖的時間軸)，不顯示時傳空陣列
+export function renderCompareChart(containerId, chartData, events) {
     const chartDom = document.getElementById(containerId);
     if (!chartDom) return;
 
@@ -30,6 +34,14 @@ export function renderCompareChart(containerId, chartData) {
             lineStyle: { width: 1 }
         };
     });
+
+    // 事件的垂直虛線掛在一條沒有資料、不在圖例的 series 上 (不會因為某檔被圖例關閉而消失)
+    if (events?.length) {
+        seriesConfig.push({
+            type: 'line', data: chartData.timeline.map(() => null), silent: true, tooltip: { show: false },
+            markLine: { silent: true, symbol: 'none', lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 }, data: eventMarkLineData(events) }
+        });
+    }
 
     const option = {
         title: {
@@ -55,7 +67,7 @@ export function renderCompareChart(containerId, chartData) {
                             <span style="color:${color}; font-weight:bold;">${p.value > 0 ? '+' : ''}${p.value}%</span>
                         </div>`;
                 });
-                return html;
+                return html + eventTooltipHtml(events, params[0].name);
             }
         },
         legend: {

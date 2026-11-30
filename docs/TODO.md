@@ -6,10 +6,11 @@
 ## 待辦
 
 1. 【使用者】原油歷史只有一年（oilpriceapi 免費版）：已加「原油 (Yahoo)」附圖（`BZ=F` 收盤價，2007 年起日線；確認 `period1/period2&interval=1d` 回日線）。請到 `/stock-update` 按「同步 Yahoo 原油」，在技術圖表同時勾兩個原油附圖，比較與 oilpriceapi（當日均價）差多少、也可對照 TradingView UKOIL，再決定：只用 Yahoo 補更早的歷史、整個取代，或維持現狀（決定後刪掉不用的那條附圖與程式）。
-2. 【使用者】在自己的電腦實際測試「同步原油價格」、「同步費半」（Yahoo 為非官方 API，可能被擋；同步後用 TradingView 對照幾個日期的 SOX 收盤）與原油卡片上的「開啟 appsettings.json／資料夾」按鈕（Windows 應開記事本、檔案總管，沙盒無法驗證；`appsettings.json` 填 `OilPrice:ApiKey`，貼過 Key 的話建議重新產生）、「更新股票清單」「三大法人同步（證交所、FinMind）」「除權除息同步（FinMind，先同步 2330、0050，對照幾個除息日的前收盤與參考價；`reference_price` 在含現增或配股的『權』是否為真正的參考價尚未驗證）」能連線成功（沙盒連不到；FinMind 先同步 1～2 檔），並確認 stock.db 沒有既存的 `PriceSyncLog`／`StockExRightEvent`（使用者 stock.db 的舊 `StockCorporateAction` 表程式碼未使用、可自行刪除；本專案的表因此改名）／`OilPriceDaily`／`MarketIndexDaily`／`FinMindSyncLog`／`InstitutionalDaily`／`InstitutionalSyncLog` 同名表。
+2. 【使用者】在自己的電腦實際測試「同步原油價格」、「同步費半」（Yahoo 為非官方 API，可能被擋；同步後用 TradingView 對照幾個日期的 SOX 收盤）與原油卡片上的「開啟 appsettings.json／資料夾」按鈕（Windows 應開記事本、檔案總管，沙盒無法驗證；`appsettings.json` 填 `OilPrice:ApiKey`，貼過 Key 的話建議重新產生）、「更新股票清單」「三大法人同步（證交所、FinMind）」「除權除息同步（FinMind，先同步 2330、0050，對照幾個除息日的前收盤與參考價；`reference_price` 在含現增或配股的『權』是否為真正的參考價尚未驗證）」能連線成功（沙盒連不到；FinMind 先同步 1～2 檔），並確認 stock.db 沒有既存的 `PriceSyncLog`／`StockExRightEvent`（使用者 stock.db 的舊 `StockCorporateAction` 表程式碼未使用、可自行刪除；本專案的表因此改名）／`OilPriceDaily`／`MarketIndexDaily`／`FinMindSyncLog`／`InstitutionalDaily`／`InstitutionalSyncLog`／`ChartEvent` 同名表。
 3. 【先討論】還原股價：型態掃描與技術圖表已有「還原股價」開關（型態掃描預設還原、技術圖表預設原始價）；`/stock-compare` 也已有開關（預設原始價）；尚未做：技術圖表預設是否也改還原價、還原價與看盤軟體的對照（TWSE 參考價含現增／配股的『權』是否正確）。
 4. 【使用者】實測「依產業別批次同步日線」：先輸入 24（半導體業，約 94 檔），確認證交所日線最早能追到哪一年、是否被封鎖（被封鎖會自動停止，隔天再按一次續跑）、`StockList` 的產業別代碼與預期相符；再試型態掃描頁的「產業別」下拉（選了會把該產業全部代號帶入股票清單，產業名稱對照見 `Models/IndustryOption.cs`，不確定的代碼請對照證交所公布的產業別）。
 5. 【使用者】實測最近新增的功能（沙盒連不到證交所／Yahoo，只驗證過畫面與測試）：日線卡片輸入多檔（如 `006208,00981A,00991A`）、`/stock-compare` 的「更新並比較」與「設為預設」、產業別下拉的「ETF」選項（要先按「更新股票清單」）、依產業別與 ETF 的 FinMind 三大法人／除權除息同步、側邊欄收合按鈕；有不順手的地方再告訴我。
+6. 【使用者】實測事件標記（沙盒只用測試資料驗證過畫面）：在自己的 stock.db 開 `/chart-events` 確認預設三筆都在、新增一筆綁個股的事件（如代號 2330）再到技術圖表與 `/stock-compare` 確認橘黃虛線位置（非交易日是否標在下一個交易日）、「顯示事件標記」勾選有效；有不順手（標題重疊、想要編輯功能、想貫穿附圖）再告訴我。
 
 ## 已知問題／限制
 
@@ -24,6 +25,7 @@
 - FinMind 匿名請求額度未查證（印象約每小時 300 次）；三大法人每檔 2 個請求、除權除息每檔 1 個，一次同步太多檔可能達上限而自動停止。
 - 布林通道（勾「顯示均線」旁的選項）只在技術圖表頁實機驗證過外觀；型態掃描小卡共用同一段繪圖程式，但尚未實機看過。
 - 型態小卡的費半列只驗證過列高與「尚無費半資料」提示，有資料的小卡畫面尚未實機看過（測試資料的日期不重疊）。
+- 事件標記只畫在技術圖表的 K 線主圖（不貫穿附圖）；型態掃描小卡沒有；管理頁只能新增／刪除（要改就刪掉重建）；日期很近的事件標題會互相重疊（滑到該日看完整說明）。
 - 整頁的手機寬度版面都沒測過；視窗很窄時技術圖表 K 線上方那一行可能放不下。
 
 ## 想法

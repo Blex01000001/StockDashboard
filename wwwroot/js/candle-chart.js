@@ -259,6 +259,43 @@ export function infoTexts(candles, subs, settings, visibleMas, index, widths) {
 }
 export const infoRich = () => RICH;
 
+// ── 事件標記 (使用者自訂事件，例如「對等關稅」；兩個圖表頁共用) ──
+// events：[{ date (對齊後的交易日), eventDate (事件原日期), title, note }]，C# 已依股票篩選並對齊到下一個交易日
+export const EVENT_COLOR = '#ffa726';   // 橘黃色虛線 (使用者指定)
+
+export function escapeHtml(text) {
+    return String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+// 依對齊後的日期分組：Map<date, events[]>
+export function groupEventsByDate(events) {
+    const map = new Map();
+    for (const e of events || []) {
+        if (!map.has(e.date)) map.set(e.date, []);
+        map.get(e.date).push(e);
+    }
+    return map;
+}
+
+// markLine 的資料項：每個日期一條橘黃色虛線，頂端只顯示簡短標題 (同一天多個事件用「、」相連)
+export function eventMarkLineData(events) {
+    return [...groupEventsByDate(events)].map(([date, list]) => ({
+        xAxis: date,
+        lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 },
+        label: { show: true, formatter: list.map(e => e.title).join('、'), position: 'end', color: EVENT_COLOR, fontSize: 10 }
+    }));
+}
+
+// 提示框用的事件說明 HTML (該日沒有事件回傳空字串)
+export function eventTooltipHtml(events, date) {
+    const list = groupEventsByDate(events).get(date);
+    if (!list) return '';
+    return list.map(e => {
+        const moved = e.eventDate && e.eventDate !== e.date ? `（事件日 ${escapeHtml(e.eventDate)}）` : '';
+        return `<div style="color:${EVENT_COLOR};">📌 ${escapeHtml(e.title)}${moved}${e.note ? `<br/><span style="color:#d1d4dc;">${escapeHtml(e.note)}</span>` : ''}</div>`;
+    }).join('');
+}
+
 // K 線區 (高度固定) + 附圖依序疊在下方，所有 grid 共用同一條時間軸
 // layout：{ top, candleHeight, subLegend, subHeight, left, right }；mainSeries：K 線 series (可帶頁面自己的標記)
 // tooltipTitle(c)：提示框標題；dateFormatter：最下方日期標籤格式；maLegend：均線圖例的位置

@@ -1,5 +1,8 @@
 ﻿using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using StockDashboard.Models;
+using StockDashboard.Repositories.Implements;
+using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
 
 namespace StockDashboard.Components.Pages
@@ -14,6 +17,13 @@ namespace StockDashboard.Components.Pages
         private IJSRuntime JSRuntime { get; set; } = default!;
 
         private IJSObjectReference? _jsModule;
+
+        [Inject]
+        private IChartEventRepository EventRepository { get; set; } = default!;
+
+        // 最近一次比較的結果與適用事件：切換「顯示事件標記」時用它重畫，不重新計算
+        private CompareChartResult? _lastChart;
+        private List<StockDashboard.Models.Entities.ChartEventEntity> _lastEvents = new();
 
         [Inject]
         private IPriceSyncService PriceSync { get; set; } = default!;
@@ -31,6 +41,7 @@ namespace StockDashboard.Components.Pages
         public string StockIdsInput { get; set; } = FallbackIds;
         public int SelectedDays { get; set; } = 20;
         public bool Adjusted { get; set; }   // 是否用還原股價算報酬率
+        public bool ShowEvents { get; set; } = true;   // 是否在圖上標出事件日期
         public string Message { get; set; } = string.Empty;
         public bool IsBusy { get; private set; }
         private bool _isLoading = false;
@@ -161,7 +172,9 @@ namespace StockDashboard.Components.Pages
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                     "import", AssetVersion.Module("./Components/Pages/StockCompare.razor.js"));
 
-                await _jsModule.InvokeVoidAsync("renderCompareChart", "compare-chart-container", chartData);
+                _lastChart = chartData;
+                _lastEvents = await EventRepository.GetForStocksOrEmptyAsync(stockIds);
+                await RenderAsync();
             }
             catch (Exception ex)
             {
@@ -171,6 +184,25 @@ namespace StockDashboard.Components.Pages
             {
                 _isLoading = false;
             }
+        }
+
+        // 開關事件標記：用最近一次的比較結果重畫
+        private async Task OnShowEventsChanged(ChangeEventArgs e)
+        {
+            ShowEvents = e.Value is true;
+            if (_lastChart == null) return;
+            try { await RenderAsync(); }
+            catch (Exception ex) { Message = $"圖表渲染失敗: {ex.Message}"; }
+        }
+
+        // 畫圖：事件對齊到這張圖的時間軸 (不是交易日時標在下一個交易日)
+        private async Task RenderAsync()
+        {
+            if (_lastChart == null) return;
+            _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
+                "import", AssetVersion.Module("./Components/Pages/StockCompare.razor.js"));
+            var markers = ShowEvents ? ChartEventAligner.Align(_lastEvents, _lastChart.Timeline) : new();
+            await _jsModule.InvokeVoidAsync("renderCompareChart", "compare-chart-container", _lastChart, markers);
         }
 
         public async ValueTask DisposeAsync()

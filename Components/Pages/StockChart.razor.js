@@ -2,7 +2,7 @@
 // 附圖定義與組圖程式在 wwwroot/js/candle-chart.js (與型態掃描小卡共用)
 
 // 版本參數沿用本檔網址的 ?v=，讓共用檔也跟著更新 (避免瀏覽器沿用快取中的舊版)
-const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
+const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, groupEventsByDate } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
 const LAYOUT = {
@@ -122,10 +122,45 @@ function bindSubDrag(dom, subs, dotNetRef) {
     dom.append(layer);
 }
 
+// ── 事件說明框 ──
+// 這張圖的提示框內容已改顯示在上方資訊列，所以事件的完整說明另外用一個小框：滑到有事件的那一天才出現 (K 線區右上角)
+function ensureEventTip(dom) {
+    let el = dom.querySelector('.event-tip');
+    if (!el) {
+        el = document.createElement('div');
+        el.className = 'event-tip';
+        Object.assign(el.style, {
+            position: 'absolute', right: (LAYOUT.right + 8) + 'px', top: (LAYOUT.top + 4) + 'px', maxWidth: '360px', display: 'none',
+            padding: '6px 10px', background: 'rgba(30, 34, 45, 0.92)', border: `1px solid ${EVENT_COLOR}`, borderRadius: '4px',
+            color: '#d1d4dc', fontSize: '12px', lineHeight: '1.5', pointerEvents: 'none', zIndex: '6'
+        });
+        dom.append(el);
+    }
+    return el;
+}
+
+function showEventTip(dom, byDate, date) {
+    const el = ensureEventTip(dom);
+    const list = date ? byDate.get(date) : null;
+    if (!list) { el.style.display = 'none'; return; }
+    el.replaceChildren(...list.map(e => {
+        const row = document.createElement('div');
+        const title = document.createElement('div');
+        title.style.color = EVENT_COLOR;
+        const moved = e.eventDate && e.eventDate !== e.date ? `（事件日 ${e.eventDate}）` : '';
+        title.textContent = `📌 ${e.title}${moved}`;
+        row.append(title);
+        if (e.note) { const note = document.createElement('div'); note.textContent = e.note; row.append(note); }
+        return row;
+    }));
+    el.style.display = 'block';
+}
+
 // candles：PatternCandle 陣列 (camelCase)；visibleMas：預設顯示的均線名稱；subCharts：附圖 (依序)；settings：指標參數
 // focusDate：要標示的日期 (從型態掃描小卡開啟時)，沒有則為 null
 // dotNetRef：頁面的 DotNetObjectReference (拖曳標題列重排附圖時回呼 OnSubChartMoved)
-export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef) {
+// events：事件標記 (已對齊到這張圖的交易日)，不顯示時傳空陣列
+export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events) {
     const dom = document.getElementById(containerId);
     if (!dom) return;
     const subs = (subCharts || []).filter(s => SUB_CHARTS[s]);
@@ -149,16 +184,22 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     chart.__viewKey = viewKey;
     bindResize(dom, chart);
 
+    // 主圖上的垂直虛線：型態成立日 (黃) + 事件標記 (橘黃)
+    const markLines = [
+        ...(focusDate && candles.some(c => c.date === focusDate) ? [{ xAxis: focusDate }] : []),
+        ...eventMarkLineData(events)
+    ];
+    const eventsByDate = groupEventsByDate(events);
     const option = buildStackedOption({
         candles, subs, settings: settings || {}, layout: LAYOUT,
         mainSeries: {
             type: 'candlestick',
             data: candles.map(c => [c.open, c.close, c.low, c.high]),
             itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
-            markLine: focusDate && candles.some(c => c.date === focusDate) ? {
+            markLine: markLines.length ? {
                 silent: true, symbol: 'none', lineStyle: { color: FOCUS_COLOR, type: 'dashed', width: 1 },
                 label: { show: true, formatter: '型態成立', position: 'end', color: FOCUS_COLOR, fontSize: 10 },
-                data: [{ xAxis: focusDate }]
+                data: markLines
             } : undefined
         },
         tooltipTitle: c => `日期：${c.date}${c.date === focusDate ? '（型態成立）' : ''}`,
@@ -194,9 +235,10 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     chart.on('updateAxisPointer', e => {
         const v = e.axesInfo?.[0]?.value;
         const idx = typeof v === 'number' ? v : candles.findIndex(c => c.date === v);
-        if (idx >= 0 && idx < candles.length) showInfo(idx);
+        if (idx >= 0 && idx < candles.length) { showInfo(idx); showEventTip(dom, eventsByDate, candles[idx].date); }
     });
-    chart.on('globalout', () => showInfo(chart.__info.defaultIndex));
+    chart.on('globalout', () => { showInfo(chart.__info.defaultIndex); showEventTip(dom, eventsByDate, null); });
+    showEventTip(dom, eventsByDate, null);
     bindSubDrag(dom, subs, dotNetRef);
 }
 

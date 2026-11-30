@@ -50,6 +50,7 @@ const STATES = [
   ['m_alert', async p => { await p.fill('.dashboard-panel input', ''); await clickMain(p); }],
   ['m_drawn', async p => { await p.fill('.dashboard-panel input', '2330,0050'); await clickMain(p, 1500); }],
   ['m_focus', async p => { await p.focus('.dashboard-panel select'); }],
+  ['e_init', async p => { await go(p, 'chart-events'); }],
   ['u_init', async p => { await go(p, 'stock-update'); }],
   ['u_error', async p => { const c = p.locator('.card-box').nth(0); await c.locator('input').fill(''); await c.locator('button').click(); await p.waitForTimeout(600); }],
   ['u_finmind_error', async p => { const c = p.locator('.card-box', { hasText: '三大法人（個股' }); await c.locator('input[type=text]').fill(''); await c.locator('button').first().click(); await p.waitForTimeout(600); }],

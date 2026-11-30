@@ -1,0 +1,127 @@
+/* 新增事件的表單：輸入框沒有放大鏡圖示，覆寫共用 .dark-input 的寬度與左側 padding */
+.event-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 12px;
+    margin-top: 12px;
+}
+
+.event-form .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.event-form .field-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.event-form .dark-input {
+    padding: 10px;
+    width: 200px;
+    color-scheme: dark;
+}
+
+.event-form .date-input {
+    width: 160px;
+}
+
+/* 共用樣式隱藏了輸入框的下拉箭頭／日曆圖示，日期欄要保留日曆圖示才能點選 */
+.event-form .date-input::-webkit-calendar-picker-indicator {
+    display: block !important;
+    cursor: pointer;
+}
+
+.event-form .stock-input {
+    width: 140px;
+}
+
+.event-form .note-field {
+    flex: 1 1 260px;
+}
+
+.event-form .note-field .dark-input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.event-form .add-btn {
+    height: 40px;
+}
+
+.hint {
+    margin: 10px 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+/* 事件清單 */
+.event-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 0.85rem;
+}
+
+.event-table th,
+.event-table td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.event-table th {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.event-table .col-date {
+    white-space: nowrap;
+    width: 110px;
+}
+
+.event-table .col-title {
+    color: #ffa726;   /* 與圖上的虛線同色 */
+}
+
+.event-table .col-stock {
+    white-space: nowrap;
+    width: 100px;
+}
+
+.event-table .col-action {
+    white-space: nowrap;
+    text-align: right;
+    width: 150px;
+}
+
+.event-table .empty {
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.del-btn {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+    .del-btn:hover {
+        border-color: var(--text-muted);
+    }
+
+    .del-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .del-btn.confirm {
+        border-color: #ff4a5a;
+        color: #ff4a5a;
+    }

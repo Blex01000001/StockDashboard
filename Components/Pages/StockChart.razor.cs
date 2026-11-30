@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using StockDashboard.Models.Entities;
+using StockDashboard.Repositories.Implements;
+using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
 
 namespace StockDashboard.Components.Pages
@@ -16,6 +19,7 @@ namespace StockDashboard.Components.Pages
         [Inject] private IStockChartService ChartService { get; set; } = default!;
         [Inject] private StockChartState State { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+        [Inject] private IChartEventRepository EventRepository { get; set; } = default!;
 
         public string Message { get; set; } = string.Empty;
         private bool _isLoading = false;
@@ -32,7 +36,8 @@ namespace StockDashboard.Components.Pages
                 await LoadAsync(QueryDate);
                 return;
             }
-            // 從其他頁面切回來時，重畫上次的圖表
+            // 從其他頁面切回來時，重畫上次的圖表 (事件可能在「事件標記」頁改過，重新查一次)
+            if (State.Data != null) State.Events = await EventRepository.GetForStocksOrEmptyAsync(new[] { State.TargetStockId.Trim() });
             _chartNeedsRender = State.Data != null;
         }
 
@@ -44,6 +49,13 @@ namespace StockDashboard.Components.Pages
         {
             State.Adjusted = e.Value is true;
             return State.Data == null ? Task.CompletedTask : LoadAsync(State.FocusDate);
+        }
+
+        // 開關事件標記：用已載入的資料重畫
+        protected void OnShowEventsChanged(ChangeEventArgs e)
+        {
+            State.ShowEvents = e.Value is true;
+            if (State.Data != null) _chartNeedsRender = true;
         }
 
         // 改顯示筆數：用已載入的完整日線重切範圍，不查資料庫
@@ -93,6 +105,7 @@ namespace StockDashboard.Components.Pages
 
                 Message = string.Empty;
                 State.Data = data;
+                State.Events = await EventRepository.GetForStocksOrEmptyAsync(new[] { stockId });
                 _chartNeedsRender = true;
             }
             catch (Exception ex)
@@ -123,7 +136,7 @@ namespace StockDashboard.Components.Pages
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                     "import", AssetVersion.Module("./Components/Pages/StockChart.razor.js"));
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
-                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this));
+                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers());
             }
             catch (JSDisconnectedException)
             {
@@ -135,6 +148,12 @@ namespace StockDashboard.Components.Pages
                 StateHasChanged();
             }
         }
+
+        // 事件標記：對齊到目前顯示的交易日 (不是交易日時標在下一個交易日)；開關關閉時不畫
+        private List<ChartEventMarker> EventMarkers() =>
+            !State.ShowEvents || State.Data == null
+                ? new List<ChartEventMarker>()
+                : ChartEventAligner.Align(State.Events, State.Data.Candles.Select(c => c.Date).ToList());
 
         // 在圖表上拖曳附圖標題列：把 dragged 移到 target 的位置 (與勾選列拖曳同一套規則)，勾選列順序一併更新
         [JSInvokable]

@@ -97,12 +97,28 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, ExDate)
             );
 
+            -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
+            CREATE TABLE IF NOT EXISTS ChartEvent (
+                Id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                EventDate TEXT NOT NULL,              -- yyyy-MM-dd，不是交易日時畫圖對齊到下一個交易日
+                Title     TEXT NOT NULL,              -- 圖上顯示的簡短標題
+                Note      TEXT,                       -- 完整說明
+                StockId   TEXT                        -- 空 = 全部股票
+            );
+
             CREATE TABLE IF NOT EXISTS StockNameList (
                 StockId   TEXT NOT NULL PRIMARY KEY,
                 StockName TEXT NOT NULL,
                 Market    TEXT NOT NULL DEFAULT 'TWSE',  -- TWSE = 上市；預留 TPEx = 上櫃
                 UpdatedAt TEXT NOT NULL                  -- yyyy-MM-dd HH:mm:ss
             );";
+
+        // 使用者指定的預設事件 (全部股票都顯示)
+        private const string SeedChartEventsSql = @"
+            INSERT INTO ChartEvent (EventDate, Title, Note, StockId) VALUES
+                ('2025-04-07', '對等關稅 32%', '川普宣布對台灣課徵高達 32% 的對等關稅', NULL),
+                ('2026-02-28', '美國打擊伊朗', '美國打擊伊朗', NULL),
+                ('2026-11-12', '黃仁勳辭職', '黃仁勳宣布辭職', NULL);";
 
         public static async Task InitializeAsync(IConfiguration configuration, ILogger logger)
         {
@@ -117,7 +133,12 @@ namespace StockDashboard.Repositories
             {
                 using var connection = new SqliteConnection(connectionString);
                 await connection.OpenAsync();
+
+                // ChartEvent 只在「第一次建立」時寫入預設事件 (之後使用者刪光也不會再補回來)
+                bool chartEventExisted = await connection.ExecuteScalarAsync<long>(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'ChartEvent'") > 0;
                 await connection.ExecuteAsync(CreateTablesSql);
+                if (!chartEventExisted) await connection.ExecuteAsync(SeedChartEventsSql);
 
                 // 印出實際使用的資料庫檔案，方便確認連到的是哪一個 stock.db
                 logger.LogInformation("SQLite 資料庫：{DataSource}", connection.DataSource);

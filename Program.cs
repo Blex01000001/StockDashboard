@@ -60,6 +60,7 @@ builder.Services.AddScoped<IStockNameRepository, StockNameRepository>();
 builder.Services.AddScoped<IInstitutionalRepository, InstitutionalRepository>();
 builder.Services.AddScoped<IOilPriceRepository, OilPriceRepository>();
 builder.Services.AddScoped<IMarketIndexRepository, MarketIndexRepository>();
+builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
 builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
