@@ -41,6 +41,29 @@ public class ChartEventAlignerTests
         Assert.Empty(ChartEventAligner.Align(new[] { Event("2026-03-02") }, Array.Empty<string>()));
     }
 
+    private static MarketIndexEntity Taiex(string date, double close) =>
+        new() { Code = "TWII", TradeDate = date, Open = close, High = close, Low = close, Close = close };
+
+    [Fact]
+    public void 當天大盤漲跌幅_收盤對前一個指數交易日_小數1位()
+    {
+        // 週六事件對齊到 03-02：大盤 02-27 收 20000、03-02 收 18060 → -9.7%
+        var taiex = new[] { Taiex("2026-02-26", 19000), Taiex("2026-02-27", 20000), Taiex("2026-03-02", 18060), Taiex("2026-03-03", 19000) };
+        var markers = ChartEventAligner.Align(new[] { Event("2026-02-28"), Event("2026-03-03") }, Dates, taiex);
+
+        Assert.Equal(new double?[] { -9.7, 5.2 }, markers.Select(m => m.TwiiChangePct));
+    }
+
+    [Fact]
+    public void 大盤沒有該日資料_或是第一筆沒有前一日_或沒給大盤資料_漲跌幅為null()
+    {
+        var taiex = new[] { Taiex("2026-02-25", 100), Taiex("2026-02-27", 110) };   // 02-26 沒有資料
+        var markers = ChartEventAligner.Align(new[] { Event("2026-02-25"), Event("2026-02-26"), Event("2026-02-27") }, Dates, taiex);
+        Assert.Equal(new double?[] { null, null, 10.0 }, markers.Select(m => m.TwiiChangePct));   // 02-27 的前一個指數交易日是 02-25
+
+        Assert.Null(Assert.Single(ChartEventAligner.Align(new[] { Event("2026-02-27") }, Dates)).TwiiChangePct);
+    }
+
     [Fact]
     public void 同一天多個事件_全部保留_依日期排序()
     {

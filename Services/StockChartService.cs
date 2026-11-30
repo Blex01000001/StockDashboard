@@ -83,7 +83,8 @@ namespace StockDashboard.Services
             var data = Build(full, count, indicators, Array.Empty<InstitutionalDailyEntity>(),
                 await _oilPriceRepository.GetAllOrEmptyAsync(OilPriceApiClient.BrentCode),
                 code == MarketIndexApiClient.SoxCode ? null : await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.SoxCode),
-                await _oilPriceRepository.GetAllOrEmptyAsync(YahooOilSyncService.Code));
+                await _oilPriceRepository.GetAllOrEmptyAsync(YahooOilSyncService.Code),
+                rows);   // 事件標記的「當天大盤漲跌幅」要用 (指數自己當主圖時 TWII 附圖是隱藏的)
             data.Label = label;
             return data;
         }

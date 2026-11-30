@@ -294,13 +294,29 @@ export function groupEventsByDate(events) {
     return map;
 }
 
-// markLine 的資料項：每個日期一條橘黃色虛線，頂端只顯示簡短標題 (同一天多個事件用「、」相連)
+// 當天大盤漲跌幅 (C# ChartEventAligner 算好的 twiiChangePct)：例如「台股加權🔺9.7%」；沒有資料回傳 null。漲紅跌綠 (台股配色)
+export function changeInfo(e) {
+    const pct = e.twiiChangePct;
+    if (pct == null) return null;
+    const mark = pct > 0 ? '🔺' : pct < 0 ? '🔻' : '▬';
+    return { text: `台股加權${mark}${Math.abs(pct).toFixed(1)}%`, color: pct > 0 ? UP : pct < 0 ? DOWN : '#d1d4dc', style: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
+}
+
+// markLine 的資料項：每個日期一條橘黃色虛線，頂端顯示簡短標題 (同一天多個事件用「、」相連) 與當天大盤漲跌幅
 export function eventMarkLineData(events) {
-    return [...groupEventsByDate(events)].map(([date, list]) => ({
-        xAxis: date,
-        lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 },
-        label: { show: true, formatter: list.map(e => e.title).join('、'), position: 'end', color: EVENT_COLOR, fontSize: 10 }
-    }));
+    return [...groupEventsByDate(events)].map(([date, list]) => {
+        const title = list.map(e => e.title).join('、').replace(/[{}]/g, '');   // 大括號是 rich text 的語法
+        const change = changeInfo(list.find(e => e.twiiChangePct != null) ?? list[0]);   // 同一天的漲跌幅都一樣
+        return {
+            xAxis: date,
+            lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 },
+            label: {
+                show: true, position: 'end', color: EVENT_COLOR, fontSize: 10,
+                formatter: `{ev|${title}}` + (change ? ` {${change.style}|${change.text}}` : ''),
+                rich: { ev: { color: EVENT_COLOR, fontSize: 10 }, up: { color: UP, fontSize: 10 }, down: { color: DOWN, fontSize: 10 }, flat: { color: '#d1d4dc', fontSize: 10 } }
+            }
+        };
+    });
 }
 
 // 提示框用的事件說明 HTML (該日沒有事件回傳空字串)
@@ -309,7 +325,8 @@ export function eventTooltipHtml(events, date) {
     if (!list) return '';
     return list.map(e => {
         const moved = e.eventDate && e.eventDate !== e.date ? `（事件日 ${escapeHtml(e.eventDate)}）` : '';
-        return `<div style="color:${EVENT_COLOR};">📌 ${escapeHtml(e.title)}${moved}${e.note ? `<br/><span style="color:#d1d4dc;">${escapeHtml(e.note)}</span>` : ''}</div>`;
+        const change = changeInfo(e);
+        return `<div style="color:${EVENT_COLOR};">📌 ${escapeHtml(e.title)}${moved}${change ? `　<span style="color:${change.color};">${change.text}</span>` : ''}${e.note ? `<br/><span style="color:#d1d4dc;">${escapeHtml(e.note)}</span>` : ''}</div>`;
     }).join('');
 }
 

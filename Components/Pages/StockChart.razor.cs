@@ -153,7 +153,7 @@ namespace StockDashboard.Components.Pages
         private List<ChartEventMarker> EventMarkers() =>
             !State.ShowEvents || State.Data == null
                 ? new List<ChartEventMarker>()
-                : ChartEventAligner.Align(State.Events, State.Data.Candles.Select(c => c.Date).ToList());
+                : ChartEventAligner.Align(State.Events, State.Data.Candles.Select(c => c.Date).ToList(), State.Data.Twii);
 
         // 在圖表上拖曳附圖標題列：把 dragged 移到 target 的位置 (與勾選列拖曳同一套規則)，勾選列順序一併更新
         [JSInvokable]

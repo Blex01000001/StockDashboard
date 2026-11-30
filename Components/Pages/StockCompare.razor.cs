@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using StockDashboard.Models;
+using StockDashboard.Repositories;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
@@ -21,9 +22,13 @@ namespace StockDashboard.Components.Pages
         [Inject]
         private IChartEventRepository EventRepository { get; set; } = default!;
 
+        [Inject]
+        private IMarketIndexRepository MarketIndexRepository { get; set; } = default!;
+
         // 最近一次比較的結果與適用事件：切換「顯示事件標記」時用它重畫，不重新計算
         private CompareChartResult? _lastChart;
         private List<StockDashboard.Models.Entities.ChartEventEntity> _lastEvents = new();
+        private List<StockDashboard.Models.Entities.MarketIndexEntity> _lastTaiex = new();   // 事件旁的「台股加權漲跌幅」用
 
         [Inject]
         private IPriceSyncService PriceSync { get; set; } = default!;
@@ -174,6 +179,7 @@ namespace StockDashboard.Components.Pages
 
                 _lastChart = chartData;
                 _lastEvents = await EventRepository.GetForStocksOrEmptyAsync(stockIds);
+                _lastTaiex = (await MarketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.TwiiCode)).ToList();
                 await RenderAsync();
             }
             catch (Exception ex)
@@ -201,7 +207,7 @@ namespace StockDashboard.Components.Pages
             if (_lastChart == null) return;
             _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                 "import", AssetVersion.Module("./Components/Pages/StockCompare.razor.js"));
-            var markers = ShowEvents ? ChartEventAligner.Align(_lastEvents, _lastChart.Timeline) : new();
+            var markers = ShowEvents ? ChartEventAligner.Align(_lastEvents, _lastChart.Timeline, _lastTaiex) : new();
             await _jsModule.InvokeVoidAsync("renderCompareChart", "compare-chart-container", _lastChart, markers);
         }
 
