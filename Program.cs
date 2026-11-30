@@ -90,6 +90,7 @@ builder.Services.AddSingleton<ICandlePattern, ThreeBlackCrowsPattern>();
 // 型態掃描頁的畫面狀態 (每個瀏覽器分頁一份，切換頁面後保留)
 builder.Services.AddScoped<PatternScanState>();
 builder.Services.AddScoped<StockChartState>();
+builder.Services.AddScoped<TaiexChartState>();
 
 var app = builder.Build();
 

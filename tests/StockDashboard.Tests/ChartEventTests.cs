@@ -132,3 +132,40 @@ public sealed class ChartEventRepositoryTests : IDisposable
         Assert.Empty(await repo.GetForStocksOrEmptyAsync(new[] { "2330" }));
     }
 }
+
+public sealed class IndexChartServiceTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    private StockChartService Service()
+    {
+        var c = _db.Configuration;
+        return new StockChartService(new StockPriceRepository(c), new StockNameRepository(c), new InstitutionalRepository(c),
+            new OilPriceRepository(c), new MarketIndexRepository(c), new StockCorporateActionRepository(c));
+    }
+
+    [Fact]
+    public async Task 加權指數頁_有資料時組成主圖_沒有資料回傳null()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var service = Service();
+        Assert.Null(await service.LoadIndexAsync("TWII", "加權指數", 0, new StockDashboard.Models.Patterns.IndicatorSettings()));
+
+        await new MarketIndexRepository(_db.Configuration).UpsertAsync(new[]
+        {
+            new MarketIndexEntity { Code = "TWII", TradeDate = "2026-11-02", Open = 100, High = 110, Low = 90, Close = 105, Volume = 7 },
+            new MarketIndexEntity { Code = "TWII", TradeDate = "2026-11-03", Open = 105, High = 120, Low = 100, Close = 118, Volume = 8 },
+            new MarketIndexEntity { Code = "SOX", TradeDate = "2026-11-02", Open = 1, High = 2, Low = 1, Close = 2 }   // 其他代號不混入
+        });
+
+        var data = await service.LoadIndexAsync("TWII", "加權指數", 0, new StockDashboard.Models.Patterns.IndicatorSettings());
+        Assert.NotNull(data);
+        Assert.Equal("加權指數", data!.Label);
+        Assert.Equal(new[] { "2026-11-02", "2026-11-03" }, data.Candles.Select(c => c.Date));
+        Assert.Equal(new[] { 105.0, 118.0 }, data.Candles.Select(c => c.Close));
+        Assert.Equal(8L, data.Candles[1].Volume);
+        Assert.Empty(data.Institutional);                    // 指數沒有三大法人
+        Assert.Equal(2.0, data.Candles[1].SoxClose);         // 費半附圖照常對齊 (美股 11-02 → 台股 11-03)；指數自己的代號不混入
+    }
+}

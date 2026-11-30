@@ -1,0 +1,40 @@
+/* 附圖、指標參數、均線：各自一個框，橫向排列在搜尋列下方 */
+.chart-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px 14px;
+    margin-top: 12px;
+}
+
+    /* 設定面板撐滿整列 */
+    .chart-options ::deep .options-panel {
+        flex: 1 1 100%;
+    }
+
+/* 還原股價勾選 */
+.search-box-container .adj-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+/* 顯示筆數下拉選單：沒有放大鏡圖示，覆寫共用 .dark-input 的寬度與左側 padding */
+.search-box-container .count-select {
+    width: auto;
+    flex-shrink: 0;
+    padding: 0 12px;
+    color-scheme: dark;
+}
+
+/* 標題與副標題「本機 SQLite 資料串接」放同一列 (使用者要求) */
+.panel-header {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+}

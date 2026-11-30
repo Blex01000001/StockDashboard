@@ -8,8 +8,9 @@
 | `Components/App.razor` | HTML 外殼、CSS/JS 載入 | 新增全域 CSS（要加 `?v=@AssetVersion.Value`） |
 | `wwwroot/favicon.svg`、`favicon.png` | 瀏覽器分頁圖示 📈（SVG 為 emoji 文字，PNG 是同圖的 64×64 備援；`App.razor` 的 `<link rel="icon">` 都加 `?v=`） | |
 | `Components/AssetVersion.cs` | 靜態檔版本號（MVID）；頁面 JS 模組用 `AssetVersion.Module(path)` 載入 | |
-| `Components/Layout/NavMenu.razor` | 側邊欄：品牌標誌（SVG）、分組標題（資料／分析）、線條 SVG 圖示、底部「本機模式」狀態；連結順序：API 資料更新、K線技術圖表、K線型態掃描、多檔績效比較、事件標記；可收合（收合時標誌隱藏，只留圖示與切換按鈕） | 新增頁面時加連結（含 SVG 圖示） |
+| `Components/Layout/NavMenu.razor` | 側邊欄：品牌標誌（SVG）、分組標題（資料／分析）、線條 SVG 圖示、底部「本機模式」狀態；連結順序：API 資料更新、K線技術圖表、加權指數、K線型態掃描、多檔績效比較、事件標記；可收合（收合時標誌隱藏，只留圖示與切換按鈕） | 新增頁面時加連結（含 SVG 圖示） |
 | `Components/Pages/StockChart.*` | `/stock-chart` 技術圖表：K 線＋均線＋附圖（同型態掃描），寬度隨容器（`ResizeObserver`），顯示筆數可選，可縮放；`?id=&date=` 開啟並標示型態日（型態掃描小卡「技術圖表」連結）；狀態在 Scoped `StockChartState` | 圖表設定改 `.razor.js` |
+| `Components/Pages/TaiexChart.*` | `/taiex-chart` 加權指數頁：`MarketIndexDaily` 的 TWII 當主圖（`StockChartService.LoadIndexAsync`），**沿用技術圖表的 `StockChart.razor.js` 繪圖**與 `ChartDisplayOptions`（`HiddenSubCharts` 隱藏個股專用的三大法人與重複的加權指數附圖）；事件標記（全部股票的事件）、狀態在 Scoped `TaiexChartState`；預設不勾成交量（Yahoo 指數成交量單位不明）。圖表設定改 `StockChart.razor.js` 時兩頁一起變 | |
 | `Components/Pages/StockCompare.*` | `/stock-compare` 多檔 N 日滾動報酬率；「更新並比較」先用 `PriceSyncService.SyncManyAsync` 更新輸入代號近三個月日線再比較（更新失敗仍用現有資料比較並提示）；「設為預設」把股票代號存在瀏覽器 localStorage（`stockCompare.defaultIds`，只在這個瀏覽器有效），開頁自動帶入 | 圖表設定改 `.razor.js` |
 | `Components/Pages/ChartEvents.*` | `/chart-events` 事件標記管理：新增（日期、標題、說明、股票代號可空白）與刪除（按兩次確認）；清單顯示全部事件 | |
 | `Repositories/Implements/ChartEventRepository.cs` | `ChartEvent` 讀寫（`GetForStocksAsync` = 全部股票的事件 + 指定股票的事件）；`GetForStocksOrEmptyAsync` 失敗回傳空清單（事件只是附加顯示） | |

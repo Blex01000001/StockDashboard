@@ -1,0 +1,35 @@
+@page "/taiex-chart"
+
+<PageTitle>QUANT STACK | 加權指數</PageTitle>
+
+<div class="dashboard-panel panel-standard">
+    <div class="panel-header">
+        <h2 class="panel-title">🇹🇼 台灣加權指數</h2>
+        <span class="panel-subtitle">K 線＋均線＋附圖；資料到「API 資料更新」同步（Yahoo ^TWII）</span>
+    </div>
+
+    <div class="search-box-container">
+        <select class="dark-input count-select" value="@State.CandleCount" @onchange="OnCountChanged" title="顯示最近幾根 K 線（均線與指標都以完整歷史計算）">
+            @foreach (var (value, label) in StockDashboard.Services.StockChartState.CountOptions)
+            {
+                <option value="@value">@label</option>
+            }
+        </select>
+        <label class="adj-toggle" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
+            <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
+            <span>顯示事件標記</span>
+        </label>
+        <button @onclick="LoadAsync" class="action-btn">重新載入</button>
+    </div>
+
+    <div class="chart-options">
+        <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" Framed="true" HiddenSubCharts="StockDashboard.Services.TaiexChartState.HiddenSubCharts" />
+    </div>
+
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <div class="alert-box">⚠️ @Message</div>
+    }
+
+    <div id="taiex-chart-container" style="width: 100%; height: 500px; background-color: #1e222d; margin-top: 20px;"></div>
+</div>

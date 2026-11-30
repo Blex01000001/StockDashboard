@@ -26,6 +26,9 @@ namespace StockDashboard.Services
         // 查無日線時回傳 null；count = 0 表示全部
         // adjusted：true 時用還原股價 (依 StockExRightEvent 的除權息事件)
         Task<StockChartData?> LoadAsync(string stockId, int count, IndicatorSettings indicators, bool adjusted = false);
+
+        // 指數 (MarketIndexDaily，例如加權指數 TWII) 當主圖：沒有資料回傳 null；count = 0 表示全部
+        Task<StockChartData?> LoadIndexAsync(string code, string label, int count, IndicatorSettings indicators);
     }
 
     /// <summary>
@@ -67,6 +70,21 @@ namespace StockDashboard.Services
                 await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.TwiiCode));
             data.Label = (name == null ? stockId : $"{stockId} {name}") + (adjusted ? "（還原）" : "");
             data.Adjusted = adjusted;
+            return data;
+        }
+
+        public async Task<StockChartData?> LoadIndexAsync(string code, string label, int count, IndicatorSettings indicators)
+        {
+            var rows = (await _marketIndexRepository.GetAllAsync(code)).ToList();
+            if (rows.Count == 0) return null;
+            var full = rows.Select(r => new StockDataPoint { Date = r.TradeDate, Open = r.Open, High = r.High, Low = r.Low, Close = r.Close, Volume = r.Volume }).ToList();
+
+            // 沒有個股，所以沒有三大法人；原油、費半照常對齊到指數的交易日
+            var data = Build(full, count, indicators, Array.Empty<InstitutionalDailyEntity>(),
+                await _oilPriceRepository.GetAllOrEmptyAsync(OilPriceApiClient.BrentCode),
+                code == MarketIndexApiClient.SoxCode ? null : await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.SoxCode),
+                await _oilPriceRepository.GetAllOrEmptyAsync(YahooOilSyncService.Code));
+            data.Label = label;
             return data;
         }
 
