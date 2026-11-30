@@ -14,7 +14,7 @@
 | `Components/Pages/StockCompare.*` | `/stock-compare` 多檔 N 日滾動報酬率；「更新並比較」先用 `PriceSyncService.SyncManyAsync` 更新輸入代號近三個月日線再比較（更新失敗仍用現有資料比較並提示）；「設為預設」把股票代號存在瀏覽器 localStorage（`stockCompare.defaultIds`，只在這個瀏覽器有效），開頁自動帶入 | 圖表設定改 `.razor.js` |
 | `Components/Pages/ChartEvents.*` | `/chart-events` 事件標記管理：新增（日期、標題、說明、股票代號可空白）與刪除（按兩次確認）；清單顯示全部事件 | |
 | `Repositories/Implements/ChartEventRepository.cs` | `ChartEvent` 讀寫（`GetForStocksAsync` = 全部股票的事件 + 指定股票的事件）；`GetForStocksOrEmptyAsync` 失敗回傳空清單（事件只是附加顯示） | |
-| `Services/ChartEventAligner.cs` | 事件日期對齊到圖表的下一個交易日（範圍外不畫）並算當天加權指數漲跌幅（`TwiiChangePct`），純計算；兩個圖表頁在畫圖前呼叫 | 對齊規則（**先問使用者**） |
+| `Services/ChartEventAligner.cs` | 事件日期對齊到圖表的下一個交易日（範圍外不畫）並算當天加權指數漲跌幅（`TwiiChangePct`）與事件日當天美股費半漲跌幅（`SoxChangePct`），純計算；兩個圖表頁在畫圖前呼叫 | 對齊規則（**先問使用者**） |
 | `Components/Pages/PatternScan.*` | `/pattern-scan` 型態掃描：控制列（設定／參數／範例預覽）＋分頁小卡；參數輸入框依型態定義自動產生，勾選參數與其 `EnabledBy` 附屬數值自動框成一組（`PatternParameterLayout`）；「產業別」下拉選了會把該產業全部代號帶入股票清單（`IIndustryRepository`） | 小卡與預覽圖改 `.razor.js` |
 | `Components/Pages/StockUpdate.razor(.css)` | `/stock-update` 外殼：只放四個來源元件；**所有卡片樣式都在這個 `.razor.css`，以 `.dashboard-panel ::deep` 開頭**才套得到子元件 | 新增來源時加一個元件 |
 | `Components/UpdateSources/*Section.razor(.cs)` | `/stock-update` 每個來源一個元件（`<section class="source-group">`）：`TwseSyncSection`（日線單檔／多檔、三大法人逐日、股票清單、依產業別批次同步）、`FinMindSyncSection`（個股多年三大法人、除權除息）、`OilPriceApiSection`（Brent 均價、開啟 appsettings.json）、`YahooFinanceSection`（費半、加權指數、BZ=F）；離開頁面時各自取消進行中的同步 | 同步流程、錯誤訊息 |

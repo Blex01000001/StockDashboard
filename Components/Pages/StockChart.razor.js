@@ -2,7 +2,7 @@
 // 附圖定義與組圖程式在 wwwroot/js/candle-chart.js (與型態掃描小卡共用)
 
 // 版本參數沿用本檔網址的 ?v=，讓共用檔也跟著更新 (避免瀏覽器沿用快取中的舊版)
-const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, groupEventsByDate, changeInfo } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
+const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, groupEventsByDate, changeInfos } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
 const LAYOUT = {
@@ -150,8 +150,12 @@ function showEventTip(dom, byDate, date) {
         const moved = e.eventDate && e.eventDate !== e.date ? `（事件日 ${e.eventDate}）` : '';
         title.textContent = `📌 ${e.title}${moved}`;
         row.append(title);
-        const change = changeInfo(e);
-        if (change) { const pct = document.createElement('div'); pct.style.color = change.color; pct.textContent = change.text; row.append(pct); }
+        for (const c of changeInfos(e)) {
+            const pct = document.createElement('div');
+            pct.style.color = c.color;
+            pct.textContent = c.extra ? `${c.text}（${c.extra}）` : c.text;
+            row.append(pct);
+        }
         if (e.note) { const note = document.createElement('div'); note.textContent = e.note; row.append(note); }
         return row;
     }));

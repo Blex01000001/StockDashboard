@@ -29,6 +29,7 @@ namespace StockDashboard.Components.Pages
         private CompareChartResult? _lastChart;
         private List<StockDashboard.Models.Entities.ChartEventEntity> _lastEvents = new();
         private List<StockDashboard.Models.Entities.MarketIndexEntity> _lastTaiex = new();   // 事件旁的「台股加權漲跌幅」用
+        private List<StockDashboard.Models.Entities.MarketIndexEntity> _lastSox = new();     // 事件旁的「費半漲跌幅」用
 
         [Inject]
         private IPriceSyncService PriceSync { get; set; } = default!;
@@ -180,6 +181,7 @@ namespace StockDashboard.Components.Pages
                 _lastChart = chartData;
                 _lastEvents = await EventRepository.GetForStocksOrEmptyAsync(stockIds);
                 _lastTaiex = (await MarketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.TwiiCode)).ToList();
+                _lastSox = (await MarketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.SoxCode)).ToList();
                 await RenderAsync();
             }
             catch (Exception ex)
@@ -207,7 +209,7 @@ namespace StockDashboard.Components.Pages
             if (_lastChart == null) return;
             _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                 "import", AssetVersion.Module("./Components/Pages/StockCompare.razor.js"));
-            var markers = ShowEvents ? ChartEventAligner.Align(_lastEvents, _lastChart.Timeline, _lastTaiex) : new();
+            var markers = ShowEvents ? ChartEventAligner.Align(_lastEvents, _lastChart.Timeline, _lastTaiex, _lastSox) : new();
             await _jsModule.InvokeVoidAsync("renderCompareChart", "compare-chart-container", _lastChart, markers);
         }
 

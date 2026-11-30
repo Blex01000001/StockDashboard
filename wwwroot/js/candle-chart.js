@@ -294,25 +294,32 @@ export function groupEventsByDate(events) {
     return map;
 }
 
-// 當天大盤漲跌幅 (C# ChartEventAligner 算好的 twiiChangePct)：例如「台股加權🔺9.7%」；沒有資料回傳 null。漲紅跌綠 (台股配色)
-export function changeInfo(e) {
-    const pct = e.twiiChangePct;
+// 事件旁的漲跌幅 (C# ChartEventAligner 算好)：「台股加權 ▲9.7%」(事件對齊後那天的加權指數)、「費半 ▼3.2%」(事件日當天的美股)；
+// 沒資料的略過。▲▼ 是一般文字符號 (不是表情符號)，漲紅跌綠 (台股配色)，持平用 ▬
+const changePart = (name, pct, extra) => {
     if (pct == null) return null;
-    const mark = pct > 0 ? '🔺' : pct < 0 ? '🔻' : '▬';
-    return { text: `台股加權${mark}${Math.abs(pct).toFixed(1)}%`, color: pct > 0 ? UP : pct < 0 ? DOWN : '#d1d4dc', style: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
+    const mark = pct > 0 ? '▲' : pct < 0 ? '▼' : '▬';
+    return {
+        text: `${name} ${mark}${Math.abs(pct).toFixed(1)}%`, extra,
+        color: pct > 0 ? UP : pct < 0 ? DOWN : '#d1d4dc', style: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat'
+    };
+};
+export function changeInfos(e) {
+    return [changePart('台股加權', e.twiiChangePct), changePart('費半', e.soxChangePct, e.soxDate ? `美股 ${e.soxDate}` : undefined)].filter(Boolean);
 }
 
-// markLine 的資料項：每個日期一條橘黃色虛線，頂端顯示簡短標題 (同一天多個事件用「、」相連) 與當天大盤漲跌幅
+// markLine 的資料項：每個日期一條橘黃色虛線，頂端顯示簡短標題 (同一天多個事件用「、」相連) 與漲跌幅
 export function eventMarkLineData(events) {
     return [...groupEventsByDate(events)].map(([date, list]) => {
         const title = list.map(e => e.title).join('、').replace(/[{}]/g, '');   // 大括號是 rich text 的語法
-        const change = changeInfo(list.find(e => e.twiiChangePct != null) ?? list[0]);   // 同一天的漲跌幅都一樣
+        // 同一天的台股漲跌幅都一樣；費半依各事件原日期，取第一個有資料的
+        const changes = changeInfos({ twiiChangePct: list.find(e => e.twiiChangePct != null)?.twiiChangePct, soxChangePct: list.find(e => e.soxChangePct != null)?.soxChangePct });
         return {
             xAxis: date,
             lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 },
             label: {
                 show: true, position: 'end', color: EVENT_COLOR, fontSize: 10,
-                formatter: `{ev|${title}}` + (change ? ` {${change.style}|${change.text}}` : ''),
+                formatter: `{ev|${title}}` + changes.map(c => ` {${c.style}|${c.text}}`).join(''),
                 rich: { ev: { color: EVENT_COLOR, fontSize: 10 }, up: { color: UP, fontSize: 10 }, down: { color: DOWN, fontSize: 10 }, flat: { color: '#d1d4dc', fontSize: 10 } }
             }
         };
@@ -325,8 +332,8 @@ export function eventTooltipHtml(events, date) {
     if (!list) return '';
     return list.map(e => {
         const moved = e.eventDate && e.eventDate !== e.date ? `（事件日 ${escapeHtml(e.eventDate)}）` : '';
-        const change = changeInfo(e);
-        return `<div style="color:${EVENT_COLOR};">📌 ${escapeHtml(e.title)}${moved}${change ? `　<span style="color:${change.color};">${change.text}</span>` : ''}${e.note ? `<br/><span style="color:#d1d4dc;">${escapeHtml(e.note)}</span>` : ''}</div>`;
+        const changes = changeInfos(e).map(c => `　<span style="color:${c.color};">${c.text}${c.extra ? `（${c.extra}）` : ''}</span>`).join('');
+        return `<div style="color:${EVENT_COLOR};">📌 ${escapeHtml(e.title)}${moved}${changes}${e.note ? `<br/><span style="color:#d1d4dc;">${escapeHtml(e.note)}</span>` : ''}</div>`;
     }).join('');
 }
 

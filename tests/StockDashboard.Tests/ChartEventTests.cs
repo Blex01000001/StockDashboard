@@ -64,6 +64,36 @@ public class ChartEventAlignerTests
         Assert.Null(Assert.Single(ChartEventAligner.Align(new[] { Event("2026-02-27") }, Dates)).TwiiChangePct);
     }
 
+    private static MarketIndexEntity Sox(string date, double close) =>
+        new() { Code = "SOX", TradeDate = date, Open = close, High = close, Low = close, Close = close };
+
+    [Fact]
+    public void 費半漲跌幅_事件日當天的美股_不是美股交易日取其後第一個_用事件原日期不是台股對齊日()
+    {
+        // 美股：02-26 收 100、02-27 收 90 (週五)、03-02 收 99 (週一)；事件 02-28 (週六) → 03-02：+10.0%，對前一個美股交易日 02-27
+        var sox = new[] { Sox("2026-02-26", 100), Sox("2026-02-27", 90), Sox("2026-03-02", 99), Sox("2026-03-03", 99) };
+        var markers = ChartEventAligner.Align(new[] { Event("2026-02-27"), Event("2026-02-28") }, Dates, sox: sox);
+
+        Assert.Equal(new double?[] { -10.0, 10.0 }, markers.Select(m => m.SoxChangePct));
+        Assert.Equal(new[] { "2026-02-27", "2026-03-02" }, markers.Select(m => m.SoxDate));
+        Assert.All(markers, m => Assert.Null(m.TwiiChangePct));   // 沒給加權指數
+    }
+
+    [Fact]
+    public void 費半漲跌幅_第一筆沒有前一日_或資料沒涵蓋到事件日_為null()
+    {
+        var sox = new[] { Sox("2026-03-02", 100), Sox("2026-03-03", 110) };
+        // 02-26：最近的美股交易日是 03-02 (第一筆，沒有前一日) → null；03-03 → +10.0%；
+        var markers = ChartEventAligner.Align(new[] { Event("2026-02-26"), Event("2026-03-03") }, Dates, sox: sox);
+        Assert.Equal(new double?[] { null, 10.0 }, markers.Select(m => m.SoxChangePct));
+
+        // 資料只到 02-10 之前很遠：事件 03-02 之後沒有美股資料，或離事件日超過 7 天，都不顯示
+        var old = new[] { Sox("2026-01-02", 100), Sox("2026-01-05", 101), Sox("2026-03-20", 90) };
+        var gap = Assert.Single(ChartEventAligner.Align(new[] { Event("2026-02-26") }, Dates, sox: old));
+        Assert.Null(gap.SoxChangePct);
+        Assert.Null(gap.SoxDate);
+    }
+
     [Fact]
     public void 同一天多個事件_全部保留_依日期排序()
     {

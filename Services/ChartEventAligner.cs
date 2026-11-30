@@ -11,7 +11,9 @@ namespace StockDashboard.Services
         /// <param name="events">已依股票篩選過的事件</param>
         /// <param name="dates">圖表的交易日 (yyyy-MM-dd，由舊到新)</param>
         /// <param name="taiex">加權指數日線 (由舊到新)；有給才會算「當天大盤漲跌幅」(TwiiChangePct)</param>
-        public static List<ChartEventMarker> Align(IEnumerable<ChartEventEntity> events, IReadOnlyList<string> dates, IReadOnlyList<MarketIndexEntity>? taiex = null)
+        /// <param name="sox">費半日線 (由舊到新)；有給才會算「事件日當天美股漲跌幅」(SoxChangePct，用事件原日期、不是對齊後的台股日)</param>
+        public static List<ChartEventMarker> Align(IEnumerable<ChartEventEntity> events, IReadOnlyList<string> dates,
+            IReadOnlyList<MarketIndexEntity>? taiex = null, IReadOnlyList<MarketIndexEntity>? sox = null)
         {
             var result = new List<ChartEventMarker>();
             if (dates.Count == 0) return result;
@@ -29,11 +31,13 @@ namespace StockDashboard.Services
                 if (string.CompareOrdinal(e.EventDate, dates[0]) < 0) continue;   // 在資料範圍之前
                 int index = FirstOnOrAfter(dates, e.EventDate);
                 if (index < 0) continue;                                          // 在最後一個交易日之後
-                result.Add(new ChartEventMarker
+                var marker = new ChartEventMarker
                 {
                     Date = dates[index], EventDate = e.EventDate, Title = e.Title, Note = e.Note,
                     TwiiChangePct = position == null ? null : ChangePct(taiex!, position, dates[index])
-                });
+                };
+                if (sox is { Count: > 0 }) (marker.SoxChangePct, marker.SoxDate) = SoxChange(sox, e.EventDate);
+                result.Add(marker);
             }
             return result;
         }
@@ -43,6 +47,24 @@ namespace StockDashboard.Services
         {
             if (!position.TryGetValue(date, out int r) || r == 0 || taiex[r - 1].Close == 0) return null;
             return Math.Round((taiex[r].Close - taiex[r - 1].Close) / taiex[r - 1].Close * 100, 1);
+        }
+
+        // 事件日當天的美股漲跌：事件日 (不是美股交易日時取其後第一個美股交易日) 的收盤對前一個美股交易日。
+        // 第一筆資料沒有前一日、或最近的美股交易日離事件日太遠 (來源資料沒涵蓋到事件日) 時回傳 null
+        private const int MaxSoxGapDays = 7;
+
+        private static (double? Pct, string? Date) SoxChange(IReadOnlyList<MarketIndexEntity> sox, string eventDate)
+        {
+            int lo = 0, hi = sox.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (string.CompareOrdinal(sox[mid].TradeDate, eventDate) < 0) lo = mid + 1; else hi = mid;
+            }
+            if (lo >= sox.Count || lo == 0 || sox[lo - 1].Close == 0) return (null, null);
+            if (DateTime.TryParse(sox[lo].TradeDate, out var found) && DateTime.TryParse(eventDate, out var wanted) && (found - wanted).TotalDays > MaxSoxGapDays)
+                return (null, null);
+            return (Math.Round((sox[lo].Close - sox[lo - 1].Close) / sox[lo - 1].Close * 100, 1), sox[lo].TradeDate);
         }
 
         // 第一個 >= date 的位置，沒有回傳 -1 (二分搜尋)
