@@ -28,8 +28,10 @@ const OIL_YAHOO_COLOR = '#ab47bc'; // 原油線 (Yahoo)
 const px = v => v == null ? '-' : v;
 const soxText = c => c.soxClose == null ? '費半 -'
     : `費半 開 ${px(c.soxOpen)} 高 ${px(c.soxHigh)} 低 ${px(c.soxLow)} 收 ${px(c.soxClose)}（美股 ${c.soxDate}）`;
-// 費半均線的欄位名：MA_LINES 的 key 'ma5' → 'soxMa5' (C# PatternCandle.SoxMa5)
-const soxMaKey = m => 'sox' + m.key[0].toUpperCase() + m.key.slice(1);
+const twiiText = c => c.twiiClose == null ? '加權 -'
+    : `加權 開 ${px(c.twiiOpen)} 高 ${px(c.twiiHigh)} 低 ${px(c.twiiLow)} 收 ${px(c.twiiClose)}`;
+// 指數附圖均線的欄位名：prefix + MA_LINES 的 key，例如 ('sox', 'ma5') → 'soxMa5' (C# PatternCandle.SoxMa5)、('twii', 'ma5') → 'twiiMa5'
+const maKey = (prefix, m) => prefix + m.key[0].toUpperCase() + m.key.slice(1);
 
 // 股 → 張 (千股)，四捨五入
 const toLots = v => v == null ? null : Math.round(v / 1000);
@@ -124,8 +126,23 @@ export const SUB_CHARTS = {
         barText: soxText,
         infoBar: c => soxText(c).replace(/^費半 /, ''),
         // 費半也畫均線：和個股共用「顯示均線」的勾選 (同名的 series 由同一個圖例控制，見 buildStackedOption)
-        ma: true,
-        tooltip: c => `${soxText(c)}　${MA_LINES.map(m => `${m.name} ${c[soxMaKey(m)] ?? '-'}`).join('　')}`
+        ma: 'sox',
+        tooltip: c => `${soxText(c)}　${MA_LINES.map(m => `${m.name} ${c[maKey('sox', m)] ?? '-'}`).join('　')}`
+    },
+    // 加權指數 (TWII)：同費半的紅綠蠟燭 + 均線 (和個股共用「顯示均線」)，自己的 Y 軸，高度也是 2 倍。
+    // 日期與個股同一個交易日直接對應 (C# PatternScanService.ApplyTaiex)，不需像美股那樣往前對齊
+    twii: {
+        title: '加權指數',
+        heightScale: 2,
+        candleName: '加權指數',
+        candle: c => c.twiiClose == null ? '-' : [c.twiiOpen, c.twiiClose, c.twiiLow, c.twiiHigh],
+        lines: () => [],
+        hasData: c => c.twiiClose != null,
+        noDataText: '尚無加權指數資料（請到「資料更新」頁同步）',
+        barText: twiiText,
+        infoBar: c => twiiText(c).replace(/^加權 /, ''),
+        ma: 'twii',
+        tooltip: c => `${twiiText(c)}　${MA_LINES.map(m => `${m.name} ${c[maKey('twii', m)] ?? '-'}`).join('　')}`
     }
 };
 
@@ -223,8 +240,8 @@ function fieldsOf(scope, c, settings, visibleMas) {
     const bar = def.infoBar ?? def.barText;
     if (bar) fields.push({ key: scope + '|bar', text: bar(c), color: def.infoColor?.(c) ?? NEUTRAL });
     for (const l of def.lines(settings)) fields.push({ key: scope + '|' + l.key, text: `${l.label ?? l.name} ${val(c[l.key], l.fmt)}`, color: l.color });
-    // 有均線的附圖 (費半)：只列「顯示均線」已勾選的，與 K 線上方的資訊列一致
-    if (def.ma) for (const m of shown) fields.push({ key: scope + '|' + m.key, text: `${m.name} ${val(c[soxMaKey(m)])}`, color: m.color });
+    // 有均線的附圖 (費半、加權指數)：只列「顯示均線」已勾選的，與 K 線上方的資訊列一致
+    if (def.ma) for (const m of shown) fields.push({ key: scope + '|' + m.key, text: `${m.name} ${val(c[maKey(def.ma, m)])}`, color: m.color });
     return fields;
 }
 
@@ -359,7 +376,7 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
             // 均線 series 與個股的均線同名 (MA5…)：ECharts 的圖例以名稱控制顯示，所以「顯示均線」勾選 (頁面設定
             // option.legend[0].selected) 會同時開關個股與費半的均線；不放進本附圖自己的圖例，避免重複
             for (const m of MA_LINES) {
-                series.push({ name: m.name, type: 'line', xAxisIndex: g, yAxisIndex: g, data: candles.map(c => c[soxMaKey(m)]), showSymbol: false,
+                series.push({ name: m.name, type: 'line', xAxisIndex: g, yAxisIndex: g, data: candles.map(c => c[maKey(def.ma, m)]), showSymbol: false,
                               lineStyle: { width: 1, color: m.color }, itemStyle: { color: m.color } });
             }
         }

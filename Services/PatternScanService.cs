@@ -79,6 +79,7 @@ namespace StockDashboard.Services
             var oil = await _oilPriceRepository.GetAllOrEmptyAsync(OilPriceApiClient.BrentCode);   // 與個股無關，整次掃描只讀一次
             var oilYahoo = await _oilPriceRepository.GetAllOrEmptyAsync(YahooOilSyncService.Code);
             var sox = await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.SoxCode);
+            var twii = await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.TwiiCode);
 
             foreach (var stockId in ids)
             {
@@ -101,6 +102,7 @@ namespace StockDashboard.Services
                     ApplyOil(matches.SelectMany(m => m.Candles), oil);
                     ApplyOilYahoo(matches.SelectMany(m => m.Candles), oilYahoo);
                     ApplyMarketIndex(matches.SelectMany(m => m.Candles), candles.Select(c => c.Date).ToList(), sox);
+                    ApplyTaiex(matches.SelectMany(m => m.Candles), twii);
                 }
                 result.Matches.AddRange(matches);
             }
@@ -222,6 +224,37 @@ namespace StockDashboard.Services
                 }
                 int s = lastSession[candle.Date];
                 candle.SoxMa5 = ma5[s]; candle.SoxMa10 = ma10[s]; candle.SoxMa20 = ma20[s]; candle.SoxMa60 = ma60[s]; candle.SoxMa120 = ma120[s];
+            }
+        }
+
+        /// <summary>
+        /// 依日期填入台灣加權指數 (TWII) K 線：同一個交易日直接對應 (同市場，不需像美股指數往前一天對齊)；該日大盤沒有資料為 null。
+        /// 均線 (TwiiMa5 ~ TwiiMa120) 用 index 自己的交易日序列算 (MA5 = 最近 5 個大盤交易日)。index 由舊到新。
+        /// </summary>
+        public static void ApplyTaiex(IEnumerable<PatternCandle> candles, IReadOnlyList<MarketIndexEntity> index)
+        {
+            if (index.Count == 0) return;
+
+            var closes = index.Select(r => r.Close).ToList();
+            var ma5 = TechnicalIndicators.MovingAverage(closes, 5);
+            var ma10 = TechnicalIndicators.MovingAverage(closes, 10);
+            var ma20 = TechnicalIndicators.MovingAverage(closes, 20);
+            var ma60 = TechnicalIndicators.MovingAverage(closes, 60);
+            var ma120 = TechnicalIndicators.MovingAverage(closes, 120);
+            var position = new Dictionary<string, int>();
+            for (int r = 0; r < index.Count; r++) position[index[r].TradeDate] = r;
+
+            foreach (var candle in candles)
+            {
+                if (!position.TryGetValue(candle.Date, out int r))
+                {
+                    candle.TwiiOpen = candle.TwiiHigh = candle.TwiiLow = candle.TwiiClose = null;
+                    candle.TwiiMa5 = candle.TwiiMa10 = candle.TwiiMa20 = candle.TwiiMa60 = candle.TwiiMa120 = null;
+                    continue;
+                }
+                var row = index[r];
+                candle.TwiiOpen = row.Open; candle.TwiiHigh = row.High; candle.TwiiLow = row.Low; candle.TwiiClose = row.Close;
+                candle.TwiiMa5 = ma5[r]; candle.TwiiMa10 = ma10[r]; candle.TwiiMa20 = ma20[r]; candle.TwiiMa60 = ma60[r]; candle.TwiiMa120 = ma120[r];
             }
         }
 

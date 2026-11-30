@@ -102,6 +102,19 @@ namespace StockDashboard.Models.Patterns
         public double? SoxMa20 { get; set; }
         public double? SoxMa60 { get; set; }
         public double? SoxMa120 { get; set; }
+
+        // 台灣加權指數 (TWII) K 線 (附圖：加權指數)：同一個交易日的大盤行情 (見 PatternScanService.ApplyTaiex)，沒有資料為 null
+        public double? TwiiOpen { get; set; }
+        public double? TwiiHigh { get; set; }
+        public double? TwiiLow { get; set; }
+        public double? TwiiClose { get; set; }
+
+        // 加權指數的均線 (週期同個股均線)：用加權指數自己的交易日序列算
+        public double? TwiiMa5 { get; set; }
+        public double? TwiiMa10 { get; set; }
+        public double? TwiiMa20 { get; set; }
+        public double? TwiiMa60 { get; set; }
+        public double? TwiiMa120 { get; set; }
     }
 
     /// <summary>

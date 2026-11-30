@@ -367,7 +367,7 @@ public class MarketIndexAlignmentTests
     public void 附圖選項_費半在原油之後且排最後()
     {
         var options = ChartDisplaySettings.SubChartOptions.Select(o => o.Value).ToList();
-        Assert.Equal(new[] { "oil", "oilYahoo", "sox" }, options.TakeLast(3));
+        Assert.Equal(new[] { "oil", "oilYahoo", "sox", "twii" }, options.TakeLast(4));
         var state = new ChartDisplaySettings();
         state.SubCharts.Add("sox");
         state.SubCharts.Add("macd");
@@ -458,5 +458,67 @@ public class SubChartOrderTests
         a.MoveSubChart("sox", "volume");
         Assert.True(b.IsDefaultSubChartOrder);
         Assert.Equal("volume", ChartDisplaySettings.DefaultSubChartOrder[0]);
+    }
+}
+
+public class TaiexAlignmentTests
+{
+    private static MarketIndexEntity Row(string date, double o, double h, double l, double c) =>
+        new() { Code = "TWII", TradeDate = date, Open = o, High = h, Low = l, Close = c };
+
+    private static List<PatternCandle> Candles(params string[] dates) => dates.Select(d => new PatternCandle { Date = d }).ToList();
+
+    [Fact]
+    public void 同一個交易日直接對應_不像美股往前一天_沒有資料的日子留空()
+    {
+        var candles = Candles("2026-11-02", "2026-11-03", "2026-11-04");
+        var index = new[] { Row("2026-11-02", 100, 110, 90, 105), Row("2026-11-04", 106, 120, 100, 118) };   // 11-03 大盤沒有資料
+
+        PatternScanService.ApplyTaiex(candles, index);
+
+        Assert.Equal((100.0, 110.0, 90.0, 105.0), (candles[0].TwiiOpen, candles[0].TwiiHigh, candles[0].TwiiLow, candles[0].TwiiClose));
+        Assert.Null(candles[1].TwiiClose);
+        Assert.Equal(118.0, candles[2].TwiiClose);
+    }
+
+    [Fact]
+    public void 均線用大盤自己的交易日序列算_前面不足天數為null()
+    {
+        // 第 1~6 天收盤 1~6：MA5 在第 5 天 = (1+2+3+4+5)/5 = 3，第 6 天 = 4；窗口只含後兩天仍取完整序列的值
+        var index = Enumerable.Range(1, 6).Select(i => Row($"2026-11-0{i}", i, i, i, i)).ToList();
+        var window = Candles("2026-11-05", "2026-11-06");
+
+        PatternScanService.ApplyTaiex(window, index);
+
+        Assert.Equal(new double?[] { 3, 4 }, window.Select(c => c.TwiiMa5));
+        Assert.All(window, c => Assert.Null(c.TwiiMa10));
+    }
+
+    [Fact]
+    public void 沒有加權指數資料時不改動_重新套用會清掉舊值()
+    {
+        var candles = Candles("2026-11-02");
+        PatternScanService.ApplyTaiex(candles, Array.Empty<MarketIndexEntity>());
+        Assert.Null(candles[0].TwiiClose);
+
+        PatternScanService.ApplyTaiex(candles, new[] { Row("2026-11-02", 1, 2, 1, 2) });
+        Assert.Equal(2.0, candles[0].TwiiClose);
+        PatternScanService.ApplyTaiex(candles, new[] { Row("2026-11-09", 1, 2, 1, 2) });   // 換了一份不含該日的資料
+        Assert.Null(candles[0].TwiiClose);
+    }
+
+    [Fact]
+    public void 技術圖表資料_SetWindow會填入加權指數()
+    {
+        var full = new List<StockDataPoint>
+        {
+            new() { Date = "2026-11-02", Open = 10, High = 11, Low = 9, Close = 10, Volume = 1 },
+            new() { Date = "2026-11-03", Open = 10, High = 11, Low = 9, Close = 10, Volume = 1 }
+        };
+        var data = StockChartService.Build(full, 0, new IndicatorSettings(), Array.Empty<InstitutionalDailyEntity>(),
+            twii: new[] { Row("2026-11-03", 20000, 20100, 19900, 20050) });
+
+        Assert.Null(data.Candles[0].TwiiClose);
+        Assert.Equal(20050.0, data.Candles[1].TwiiClose);
     }
 }
