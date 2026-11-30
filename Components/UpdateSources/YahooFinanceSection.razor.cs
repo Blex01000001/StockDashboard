@@ -8,7 +8,7 @@ using StockDashboard.Services;
 
 namespace StockDashboard.Components.UpdateSources
 {
-    /// <summary>Yahoo Finance 來源的同步卡片：費半 (SOX)、Brent 期貨 (BZ=F)</summary>
+    /// <summary>Yahoo Finance 來源的同步卡片：費半 (SOX)、加權指數 (TWII)、Brent 期貨 (BZ=F)</summary>
     public partial class YahooFinanceSection : ComponentBase
     {
         [Inject] private IMarketIndexSyncService MarketIndexSync { get; set; } = default!;
@@ -26,9 +26,15 @@ namespace StockDashboard.Components.UpdateSources
         public string SoxStatusMessage { get; set; } = string.Empty;
         public bool SoxIsError { get; set; } = false;
 
+        public (string? FirstDate, string? LastDate, int Days)? TwiiSummary { get; set; }
+        public bool IsSyncingTwii { get; set; } = false;
+        public string TwiiStatusMessage { get; set; } = string.Empty;
+        public bool TwiiIsError { get; set; } = false;
+
         protected override async Task OnInitializedAsync()
         {
             await LoadSoxSummaryAsync();
+            await LoadTwiiSummaryAsync();
             await LoadYahooOilSummaryAsync();
         }
 
@@ -37,6 +43,12 @@ namespace StockDashboard.Components.UpdateSources
         {
             try { SoxSummary = await MarketIndexRepository.GetSummaryAsync(MarketIndexApiClient.SoxCode); }
             catch (Exception) { SoxSummary = null; }
+        }
+
+        private async Task LoadTwiiSummaryAsync()
+        {
+            try { TwiiSummary = await MarketIndexRepository.GetSummaryAsync(MarketIndexApiClient.TwiiCode); }
+            catch (Exception) { TwiiSummary = null; }
         }
 
         private async Task LoadYahooOilSummaryAsync()
@@ -69,6 +81,33 @@ namespace StockDashboard.Components.UpdateSources
             finally
             {
                 IsSyncingYahooOil = false;
+            }
+        }
+
+        /// <summary>下載加權指數 2020 年起的全部日線 (一次請求)</summary>
+        public async Task SyncTwii()
+        {
+            if (IsSyncingTwii) return;
+            IsSyncingTwii = true;
+            TwiiStatusMessage = "下載中...";
+            TwiiIsError = false;
+            try
+            {
+                var result = await MarketIndexSync.SyncTwiiAsync(CancellationToken.None);
+                await LoadTwiiSummaryAsync();
+                if (result.Error != null)
+                {
+                    TwiiStatusMessage = $"加權指數同步失敗：{result.Error}";
+                    TwiiIsError = true;
+                }
+                else
+                {
+                    TwiiStatusMessage = $"加權指數同步完成：寫入 {result.RowsWritten} 筆（{result.FirstDate} ~ {result.LastDate}）。";
+                }
+            }
+            finally
+            {
+                IsSyncingTwii = false;
             }
         }
 

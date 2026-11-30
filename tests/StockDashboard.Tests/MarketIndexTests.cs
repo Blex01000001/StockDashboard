@@ -91,8 +91,8 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
         return new MarketIndexRepository(_db.Configuration);
     }
 
-    private static MarketIndexEntity Bar(string date, double open = 100, double close = 101) =>
-        new() { Code = "SOX", TradeDate = date, Open = open, High = Math.Max(open, close) + 5, Low = Math.Min(open, close) - 5, Close = close, Volume = 0 };
+    private static MarketIndexEntity Bar(string date, string code = "SOX", double open = 100, double close = 101) =>
+        new() { Code = code, TradeDate = date, Open = open, High = Math.Max(open, close) + 5, Low = Math.Min(open, close) - 5, Close = close, Volume = 0 };
 
     [Fact]
     public async Task 寫入_同日覆蓋_讀回由舊到新_並有摘要()
@@ -101,7 +101,7 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
         Assert.Equal((null, null, 0), await repo.GetSummaryAsync("SOX"));
 
         await repo.UpsertAsync(new[] { Bar("2026-11-03"), Bar("2026-11-02") });
-        await repo.UpsertAsync(new[] { Bar("2026-11-03", 200, 210), Bar("2026-11-04") });   // 11-03 覆蓋
+        await repo.UpsertAsync(new[] { Bar("2026-11-03", open: 200, close: 210), Bar("2026-11-04") });   // 11-03 覆蓋
 
         var all = (await repo.GetAllAsync("SOX")).ToList();
         Assert.Equal(new[] { "2026-11-02", "2026-11-03", "2026-11-04" }, all.Select(r => r.TradeDate));
@@ -131,6 +131,30 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
         Assert.Equal((2, "2026-11-03", "2026-11-04"), (result.RowsWritten, result.FirstDate, result.LastDate));
         Assert.Equal(("SOX", "^SOX", new DateTime(2025, 11, 5), new DateTime(2026, 11, 5)), api.LastCall);
         Assert.Equal(("2024-01-02", "2026-11-04", 3), await repo.GetSummaryAsync("SOX"));
+    }
+
+    [Fact]
+    public async Task 加權指數同步_從2020年起一次取回_寫入TWII_不影響費半()
+    {
+        var repo = await InitAsync();
+        await repo.UpsertAsync(new[] { Bar("2026-11-04") });   // 費半的資料
+
+        var api = new FakeIndexApi(new List<MarketIndexEntity> { Bar("2020-01-02", "TWII"), Bar("2026-11-27", "TWII") });
+        var result = await new MarketIndexSyncService(api, repo, () => new DateTime(2026, 11, 30, 10, 0, 0)).SyncTwiiAsync(CancellationToken.None);
+
+        Assert.Null(result.Error);
+        Assert.Equal((2, "2020-01-02", "2026-11-27"), (result.RowsWritten, result.FirstDate, result.LastDate));
+        Assert.Equal(("TWII", "^TWII", new DateTime(2020, 1, 1), new DateTime(2026, 11, 30)), api.LastCall);
+        Assert.Equal(("2020-01-02", "2026-11-27", 2), await repo.GetSummaryAsync("TWII"));
+        Assert.Equal(("2026-11-04", "2026-11-04", 1), await repo.GetSummaryAsync("SOX"));
+    }
+
+    [Fact]
+    public async Task 加權指數同步_沒資料時回報錯誤()
+    {
+        var repo = await InitAsync();
+        var empty = await new MarketIndexSyncService(new FakeIndexApi(new List<MarketIndexEntity>()), repo).SyncTwiiAsync(CancellationToken.None);
+        Assert.Contains("加權指數", empty.Error);
     }
 
     [Fact]

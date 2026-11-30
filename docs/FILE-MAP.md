@@ -16,7 +16,7 @@
 | `Services/ChartEventAligner.cs` | 事件日期對齊到圖表的下一個交易日（範圍外不畫），純計算；兩個圖表頁在畫圖前呼叫 | 對齊規則（**先問使用者**） |
 | `Components/Pages/PatternScan.*` | `/pattern-scan` 型態掃描：控制列（設定／參數／範例預覽）＋分頁小卡；參數輸入框依型態定義自動產生，勾選參數與其 `EnabledBy` 附屬數值自動框成一組（`PatternParameterLayout`）；「產業別」下拉選了會把該產業全部代號帶入股票清單（`IIndustryRepository`） | 小卡與預覽圖改 `.razor.js` |
 | `Components/Pages/StockUpdate.razor(.css)` | `/stock-update` 外殼：只放四個來源元件；**所有卡片樣式都在這個 `.razor.css`，以 `.dashboard-panel ::deep` 開頭**才套得到子元件 | 新增來源時加一個元件 |
-| `Components/UpdateSources/*Section.razor(.cs)` | `/stock-update` 每個來源一個元件（`<section class="source-group">`）：`TwseSyncSection`（日線單檔／多檔、三大法人逐日、股票清單、依產業別批次同步）、`FinMindSyncSection`（個股多年三大法人、除權除息）、`OilPriceApiSection`（Brent 均價、開啟 appsettings.json）、`YahooFinanceSection`（費半、BZ=F）；離開頁面時各自取消進行中的同步 | 同步流程、錯誤訊息 |
+| `Components/UpdateSources/*Section.razor(.cs)` | `/stock-update` 每個來源一個元件（`<section class="source-group">`）：`TwseSyncSection`（日線單檔／多檔、三大法人逐日、股票清單、依產業別批次同步）、`FinMindSyncSection`（個股多年三大法人、除權除息）、`OilPriceApiSection`（Brent 均價、開啟 appsettings.json）、`YahooFinanceSection`（費半、加權指數、BZ=F）；離開頁面時各自取消進行中的同步 | 同步流程、錯誤訊息 |
 | `Components/UpdateSources/SyncUi.cs` | 上面元件共用：停止確認視窗、產業別清單／代號讀取、同步式進度回報 `SyncUi.Progress<T>` | |
 | `Components/Shared/StockIdDataList.razor` | 股票代號自動完成 `<datalist>` | |
 | `Components/Shared/ChartDisplayOptions.razor` | 附圖勾選、指標參數（`IndicatorGroups`）、均線勾選；型態掃描與技術圖表共用，改動後 `OnChanged(指標是否改變)`；`Framed`（技術圖表頁）= 單一設定面板（附圖／均線各一列；MACD、KD、RSI、布林通道的參數直接放在各自的勾選框旁，框成一組、勾選才亮起，輸入框窄、按鈕只寫「預設」，沒有獨立的指標參數區），否則（型態掃描頁）指標參數收折；勾選標記由 `SubChartToggles`／`MovingAverageToggles` 兩種版面共用 | 新增附圖／指標參數 |
@@ -33,8 +33,8 @@
 | `Services/YahooOilSyncService.cs` | Yahoo Brent 期貨 `BZ=F` 同步（暫時的比較用）：借用 `IMarketIndexApiClient` 一次取回 2007-07-30 起的日線，只存**收盤價**到 `OilPriceDaily`（代號 `BRENT_YAHOO_BZF`，與 oilpriceapi 的 `BRENT_CRUDE_USD` 分開） | |
 | `Services/OilPriceSyncService.cs` | 原油同步：一次請求寫入 `OilPriceDaily`（同日覆蓋，舊資料不刪） | |
 | `Repositories/Implements/OilPriceRepository.cs` | `OilPriceDaily` 讀寫；`OilPriceRepositoryExtensions.GetAllOrEmptyAsync` 失敗回傳空清單 | |
-| `Services/MarketIndexApiClient.cs` | Yahoo Finance chart API（非官方、免金鑰）：美股指數日線 OHLC（目前只有費半 `^SOX`）；必須用 `period1/period2`（`range=max` 會降成月線）；日期取時間戳 UTC 日期，價格四捨五入到小數 2 位 | Yahoo 格式改變時 |
-| `Services/MarketIndexSyncService.cs` | 費半同步：一次請求最近 365 天寫入 `MarketIndexDaily`（同日覆蓋，舊資料不刪） | |
+| `Services/MarketIndexApiClient.cs` | Yahoo Finance chart API（非官方、免金鑰）：指數日線 OHLC（費半 `^SOX`、加權指數 `^TWII`）；必須用 `period1/period2`（`range=max` 會降成月線）；日期取時間戳 UTC 日期，價格四捨五入到小數 2 位 | Yahoo 格式改變時 |
+| `Services/MarketIndexSyncService.cs` | 費半（`SyncSoxAsync`：最近 365 天）與加權指數（`SyncTwiiAsync`：2020-01-01 起，Yahoo `^TWII`，代號 `TWII`）同步：各一次請求寫入 `MarketIndexDaily`（同日覆蓋，舊資料不刪）；加權指數目前只存資料，沒有附圖 | |
 | `Repositories/Implements/MarketIndexRepository.cs` | `MarketIndexDaily` 讀寫；`MarketIndexRepositoryExtensions.GetAllOrEmptyAsync` 失敗回傳空清單 | |
 | `Services/LocalPathOpener.cs` | 在執行網站的電腦上開啟 `appsettings.json`（Windows 用記事本、Mac `open -t`、Linux `xdg-open`）或其資料夾；只開固定路徑，不接受使用者輸入（原油卡片的按鈕用） | |
 | `Services/StockPerformanceService.cs` | 滾動報酬率計算 | 報酬率公式（**先問使用者**） |

@@ -1,4 +1,4 @@
-@* Yahoo Finance：費半 (SOX)、Brent 期貨 (BZ=F) *@
+@* Yahoo Finance：費半 (SOX)、加權指數 (TWII)、Brent 期貨 (BZ=F) *@
 <section class="source-group">
     <div class="source-header">
         <span class="source-name">📈 Yahoo Finance</span>
@@ -33,6 +33,36 @@
             {
                 <div class="status-box @(SoxIsError ? "error" : "success")">
                     @SoxStatusMessage
+                </div>
+            }
+        </div>
+
+        <div class="card-box card-wide">
+            <h3 class="card-title">🇹🇼 台灣加權股價指數（TWII）</h3>
+            <div class="api-url"><code>query1.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=1d</code></div>
+            <p class="description">
+                一次請求取回 2020 年起的全部日線（開高低收），存入 <code class="code-tag">MarketIndexDaily</code>（代號 <code class="code-tag">TWII</code>，與費半分開存），
+                用來對照事件標記當天的大盤漲跌幅。目前只儲存資料，尚無附圖。重複同步會覆蓋同日資料，已存的不會刪。
+            </p>
+
+            <div class="list-sync-row">
+                <span class="description list-summary">
+                    @if (TwiiSummary is { Days: > 0 })
+                    {
+                        <span>已有 <b>@TwiiSummary.Value.Days</b> 天（@TwiiSummary.Value.FirstDate ~ @TwiiSummary.Value.LastDate）</span>
+                    }
+                    else
+                    {
+                        <span>尚未同步</span>
+                    }
+                </span>
+                <button @onclick="SyncTwii" class="action-btn" disabled="@IsSyncingTwii">🔄 同步加權指數</button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(TwiiStatusMessage))
+            {
+                <div class="status-box @(TwiiIsError ? "error" : "success")">
+                    @TwiiStatusMessage
                 </div>
             }
         </div>

@@ -106,6 +106,12 @@ namespace StockDashboard.Repositories
                 StockId   TEXT                        -- 空 = 全部股票
             );
 
+            -- 預設資料 (種子) 的套用紀錄：每一批只寫入一次，使用者刪掉後不會被補回來
+            CREATE TABLE IF NOT EXISTS AppSeedLog (
+                SeedName  TEXT NOT NULL PRIMARY KEY,
+                AppliedAt TEXT NOT NULL               -- yyyy-MM-dd HH:mm:ss
+            );
+
             CREATE TABLE IF NOT EXISTS StockNameList (
                 StockId   TEXT NOT NULL PRIMARY KEY,
                 StockName TEXT NOT NULL,
@@ -113,12 +119,37 @@ namespace StockDashboard.Repositories
                 UpdatedAt TEXT NOT NULL                  -- yyyy-MM-dd HH:mm:ss
             );";
 
-        // 使用者指定的預設事件 (全部股票都顯示)
-        private const string SeedChartEventsSql = @"
-            INSERT INTO ChartEvent (EventDate, Title, Note, StockId) VALUES
-                ('2025-04-07', '對等關稅 32%', '川普宣布對台灣課徵高達 32% 的對等關稅', NULL),
-                ('2026-02-28', '美國打擊伊朗', '美國打擊伊朗', NULL),
-                ('2026-11-12', '黃仁勳辭職', '黃仁勳宣布辭職', NULL);";
+        // 預設事件 (使用者指定，全部股票都顯示)。每一批只套用一次 (記在 AppSeedLog)：
+        // v1 = 最早的三筆；v2 = 之後增加的重大事件。已存在同日期同標題的事件不會重複寫入。
+        // 2025-04-07 的對等關稅已在 v1，v2 不再重複加。
+        private const string SeedChartEventsV1Sql = @"
+            INSERT INTO ChartEvent (EventDate, Title, Note, StockId)
+            SELECT EventDate, Title, Note, NULL FROM (
+                SELECT '2025-04-07' AS EventDate, '對等關稅 32%' AS Title, '川普宣布對台灣課徵高達 32% 的對等關稅' AS Note
+                UNION ALL SELECT '2026-02-28', '美國打擊伊朗', '美國打擊伊朗'
+                UNION ALL SELECT '2026-11-12', '黃仁勳辭職', '黃仁勳宣布辭職') s
+            WHERE NOT EXISTS (SELECT 1 FROM ChartEvent c WHERE c.EventDate = s.EventDate AND c.Title = s.Title);";
+
+        private const string SeedChartEventsV2Sql = @"
+            INSERT INTO ChartEvent (EventDate, Title, Note, StockId)
+            SELECT EventDate, Title, Note, NULL FROM (
+                SELECT '2020-03-12' AS EventDate, 'WHO宣布疫情大流行' AS Title, '新冠疫情全球擴散，WHO 宣布大流行' AS Note
+                UNION ALL SELECT '2021-05-12', '雙北三級警戒', '本土疫情升溫，雙北疫情升級至三級警戒'
+                UNION ALL SELECT '2022-02-24', '俄烏戰爭爆發', '俄烏戰爭爆發'
+                UNION ALL SELECT '2025-04-10', '暫緩關稅90天', '美國宣布暫緩對等關稅 90 天') s
+            WHERE NOT EXISTS (SELECT 1 FROM ChartEvent c WHERE c.EventDate = s.EventDate AND c.Title = s.Title);";
+
+        // 套用一批種子：已套用過就略過；套用後記錄 (使用者之後刪掉事件也不會再補回來)
+        private static async Task ApplySeedAsync(SqliteConnection connection, string name, string sql)
+        {
+            bool applied = await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM AppSeedLog WHERE SeedName = @name", new { name }) > 0;
+            if (applied) return;
+            await connection.ExecuteAsync(sql);
+            await MarkSeedAppliedAsync(connection, name);
+        }
+
+        private static Task MarkSeedAppliedAsync(SqliteConnection connection, string name) =>
+            connection.ExecuteAsync("INSERT OR IGNORE INTO AppSeedLog (SeedName, AppliedAt) VALUES (@name, datetime('now', 'localtime'))", new { name });
 
         public static async Task InitializeAsync(IConfiguration configuration, ILogger logger)
         {
@@ -134,11 +165,13 @@ namespace StockDashboard.Repositories
                 using var connection = new SqliteConnection(connectionString);
                 await connection.OpenAsync();
 
-                // ChartEvent 只在「第一次建立」時寫入預設事件 (之後使用者刪光也不會再補回來)
+                // 預設事件：ChartEvent 表在這次之前就存在 (舊資料庫) 代表 v1 早已寫過，只標記不重寫；之後使用者刪掉也不會補回來
                 bool chartEventExisted = await connection.ExecuteScalarAsync<long>(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'ChartEvent'") > 0;
                 await connection.ExecuteAsync(CreateTablesSql);
-                if (!chartEventExisted) await connection.ExecuteAsync(SeedChartEventsSql);
+                if (chartEventExisted) await MarkSeedAppliedAsync(connection, "ChartEvent.v1");
+                else await ApplySeedAsync(connection, "ChartEvent.v1", SeedChartEventsV1Sql);
+                await ApplySeedAsync(connection, "ChartEvent.v2", SeedChartEventsV2Sql);
 
                 // 印出實際使用的資料庫檔案，方便確認連到的是哪一個 stock.db
                 logger.LogInformation("SQLite 資料庫：{DataSource}", connection.DataSource);

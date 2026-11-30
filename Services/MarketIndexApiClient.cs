@@ -19,6 +19,8 @@ namespace StockDashboard.Services
         public const string DefaultChartUrl = "https://query1.finance.yahoo.com/v8/finance/chart";
         public const string SoxCode = "SOX";          // 費城半導體指數：資料庫代號
         public const string SoxSymbol = "^SOX";       // 費城半導體指數：Yahoo 代號
+        public const string TwiiCode = "TWII";        // 台灣加權股價指數：資料庫代號
+        public const string TwiiSymbol = "^TWII";     // 台灣加權股價指數：Yahoo 代號
 
         private readonly HttpClient _http;
         private readonly string _chartUrl;
@@ -42,7 +44,7 @@ namespace StockDashboard.Services
 
         /// <summary>
         /// 解析 {"chart":{"result":[{"timestamp":[...],"indicators":{"quote":[{open,high,low,close,volume}]}}],"error":null}}。
-        /// 日期取時間戳的 UTC 日期 (日線時間戳是美東 09:30 開盤 = 13:30 / 14:30 UTC，與美東日期同一天，不必處理夏令時間)；
+        /// 日期取時間戳的 UTC 日期 (美股日線時間戳是美東 09:30 開盤 = 13:30 / 14:30 UTC、台股是台北 09:00 = 01:00 UTC，都與當地交易日同一天，不必處理夏令時間)；
         /// 開高低收任一為 null 的列略過；同一天多筆以最後一筆為準；由舊到新。錯誤一律丟 InvalidOperationException。
         /// </summary>
         public static List<MarketIndexEntity> ParseResponse(string body, int httpStatus, string code)

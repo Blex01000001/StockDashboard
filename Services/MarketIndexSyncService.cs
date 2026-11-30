@@ -14,15 +14,18 @@ namespace StockDashboard.Services
     public interface IMarketIndexSyncService
     {
         Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken cancellationToken);
+        Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken cancellationToken);
     }
 
     /// <summary>
     /// 費半 (SOX) 同步：一次請求取回最近一年的日線，寫入 MarketIndexDaily (同日覆蓋)。
     /// 只抓一年 (使用者指定)，更早的資料靠每次同步慢慢累積 (之前存的不會刪)。
+    /// 加權指數 (TWII)：一次請求取回 2020-01-01 起的全部日線 (使用者要比對 2020 年起的台股重大事件)，同樣寫入 MarketIndexDaily。
     /// </summary>
     public class MarketIndexSyncService : IMarketIndexSyncService
     {
         public const int HistoryDays = 365;
+        public static readonly DateTime TwiiFirstDate = new(2020, 1, 1);
 
         private readonly IMarketIndexApiClient _api;
         private readonly IMarketIndexRepository _repository;
@@ -39,16 +42,21 @@ namespace StockDashboard.Services
             _utcNow = utcNow;
         }
 
-        public async Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken cancellationToken)
+        public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken cancellationToken) =>
+            SyncAsync(MarketIndexApiClient.SoxCode, MarketIndexApiClient.SoxSymbol, "費半", _utcNow().Date.AddDays(-HistoryDays), cancellationToken);
+
+        public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken cancellationToken) =>
+            SyncAsync(MarketIndexApiClient.TwiiCode, MarketIndexApiClient.TwiiSymbol, "加權指數", TwiiFirstDate, cancellationToken);
+
+        private async Task<MarketIndexSyncResult> SyncAsync(string code, string symbol, string label, DateTime from, CancellationToken cancellationToken)
         {
             var result = new MarketIndexSyncResult();
             try
             {
-                var to = _utcNow().Date;
-                var rows = await _api.GetDailyAsync(MarketIndexApiClient.SoxCode, MarketIndexApiClient.SoxSymbol, to.AddDays(-HistoryDays), to, cancellationToken);
+                var rows = await _api.GetDailyAsync(code, symbol, from, _utcNow().Date, cancellationToken);
                 if (rows.Count == 0)
                 {
-                    result.Error = "Yahoo 沒有回傳費半日線資料";
+                    result.Error = $"Yahoo 沒有回傳{label}日線資料";
                     return result;
                 }
                 result.FirstDate = rows[0].TradeDate;

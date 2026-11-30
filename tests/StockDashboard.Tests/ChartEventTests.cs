@@ -57,18 +57,35 @@ public sealed class ChartEventRepositoryTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
-    public async Task 第一次建表時寫入三筆預設事件_之後刪光也不會補回來()
+    public async Task 第一次建表時寫入全部預設事件_之後刪光也不會補回來()
     {
         await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
         var repo = new ChartEventRepository(_db.Configuration);
 
         var events = (await repo.GetAllAsync()).ToList();
-        Assert.Equal(new[] { "2025-04-07", "2026-02-28", "2026-11-12" }, events.Select(e => e.EventDate));
+        Assert.Equal(new[] { "2020-03-12", "2021-05-12", "2022-02-24", "2025-04-07", "2025-04-10", "2026-02-28", "2026-11-12" }, events.Select(e => e.EventDate));
         Assert.All(events, e => Assert.Null(e.StockId));
+        Assert.Single(events, e => e.EventDate == "2025-04-07");   // 對等關稅只有一筆 (v2 沒有重複加)
 
         foreach (var e in events) Assert.True(await repo.DeleteAsync(e.Id));
         await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);   // 重新啟動
         Assert.Empty(await repo.GetAllAsync());
+    }
+
+    [Fact]
+    public async Task 舊資料庫只有最早三筆事件_升級後補上新事件_不重複_使用者刪掉的舊事件不會補回()
+    {
+        // 模擬升級前：已有 ChartEvent 表，內容是第一版的三筆，使用者已刪掉 2026-11-12；沒有 AppSeedLog
+        _db.Execute(@"
+            CREATE TABLE ChartEvent (Id INTEGER PRIMARY KEY AUTOINCREMENT, EventDate TEXT NOT NULL, Title TEXT NOT NULL, Note TEXT, StockId TEXT);
+            INSERT INTO ChartEvent (EventDate, Title, Note) VALUES ('2025-04-07', '對等關稅 32%', 'x'), ('2026-02-28', '美國打擊伊朗', 'y');");
+
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);   // 再啟動一次也不會重複
+        var repo = new ChartEventRepository(_db.Configuration);
+
+        var dates = (await repo.GetAllAsync()).Select(e => e.EventDate).ToList();
+        Assert.Equal(new[] { "2020-03-12", "2021-05-12", "2022-02-24", "2025-04-07", "2025-04-10", "2026-02-28" }, dates);
     }
 
     [Fact]
