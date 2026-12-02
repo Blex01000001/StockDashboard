@@ -1,50 +1,156 @@
-/* 附圖、指標參數、均線：各自一個框，橫向排列在搜尋列下方 */
-.chart-options {
+/* 加權指數頁 (版面依使用者的「加權指數佈局修正」圖)：不加 panel-standard，自己一套；
+   側欄卡片有一部分由子元件 ChartDisplayOptions 畫出，所以樣式一律用 ::deep (同時套到子元件與本頁自己的元素) */
+.taiex-page {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 10px 14px;
-    margin-top: 12px;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 6px 16px;
 }
 
-    /* 設定面板撐滿整列 */
-    .chart-options ::deep .options-panel {
-        flex: 1 1 100%;
+/* ── 標題列 ── */
+.taiex-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px 32px;
+    padding: 8px 4px 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.head-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.head-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.head-name {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.head-sym {
+    background-color: #1f2430;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.8rem;
+    color: var(--text-main);
+}
+
+/* 最新價與漲跌：台股配色 (漲紅跌綠) */
+.head-price {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+    .head-price .price {
+        font-size: 2rem;
+        font-weight: 600;
     }
 
-/* 還原股價勾選 */
-.search-box-container .adj-toggle {
+    .head-price .chg {
+        font-size: 0.95rem;
+    }
+
+    .head-price.up { color: #ef5350; }
+    .head-price.down { color: #26a69a; }
+    .head-price.flat { color: #d1d4dc; }
+
+.head-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.grp-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+/* 分段按鈕 (日／月／年、1 年／3 年／5 年／全部)：選取的是藍底 */
+.seg {
+    display: inline-flex;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.seg-btn {
+    background-color: #171a22;
+    color: var(--text-main);
+    border: none;
+    border-right: 1px solid var(--border-color);
+    padding: 8px 18px;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+    .seg-btn:last-child {
+        border-right: none;
+    }
+
+    .seg-btn:hover {
+        background-color: #20242f;
+    }
+
+    .seg-btn.active {
+        background-color: var(--accent-color);
+        color: #ffffff;
+    }
+
+.head-right {
+    margin-left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.sync-info {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.head-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.head-check {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-shrink: 0;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     color: var(--text-main);
     cursor: pointer;
 }
 
-/* 顯示筆數下拉選單：沒有放大鏡圖示，覆寫共用 .dark-input 的寬度與左側 padding */
-.search-box-container .count-select {
-    width: auto;
-    flex-shrink: 0;
-    padding: 0 12px;
-    color-scheme: dark;
-}
-
-/* 標題與副標題「本機 SQLite 資料串接」放同一列 (使用者要求) */
-.panel-header {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 12px;
-}
-
-/* 工具列 (加權指數頁)：重新載入按鈕帶圖示，K 棒週期按鈕 (日／月／年) 緊貼在後面 */
-.search-box-container .reload-btn {
+.reload-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    background-color: #171a22;
+    border: 1px solid var(--border-color);
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    cursor: pointer;
 }
+
+    .reload-btn:hover {
+        background-color: #20242f;
+    }
 
 .btn-icon {
     width: 16px;
@@ -56,26 +162,276 @@
     stroke-linejoin: round;
 }
 
-.period-group {
-    display: flex;
-    gap: 8px;
+.alert-box {
+    background-color: #2d1e22;
+    border: 1px solid #ff4a5a;
+    color: #ff4a5a;
+    padding: 12px;
+    border-radius: 4px;
+    font-size: 0.85rem;
 }
 
-.period-btn {
-    background-color: #3a4150;
+/* ── 內容：左圖表、右設定欄 ── */
+.taiex-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 16px;
+    align-items: start;
+}
+
+@media (max-width: 1100px) {
+    .taiex-body {
+        grid-template-columns: 1fr;
+    }
+}
+
+.chart-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px;
+    min-width: 0;
+}
+
+.chart-box {
+    position: relative;
+    width: 100%;
+    height: 500px;
+    background-color: var(--bg-card);
+}
+
+.side-col {
+    min-width: 0;
+}
+
+/* ── 側欄卡片 (主圖均線與通道／附圖指標與總經／實用工具) ── */
+.taiex-page ::deep .side-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.taiex-page ::deep .side-card {
+    background-color: #181b24;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+}
+
+.taiex-page ::deep .side-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.taiex-page ::deep .side-title {
+    font-size: 1.05rem;
+    font-weight: 700;
     color: #ffffff;
+}
+
+.taiex-page ::deep .side-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.taiex-page ::deep .gear-anchor {
+    position: relative;
+    display: inline-flex;
+}
+
+/* ⚙ 與 ≡ (收折) 圖示鈕 */
+.taiex-page ::deep .gear,
+.taiex-page ::deep .collapse-btn {
+    background: none;
     border: none;
-    border-radius: 6px;
-    padding: 0 20px;
-    font-size: 0.9rem;
-    font-weight: 500;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 1.15rem;
+    line-height: 1;
+    padding: 0;
+}
+
+    .taiex-page ::deep .gear:hover,
+    .taiex-page ::deep .gear.open,
+    .taiex-page ::deep .collapse-btn:hover {
+        color: #ffffff;
+    }
+
+.taiex-page ::deep .side-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+}
+
+    .taiex-page ::deep .side-body.ma-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px 8px;
+    }
+
+        /* 布林通道獨佔一列 */
+        .taiex-page ::deep .side-body.ma-grid .side-check[data-indicator="boll"] {
+            grid-column: 1 / -1;
+        }
+
+.taiex-page ::deep .side-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1rem;
+    color: #d1d4dc;
     cursor: pointer;
 }
 
-    .period-btn:hover {
-        background-color: #4a5264;
+    .taiex-page ::deep .side-check input {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--accent-color);
     }
 
-    .period-btn.active {
-        background-color: var(--accent-color);
+/* 匯出鈕 */
+.taiex-page ::deep .export-anchor {
+    display: block;
+    position: relative;
+    margin-top: 4px;
+}
+
+.taiex-page ::deep .export-btn {
+    width: 100%;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    background-color: #1b1f2b;
+    border: 1px solid var(--border-color);
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+    .taiex-page ::deep .export-btn:hover {
+        background-color: #232838;
     }
+
+/* ⚙／匯出 的浮出視窗 */
+.taiex-page ::deep .gear-pop {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 8px);
+    right: 0;
+    left: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 260px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.taiex-page ::deep .export-pop {
+    left: 0;
+    min-width: 0;
+}
+
+.taiex-page ::deep .pop-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+    .taiex-page ::deep .pop-group:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+.taiex-page ::deep .pop-title {
+    width: 100%;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.taiex-page ::deep .pop-note {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.taiex-page ::deep .pop-item {
+    background: none;
+    border: none;
+    color: var(--text-main);
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+    .taiex-page ::deep .pop-item:hover {
+        background-color: rgba(255, 255, 255, 0.07);
+    }
+
+/* 點視窗以外的地方收起視窗 (實用工具用) */
+.taiex-page ::deep .pop-backdrop,
+.pop-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+}
+
+/* 視窗裡的參數輸入框與按鈕 (本頁沒有套用共用面板樣式，要自己給) */
+.taiex-page ::deep .ind-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--text-main);
+}
+
+.taiex-page ::deep .dark-input {
+    width: 70px;
+    box-sizing: border-box;
+    background-color: var(--bg-main);
+    border: 1px solid var(--border-color);
+    color: #ffffff;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 0.85rem;
+    color-scheme: dark;
+}
+
+    .taiex-page ::deep .dark-input:focus {
+        border-color: var(--accent-color);
+        outline: none;
+    }
+
+.taiex-page ::deep .link-btn {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+    .taiex-page ::deep .link-btn:hover {
+        border-color: var(--accent-color);
+        color: #ffffff;
+    }
+
+.taiex-page ::deep .indicator-error {
+    color: #ff4a5a;
+    font-size: 0.78rem;
+}

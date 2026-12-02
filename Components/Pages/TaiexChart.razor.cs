@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using StockDashboard.Models;
 using StockDashboard.Models.Entities;
 using StockDashboard.Models.Patterns;
 using StockDashboard.Repositories.Implements;
@@ -27,7 +28,16 @@ namespace StockDashboard.Components.Pages
         [Inject] private TaiexChartState State { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
 
+        // 標題列：最新價與漲跌 (最後一根對前一根的收盤)；月線、年線時是最後一根月／年 K
+        private StockDataPoint? Last => State.Data?.FullCandles.Count > 0 ? State.Data.FullCandles[^1] : null;
+        private StockDataPoint? Previous => State.Data?.FullCandles.Count > 1 ? State.Data.FullCandles[^2] : null;
+        private double Change => Last != null && Previous != null ? Last.Close - Previous.Close : 0;
+        private double ChangePct => Previous != null && Previous.Close != 0 ? Change / Previous.Close * 100 : 0;
+        private string PriceClass => Change > 0 ? "up" : Change < 0 ? "down" : "flat";   // 台股配色：漲紅跌綠
+
         public string Message { get; set; } = string.Empty;
+        private string? _toolsPop;            // 實用工具卡片目前開著的視窗：gap = 缺口設定、export = 匯出
+        private bool _toolsCollapsed;
         private bool _isLoading;
         private bool _chartNeedsRender;
         private IJSObjectReference? _jsModule;
@@ -73,23 +83,74 @@ namespace StockDashboard.Components.Pages
             }
         }
 
-        // 切換 K 棒週期：顯示筆數換成該週期的預設，重新由日線合併
+        // 切換 K 棒週期：歷史範圍 (年數) 不變、K 棒數隨週期換算，重新由日線合併
         protected Task OnPeriodChanged(ChartPeriod period)
         {
             if (State.Period == period) return Task.CompletedTask;
             State.Period = period;
-            State.CandleCount = TaiexChartState.DefaultCount(period);
             return LoadAsync();
         }
 
-        // 改顯示筆數：用已載入的完整資料重切範圍，不查資料庫
-        protected void OnCountChanged(ChangeEventArgs e)
+        // 改歷史範圍 (1 年／3 年／5 年／全部)：用已載入的完整資料重切範圍，不查資料庫
+        protected void OnRangeChanged(int years)
         {
-            if (!int.TryParse(e.Value?.ToString(), out int count)) return;
-            State.CandleCount = count;
+            State.RangeYears = years;
             if (State.Data == null) return;
-            StockChartService.SetWindow(State.Data, count, State.Display.Indicators);
+            StockChartService.SetWindow(State.Data, State.CandleCount, State.Display.Indicators);
             _chartNeedsRender = true;
+        }
+
+        // ── 實用工具 ──
+        private void TogglePop(string name) => _toolsPop = _toolsPop == name ? null : name;
+        private void ClosePop() => _toolsPop = null;
+        private void ToggleToolsCollapse() { _toolsCollapsed = !_toolsCollapsed; _toolsPop = null; }
+
+        protected void OnRulerChanged(ChangeEventArgs e)
+        {
+            State.RulerOn = e.Value is true;
+            if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        protected void OnGapsChanged(ChangeEventArgs e)
+        {
+            State.ShowGaps = e.Value is true;
+            if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        // 最小缺口 (%)：0.05 ~ 20，不合理的值不套用
+        protected void OnGapMinChanged(ChangeEventArgs e)
+        {
+            if (!double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) || v < 0.05 || v > 20) return;
+            State.GapMinPct = v;
+            if (State.Data != null && State.ShowGaps) _chartNeedsRender = true;
+        }
+
+        protected void ResetGapMin()
+        {
+            State.GapMinPct = GapDetector.DefaultMinPct;
+            if (State.Data != null && State.ShowGaps) _chartNeedsRender = true;
+        }
+
+        // 圖上框選兩點後由 JS 回呼：算區間漲跌、最大回撤 (收盤對收盤，見 RangeMeasure)
+        [JSInvokable]
+        public Task<RangeStats?> MeasureRange(int from, int to) =>
+            Task.FromResult(State.Data == null ? null : RangeMeasure.Measure(State.Data.Candles, from, to));
+
+        // 匯出檔名用英文 (非 ASCII 檔名在部分瀏覽器／系統會被改成 download)：TAIEX_daily_2026-12-02.png
+        private string ExportName(string extension) => $"TAIEX_{State.Period switch { ChartPeriod.Month => "monthly", ChartPeriod.Year => "yearly", _ => "daily" }}_{Last?.Date ?? DateTime.Today.ToString("yyyy-MM-dd")}.{extension}";
+
+        private async Task ExportPngAsync()
+        {
+            _toolsPop = null;
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportPng", ContainerId, ExportName("png")); }
+            catch (Exception ex) { Message = $"匯出圖表失敗: {ex.Message}"; }
+        }
+
+        private async Task ExportCsvAsync()
+        {
+            _toolsPop = null;
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportCsv", ContainerId, ExportName("csv")); }
+            catch (Exception ex) { Message = $"匯出數據失敗: {ex.Message}"; }
         }
 
         protected void OnShowEventsChanged(ChangeEventArgs e)
@@ -115,10 +176,14 @@ namespace StockDashboard.Components.Pages
             {
                 // 沿用技術圖表頁的繪圖模組 (版面、縮放、附圖拖曳都相同)
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
-                    "import", AssetVersion.Module("./Components/Pages/StockChart.razor.js"));
+                    "import", AssetVersion.Module("./Components/Pages/TaiexChart.razor.js"));
                 var events = State.ShowEvents ? EventMarkers() : new List<ChartEventMarker>();
-                await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
-                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, null, _selfRef ??= DotNetObjectReference.Create(this), events);
+                // 跳空缺口用完整歷史算 (視窗之前形成、至今還沒回補的也要看得到)，JS 依畫面範圍裁切
+                var gaps = State.ShowGaps
+                    ? GapDetector.Detect(State.Data.FullCandles, State.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
+                    : null;
+                await _jsModule.InvokeVoidAsync("renderTaiex", ContainerId, State.Data.Label, State.Data.Candles,
+                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, _selfRef ??= DotNetObjectReference.Create(this), events, gaps, State.RulerOn);
             }
             catch (JSDisconnectedException)
             {

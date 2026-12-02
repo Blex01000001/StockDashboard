@@ -7,6 +7,72 @@
    附圖與均線都是「膠囊」：附圖膠囊左側的 ≡ 可拖曳調整堆疊順序，MACD／KD／RSI 的 ⚙ 開啟參數；均線膠囊依均線顏色上色。
    改動後呼叫 OnChanged，由頁面重畫圖表 *@
 
+@if (Sidebar)
+{
+    @* 側欄版型 (加權指數頁，依使用者版面圖)：「主圖均線與通道」「附圖指標與總經」兩張卡片 (標題右側 ⚙ = 參數、≡ = 收折)，
+       之後接頁面自己的「實用工具」卡片 (SidebarTools)。樣式在使用它的頁面 CSS (用 ::deep) *@
+    <div class="side-cards">
+        <section class="side-card" data-card="main">
+            <header class="side-head">
+                <span class="side-title">主圖均線與通道</span>
+                <span class="side-actions">
+                    <span class="gear-anchor">
+                        <button class="gear @(_openGear == "main" ? "open" : "")" title="布林通道參數" @onclick="@(() => ToggleGear("main"))">⚙</button>
+                        @if (_openGear == "main") { @GearPopoverGroups(new[] { GroupOf("boll") }) }
+                    </span>
+                    <button class="collapse-btn" title="收折／展開" @onclick="@(() => ToggleCollapse("main"))">≡</button>
+                </span>
+            </header>
+            @if (!_collapsed.Contains("main"))
+            {
+                <div class="side-body ma-grid">
+                    @foreach (int period in ChartDisplaySettings.MovingAveragePeriods)
+                    {
+                        int p = period;
+                        <label class="side-check ma-toggle">
+                            <input type="checkbox" checked="@Settings.VisibleMovingAverages.Contains(p)" @onchange="e => OnMovingAverageToggled(p, e)" />
+                            <span>MA@(p)</span>
+                        </label>
+                    }
+                    <label class="side-check sub-toggle" data-indicator="boll">
+                        <input type="checkbox" checked="@Settings.Indicators.Bollinger" @onchange="OnBollingerToggled" />
+                        <span>布林通道 (@ParamText(GroupOf("boll")).Replace(", ", ", "))</span>
+                    </label>
+                </div>
+            }
+        </section>
+
+        <section class="side-card" data-card="subs">
+            <header class="side-head">
+                <span class="side-title">附圖指標與總經</span>
+                <span class="side-actions">
+                    <span class="gear-anchor">
+                        <button class="gear @(_openGear == "subs" ? "open" : "")" title="MACD／KD／RSI 參數" @onclick="@(() => ToggleGear("subs"))">⚙</button>
+                        @if (_openGear == "subs") { @GearPopoverGroups(IndicatorGroups.Where(g => g.SubChart != "boll")) }
+                    </span>
+                    <button class="collapse-btn" title="收折／展開" @onclick="@(() => ToggleCollapse("subs"))">≡</button>
+                </span>
+            </header>
+            @if (!_collapsed.Contains("subs"))
+            {
+                <div class="side-body sub-list">
+                    @foreach (var key in SubChartOrderShown)
+                    {
+                        var value = key;
+                        var group = IndicatorGroups.FirstOrDefault(g => g.SubChart == value);
+                        <label class="side-check sub-toggle" data-indicator="@(group?.SubChart)">
+                            <input type="checkbox" checked="@Settings.SubCharts.Contains(value)" @onchange="e => OnSubChartToggled(value, e)" />
+                            <span>@SubChartLabels[value]@(group == null ? "" : " (" + ParamText(group) + ")")</span>
+                        </label>
+                    }
+                </div>
+            }
+        </section>
+        @SidebarTools
+    </div>
+}
+else
+{
 <div class="options-panel">
     <div class="opt-row">
         <span class="opt-label">附圖</span>
@@ -88,12 +154,27 @@
         </div>
     </div>
 </div>
+}
 
 @code {
     [Parameter, EditorRequired] public ChartDisplaySettings Settings { get; set; } = default!;
 
     // 不顯示這些附圖的勾選 (例如加權指數頁不適用個股的三大法人)
     [Parameter] public IReadOnlyCollection<string>? HiddenSubCharts { get; set; }
+
+    // true：側欄版型 (卡片式，加權指數頁用)；預設是膠囊面板 (型態掃描、技術圖表)
+    [Parameter] public bool Sidebar { get; set; }
+
+    // 側欄版型最後接的內容 (頁面自己的「實用工具」卡片)
+    [Parameter] public RenderFragment? SidebarTools { get; set; }
+
+    // 側欄卡片的收折狀態 (只在這個元件內，不跨頁保留)
+    private readonly HashSet<string> _collapsed = new();
+
+    private void ToggleCollapse(string card)
+    {
+        if (!_collapsed.Remove(card)) _collapsed.Add(card);
+    }
 
 
     private static IndicatorGroup GroupOf(string subChart) => IndicatorGroups.First(g => g.SubChart == subChart);
@@ -170,6 +251,30 @@
         @if (IndicatorErrors.TryGetValue(group.SubChart, out var error))
         {
             <span class="indicator-error">@error</span>
+        }
+    </div>;
+
+    // 側欄卡片 ⚙ 的參數視窗：一次列出多組 (主圖：布林通道；附圖：MACD、KD、RSI)，每組一列「名稱 + 參數輸入框 + 預設」
+    private RenderFragment GearPopoverGroups(IEnumerable<IndicatorGroup> groups) => @<div class="gear-pop side-pop">
+        @foreach (var group in groups)
+        {
+            var g = group;
+            <div class="pop-group" data-indicator="@g.SubChart">
+                <span class="pop-title">@g.Title</span>
+                @foreach (var param in g.Params)
+                {
+                    <label class="ind-field">
+                        <span>@param.Label</span>
+                        <input type="number" min="1" max="@IndicatorSettings.MaxPeriod" class="dark-input @param.CssClass"
+                               value="@param.Get(Settings.Indicators)" @onchange="e => OnIndicatorChanged(g, param, e)" />
+                    </label>
+                }
+                <button class="link-btn" title="恢復預設 @string.Join(", ", g.Params.Select(p => p.Get(DefaultIndicators)))" @onclick="() => ResetIndicator(g)">預設</button>
+                @if (IndicatorErrors.TryGetValue(g.SubChart, out var error))
+                {
+                    <span class="indicator-error">@error</span>
+                }
+            </div>
         }
     </div>;
 

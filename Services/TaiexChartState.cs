@@ -8,24 +8,25 @@ namespace StockDashboard.Services
         public ChartDisplaySettings Display { get; } = new();
         public StockChartData? Data { get; set; }
 
-        // K 棒週期 (日／月／年) 與顯示筆數 (最近 N 根；0 = 全部)：預設日線、一年
+        // K 棒週期 (日／月／年) 與歷史範圍 (最近幾年；0 = 全部)：預設日線、3 年 (版面圖的預設選項)
         public ChartPeriod Period { get; set; } = ChartPeriod.Day;
-        public int CandleCount { get; set; } = 250;
+        public int RangeYears { get; set; } = 3;
 
-        // 各週期的顯示筆數選項 (日線同技術圖表頁；月線、年線以年數表示) 與切換週期時的預設
-        public static (int Value, string Label)[] CountOptions(ChartPeriod period) => period switch
-        {
-            ChartPeriod.Month => new[] { (36, "三年"), (60, "五年"), (120, "十年"), (0, "全部") },
-            ChartPeriod.Year => new[] { (5, "五年"), (10, "十年"), (0, "全部") },
-            _ => StockChartState.CountOptions
-        };
+        // 歷史範圍選項 (版面圖的分段按鈕：1 年／3 年／5 年／全部)
+        public static readonly (int Years, string Label)[] RangeOptions = { (1, "1年"), (3, "3年"), (5, "5年"), (0, "全部") };
 
-        public static int DefaultCount(ChartPeriod period) => period switch
+        // 要顯示的 K 棒數 (0 = 全部)：年數 × 每年的 K 棒數 (日線約 250 根、月線 12 根、年線 1 根)
+        public int CandleCount => RangeYears <= 0 ? 0 : RangeYears * Period switch
         {
-            ChartPeriod.Month => 60,
-            ChartPeriod.Year => 0,
+            ChartPeriod.Month => 12,
+            ChartPeriod.Year => 1,
             _ => 250
         };
+
+        // 實用工具 (使用者要求)：區間測距 (框選兩點)、跳空缺口標記 (最小缺口 %，預設見 GapDetector.DefaultMinPct)
+        public bool RulerOn { get; set; }
+        public bool ShowGaps { get; set; }
+        public double GapMinPct { get; set; } = GapDetector.DefaultMinPct;
 
         // 事件標記開關 (預設開) 與事件 (全部股票的事件，載入時查詢)
         public bool ShowEvents { get; set; } = true;
