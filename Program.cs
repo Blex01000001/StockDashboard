@@ -73,7 +73,10 @@ builder.Services.AddScoped<IInstitutionalSyncService, InstitutionalSyncService>(
 builder.Services.AddScoped<IPriceSyncService, PriceSyncService>();
 builder.Services.AddScoped<IIndustryPriceSyncService, IndustryPriceSyncService>();
 builder.Services.AddSingleton<IIndustryPriceSyncRunner, IndustryPriceSyncRunner>();   // 單例：關閉頁面也繼續跑
+builder.Services.AddSingleton<ITwseSyncGate, TwseSyncGate>();                       // 證交所背景同步一次只跑一個
 builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
+builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
+builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
 builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>();   // 單例：關閉頁面也繼續跑
 builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();

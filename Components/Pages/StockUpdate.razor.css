@@ -54,6 +54,14 @@
     font-family: monospace;
 }
 
+/* 一鍵更新的各步驟結果清單 */
+.dashboard-panel ::deep .step-list {
+    margin: 6px 0 0;
+    padding-left: 4px;
+    list-style: none;
+    line-height: 1.7;
+}
+
 .dashboard-panel ::deep .status-box {
     margin-top: 15px;
     padding: 12px;

@@ -18,7 +18,7 @@
 | `Services/ChartEventAligner.cs` | 事件日期對齊到圖表的下一個交易日（範圍外不畫）並算當天加權指數漲跌幅（`TwiiChangePct`）與事件日當天美股費半漲跌幅（`SoxChangePct`），純計算；兩個圖表頁在畫圖前呼叫 | 對齊規則（**先問使用者**） |
 | `Components/Pages/PatternScan.*` | `/pattern-scan` 型態掃描：控制列（設定／參數／範例預覽）＋分頁小卡；參數輸入框依型態定義自動產生，勾選參數與其 `EnabledBy` 附屬數值自動框成一組（`PatternParameterLayout`）；「產業別」下拉選了會把該產業全部代號帶入股票清單（`IIndustryRepository`） | 小卡與預覽圖改 `.razor.js` |
 | `Components/Pages/StockUpdate.razor(.css)` | `/stock-update` 外殼：只放四個來源元件；**所有卡片樣式都在這個 `.razor.css`，以 `.dashboard-panel ::deep` 開頭**才套得到子元件 | 新增來源時加一個元件 |
-| `Components/UpdateSources/*Section.razor(.cs)` | `/stock-update` 每個來源一個元件（`<section class="source-group">`）：`TwseSyncSection`（日線單檔／多檔、全市場日線逐日〔回補 2004 年起／更新到今天〕、三大法人逐日、股票清單、依產業別批次同步）、`FinMindSyncSection`（個股多年三大法人、除權除息）、`OilPriceApiSection`（Brent 均價、開啟 appsettings.json）、`YahooFinanceSection`（費半、加權指數、BZ=F）；離開頁面時各自取消進行中的同步 | 同步流程、錯誤訊息 |
+| `Components/UpdateSources/*Section.razor(.cs)` | `/stock-update` 每個來源一個元件（`<section class="source-group">`）：`TwseSyncSection`（日線單檔／多檔、全市場日線回補〔2004 年起，可暫停續跑〕、三大法人逐日、股票清單、依產業別批次同步）、`FinMindSyncSection`（個股多年三大法人、除權除息）、`OilPriceApiSection`（Brent 均價、開啟 appsettings.json）、`YahooFinanceSection`（費半、加權指數、BZ=F）；離開頁面時各自取消進行中的同步 | 同步流程、錯誤訊息 |
 | `Components/UpdateSources/SyncUi.cs` | 上面元件共用：停止確認視窗、產業別清單／代號讀取、同步式進度回報 `SyncUi.Progress<T>` | |
 | `Components/Shared/StockIdDataList.razor` | 股票代號自動完成 `<datalist>` | |
 | `Components/Shared/ChartDisplayOptions.razor(.css)` | 附圖、均線、指標參數的設定面板，**型態掃描、技術圖表、加權指數三頁共用**（膠囊樣式，使用者依版面圖指定）：附圖膠囊左側 ≡ 可拖曳調整堆疊順序（`Settings.MoveSubChart`，膠囊順序 = `SubChartOrder`）、MACD／KD／RSI 膠囊顯示目前參數並有 ⚙ 參數視窗（`IndicatorGroups`；點視窗外或按 Esc 收起，由 `ChartDisplayOptions.razor.js` 監聽）、均線膠囊依均線顏色上色（顏色與 `candle-chart.js` 的 `MA_LINES` 一致）、布林通道參數排在均線列；`HiddenSubCharts` 可隱藏不適用的附圖勾選；改動後 `OnChanged(指標是否改變)`。型態掃描頁把它放在控制列下方整列（`.chart-options-row`） | 新增附圖／指標參數 |
@@ -29,8 +29,12 @@
 | `Services/IndustryPriceSyncService.cs` | 依產業別（`StockList` 的「產業別」代碼，例如 24）批次同步日線：每檔由本月往前逐月抓到上市日（最多 480 個月）；可續跑（已完整月份〔最後交易日 ≥ 25 號且早於本月〕不重抓、`PriceSyncLog` 記錄已追溯到上市日）；任何下載錯誤立即停止整批（不當成沒資料）；間隔 `Twse:BatchRequestDelayMs`（預設 3 秒）；每檔抓完即寫入；`maxMonths` 可限制每檔往前幾個月（頁面有「近三個月」按鈕） | |
 | `Services/IndustryPriceSyncRunner.cs` | 上面服務的背景執行者（**Singleton**，`Task.Run`，不綁頁面／連線；關閉分頁也繼續跑，網站程式關掉才中止）；`/stock-update` 訂閱 `Changed` 顯示進度 | |
 | `Services/MarketDailySyncService.cs` | **逐日全市場日線同步**（MI_INDEX，一個請求 = 一天所有上市證券）：由新到舊、週末略過、每天寫入 `StockDailyPrice` 並記錄到 `DailyMarketSyncLog`（規則同三大法人 `NeedsCheck`：查過有資料不再查、假日隔天再確認後不再查）；今天 15:00 前不查今天；遇錯立即停止；`BackfillAsync`（2004-02-11 起）、`SyncRecentAsync`（從最後有資料的日期補到今天）；間隔 `Twse:BatchRequestDelayMs` | |
-| `Services/MarketDailySyncRunner.cs` | 上面服務的背景執行者（**Singleton**，不綁頁面／連線，模式 `Backfill`／`Recent`）；`/stock-update` 訂閱 `Changed` | |
-| `Services/MarketDailyAutoUpdater.cs` | 開站自動補缺（`BackgroundService`）：啟動 20 秒後，若 `DailyMarketSyncLog` 已有資料（回補過）就背景執行「更新到今天」；沒回補過不自動開始；`Twse:AutoUpdateMarketDaily = false` 關閉 | |
+| `Services/MarketDailySyncRunner.cs` | 全市場日線「**回補**」的背景執行者（**Singleton**，不綁頁面／連線）；可暫停、之後續跑；`/stock-update` 訂閱 `Changed` | |
+| `Services/MarketDailyAutoUpdater.cs` | 開站自動補缺（`BackgroundService`）：啟動 20 秒後，若 `DailyMarketSyncLog` 已有資料（回補過）就背景執行**一鍵更新**；沒回補過不自動開始；`Twse:AutoUpdateMarketDaily = false` 關閉 | |
+| `Services/DailyUpdateService.cs` | **一鍵更新到今天**：依序 ①全市場日線（`SyncRecentAsync`）②三大法人（從最後有資料的日期補到今天，最多 30 天）③加權指數 ④費半（Yahoo 各一次請求）；證交所兩步、Yahoo 兩步各自一組，組內出錯就略過同組後面的（不重試），另一組照常；取消後其餘步驟略過 | |
+| `Services/DailyUpdateRunner.cs` | 一鍵更新的背景執行者（**Singleton**，不綁頁面／連線） | |
+| `Services/TwseSyncGate.cs` | 證交所背景同步「一次只跑一個」的閘門（**Singleton**）：回補、一鍵更新、依產業別批次三個 Runner 都用它；別的在跑時 `/stock-update` 的開始按鈕停用並說明原因 | |
+| `Components/UpdateSources/DailyUpdateSection.razor(.cs)` | `/stock-update` 最上方的「一鍵更新」卡片：進度、各步驟結果清單（✅❌⏭） | |
 | `Services/InstitutionalSyncService.cs` | 三大法人逐日同步（T86 買賣超＋MI_QFIIS 外資持股），寫入 `InstitutionalDaily`、記錄 `InstitutionalSyncLog` | |
 | `Services/FinMindApiClient.cs` | FinMind API（匿名、無 Token）：個股三大法人買賣超（每日多列合併）、外資持股；`ip banned`／402 丟 `FinMindBlockedException` | FinMind 格式改變時 |
 | `Services/FinMindSyncService.cs` | FinMind 逐檔同步，寫入 `InstitutionalDaily`、記錄 `FinMindSyncLog` | |

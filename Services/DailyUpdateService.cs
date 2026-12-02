@@ -1,0 +1,160 @@
+using StockDashboard.Repositories.Interfaces;
+
+namespace StockDashboard.Services
+{
+    public enum DailyStepStatus { Done, Failed, Skipped, Cancelled }
+
+    /// <summary>一鍵更新的其中一步 (日線、三大法人、加權指數、費半) 的結果</summary>
+    public record DailyStepResult(string Name, DailyStepStatus Status, string Summary);
+
+    public record DailyUpdateProgress(string Step, string Message);
+
+    public class DailyUpdateResult
+    {
+        public List<DailyStepResult> Steps { get; } = new();
+        public bool Cancelled { get; set; }
+        public bool HasError => Steps.Any(s => s.Status == DailyStepStatus.Failed);
+    }
+
+    public interface IDailyUpdateService
+    {
+        Task<DailyUpdateResult> RunAsync(IProgress<DailyUpdateProgress>? progress, CancellationToken cancellationToken);
+    }
+
+    /// <summary>
+    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 (Yahoo)。
+    /// - 證交所兩步 (日線→三大法人) 與 Yahoo 兩步 (加權指數→費半) 各自是一組：組內任何一步出錯就略過同組後面的步驟
+    ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
+    /// - 日線：從最後一個有資料的日期補到今天 (MarketDailySyncService.SyncRecentAsync)
+    /// - 三大法人：從最後一個有資料的日期補到今天，最多往前補 30 天 (證交所逐日全市場只適合補最近；更早請用 FinMind)
+    /// - 指數：各一次請求取回 2020 年起的日線 (同日覆蓋)
+    /// </summary>
+    public class DailyUpdateService : IDailyUpdateService
+    {
+        public const int InstitutionalMaxDays = 30;      // 三大法人最多往前補幾天
+        public const int InstitutionalFallbackDays = 7;  // 還沒有任何三大法人資料時補幾天
+
+        private readonly IMarketDailySyncService _market;
+        private readonly IInstitutionalSyncService _institutional;
+        private readonly IInstitutionalRepository _institutionalRepository;
+        private readonly IMarketIndexSyncService _index;
+        private readonly Func<DateTime> _now;
+
+        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index)
+            : this(market, institutional, institutionalRepository, index, () => DateTime.Now) { }
+
+        // 測試用：可指定「現在時間」
+        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now)
+        {
+            _market = market;
+            _institutional = institutional;
+            _institutionalRepository = institutionalRepository;
+            _index = index;
+            _now = now;
+        }
+
+        public async Task<DailyUpdateResult> RunAsync(IProgress<DailyUpdateProgress>? progress, CancellationToken cancellationToken)
+        {
+            var result = new DailyUpdateResult();
+            bool twseFailed = false, yahooFailed = false;
+
+            async Task Step(string name, bool skipBecause, string skipReason, Action onFailed, Func<IProgress<string>, Task<DailyStepResult>> run)
+            {
+                if (result.Cancelled || cancellationToken.IsCancellationRequested)
+                {
+                    result.Cancelled = true;
+                    result.Steps.Add(new DailyStepResult(name, DailyStepStatus.Skipped, "已停止，未執行"));
+                    return;
+                }
+                if (skipBecause)
+                {
+                    result.Steps.Add(new DailyStepResult(name, DailyStepStatus.Skipped, skipReason));
+                    return;
+                }
+                progress?.Report(new DailyUpdateProgress(name, "開始..."));
+                DailyStepResult step;
+                try
+                {
+                    step = await run(new CallbackProgress<string>(m => progress?.Report(new DailyUpdateProgress(name, m))));
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    step = new DailyStepResult(name, DailyStepStatus.Cancelled, "已停止");
+                }
+                catch (Exception ex)
+                {
+                    step = new DailyStepResult(name, DailyStepStatus.Failed, ex.Message);
+                }
+                if (step.Status == DailyStepStatus.Cancelled) result.Cancelled = true;
+                if (step.Status == DailyStepStatus.Failed) onFailed();   // 回報錯誤或丟例外都一樣：同一組後面的步驟略過
+                result.Steps.Add(step);
+            }
+
+            await Step("全市場日線", false, "", () => twseFailed = true, async report =>
+            {
+                var r = await _market.SyncRecentAsync(new CallbackProgress<MarketDailySyncProgress>(p => report.Report($"{p.Message}（第 {p.Done}/{p.Total} 個平日）")), cancellationToken);
+                var step = r.Error != null ? new DailyStepResult("全市場日線", DailyStepStatus.Failed, $"中斷：{r.Error}")
+                    : r.Cancelled ? new DailyStepResult("全市場日線", DailyStepStatus.Cancelled, "已停止")
+                    : new DailyStepResult("全市場日線", DailyStepStatus.Done, r.Requests == 0 ? "已是最新" : $"新抓到 {r.DaysWithData} 個交易日、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）");
+                return step;
+            });
+
+            await Step("三大法人", twseFailed, "證交所上一步出錯，略過 (同一個來源，多半是被封鎖，請稍後再試)", () => twseFailed = true, async report =>
+            {
+                var (from, to, clipped) = await InstitutionalRangeAsync();
+                var r = await _institutional.SyncAsync(from, to, new CallbackProgress<InstitutionalSyncProgress>(p => report.Report($"{p.Message}（{p.Done}/{p.Total}）")), cancellationToken);
+                string note = clipped ? $"；距上次超過 {InstitutionalMaxDays} 天，只補最近 {InstitutionalMaxDays} 天，更早的請用 FinMind 同步" : "";
+                var step = r.Error != null ? new DailyStepResult("三大法人", DailyStepStatus.Failed, $"中斷：{r.Error}")
+                    : r.Cancelled ? new DailyStepResult("三大法人", DailyStepStatus.Cancelled, "已停止")
+                    : new DailyStepResult("三大法人", DailyStepStatus.Done, (r.Requests == 0 ? "已是最新" : $"新抓到 {r.DaysWithData} 個交易日、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）") + note);
+                return step;
+            });
+
+            await Step("加權指數", false, "", () => yahooFailed = true, async report =>
+            {
+                report.Report("下載 2020 年起的加權指數日線...");
+                var step = ToStep("加權指數", await _index.SyncTwiiAsync(cancellationToken));
+                return step;
+            });
+
+            await Step("費半", yahooFailed, "Yahoo 上一步出錯，略過 (同一個來源，請稍後再試)", () => yahooFailed = true, async report =>
+            {
+                report.Report("下載 2020 年起的費半日線...");
+                var step = ToStep("費半", await _index.SyncSoxAsync(cancellationToken));
+                return step;
+            });
+
+            return result;
+        }
+
+        private static DailyStepResult ToStep(string name, MarketIndexSyncResult r) =>
+            r.Error != null ? new DailyStepResult(name, DailyStepStatus.Failed, r.Error)
+            : r.Cancelled ? new DailyStepResult(name, DailyStepStatus.Cancelled, "已停止")
+            : new DailyStepResult(name, DailyStepStatus.Done, $"寫入 {r.RowsWritten} 筆（{r.FirstDate} ~ {r.LastDate}）");
+
+        // 三大法人要補的範圍：最後一個有資料的日期 ~ 今天，最多往前 30 天；還沒有資料補最近 7 天
+        private async Task<(DateTime From, DateTime To, bool Clipped)> InstitutionalRangeAsync()
+        {
+            var to = _now().Date;
+            DateTime? last = null;
+            try
+            {
+                var summary = await _institutionalRepository.GetSummaryAsync();
+                if (summary.LastDate != null && DateTime.TryParse(summary.LastDate, out var d)) last = d;
+            }
+            catch (Exception) { /* 舊資料庫沒有這張表時當成沒有資料 */ }
+
+            var earliest = to.AddDays(-InstitutionalMaxDays);
+            var from = last ?? to.AddDays(-InstitutionalFallbackDays);
+            bool clipped = last != null && last.Value < earliest;
+            return (from < earliest ? earliest : from, to, clipped);
+        }
+
+        private sealed class CallbackProgress<T> : IProgress<T>
+        {
+            private readonly Action<T> _action;
+            public CallbackProgress(Action<T> action) => _action = action;
+            public void Report(T value) => _action(value);
+        }
+    }
+}

@@ -1,59 +1,56 @@
 namespace StockDashboard.Services
 {
-    /// <summary>逐日全市場日線同步的模式</summary>
-    public enum MarketDailyMode
-    {
-        Backfill,   // 回補：2004 年起到今天
-        Recent      // 更新到今天：從最後一個有資料的日期補到今天
-    }
-
     public interface IMarketDailySyncRunner
     {
         bool IsRunning { get; }
-        MarketDailyMode Mode { get; }
         MarketDailySyncProgress? Progress { get; }
         MarketDailySyncResult? LastResult { get; }
 
         // 狀態改變時觸發 (頁面據此重繪；可能在背景執行緒呼叫)
         event Action? Changed;
 
-        // 開始同步 (背景執行，立即返回)；已在執行中則忽略
-        void Start(MarketDailyMode mode);
+        // 開始回補 (2004 年起，背景執行，立即返回)；已在執行中或有其他證交所同步在跑則忽略
+        void Start();
         void Stop();
     }
 
     /// <summary>
-    /// 逐日全市場日線同步的背景執行者 (單例)：回補要跑好幾個小時，所以不綁在頁面或連線上，
+    /// 逐日全市場日線「回補」的背景執行者 (單例)：回補要跑好幾個小時，所以不綁在頁面或連線上，
     /// 關閉分頁、切換頁面都會繼續跑 (網站程式本身關掉才會中止)；做法同 IndustryPriceSyncRunner。
     /// </summary>
     public class MarketDailySyncRunner : IMarketDailySyncRunner
     {
+        public const string GateName = "全市場日線";
+
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ITwseSyncGate _gate;
         private readonly object _lock = new();
         private CancellationTokenSource? _cts;
 
-        public MarketDailySyncRunner(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
+        public MarketDailySyncRunner(IServiceScopeFactory scopeFactory, ITwseSyncGate gate)
+        {
+            _scopeFactory = scopeFactory;
+            _gate = gate;
+        }
 
         public bool IsRunning { get; private set; }
-        public MarketDailyMode Mode { get; private set; }
         public MarketDailySyncProgress? Progress { get; private set; }
         public MarketDailySyncResult? LastResult { get; private set; }
         public event Action? Changed;
 
-        public void Start(MarketDailyMode mode)
+        public void Start()
         {
+            if (IsRunning || !_gate.TryEnter(GateName)) return;   // 證交所同步一次只跑一個
             lock (_lock)
             {
-                if (IsRunning) return;
                 IsRunning = true;
-                Mode = mode;
                 Progress = null;
                 LastResult = null;
                 _cts = new CancellationTokenSource();
             }
             Notify();
             var token = _cts!.Token;
-            _ = Task.Run(() => RunAsync(mode, token));
+            _ = Task.Run(() => RunAsync(token));
         }
 
         public void Stop()
@@ -62,7 +59,7 @@ namespace StockDashboard.Services
             catch (ObjectDisposedException) { /* 剛好跑完 */ }
         }
 
-        private async Task RunAsync(MarketDailyMode mode, CancellationToken token)
+        private async Task RunAsync(CancellationToken token)
         {
             MarketDailySyncResult result;
             try
@@ -70,9 +67,7 @@ namespace StockDashboard.Services
                 using var scope = _scopeFactory.CreateScope();
                 var service = scope.ServiceProvider.GetRequiredService<IMarketDailySyncService>();
                 var progress = new DirectProgress(p => { Progress = p; Notify(); });
-                result = mode == MarketDailyMode.Backfill
-                    ? await service.BackfillAsync(progress, token)
-                    : await service.SyncRecentAsync(progress, token);
+                result = await service.BackfillAsync(progress, token);
             }
             catch (Exception ex)
             {
@@ -85,6 +80,7 @@ namespace StockDashboard.Services
                 _cts?.Dispose();
                 _cts = null;
             }
+            _gate.Exit();
             Notify();
         }
 

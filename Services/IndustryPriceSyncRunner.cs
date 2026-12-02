@@ -22,11 +22,18 @@ namespace StockDashboard.Services
     /// </summary>
     public class IndustryPriceSyncRunner : IIndustryPriceSyncRunner
     {
+        public const string GateName = "依產業別批次同步日線";
+
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ITwseSyncGate _gate;
         private readonly object _lock = new();
         private CancellationTokenSource? _cts;
 
-        public IndustryPriceSyncRunner(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
+        public IndustryPriceSyncRunner(IServiceScopeFactory scopeFactory, ITwseSyncGate gate)
+        {
+            _scopeFactory = scopeFactory;
+            _gate = gate;
+        }
 
         public bool IsRunning { get; private set; }
         public string IndustryCode { get; private set; } = string.Empty;
@@ -37,9 +44,9 @@ namespace StockDashboard.Services
 
         public void Start(string industryCode, int months = IndustryPriceSyncService.MaxMonths)
         {
+            if (IsRunning || !_gate.TryEnter(GateName)) return;   // 證交所同步一次只跑一個
             lock (_lock)
             {
-                if (IsRunning) return;
                 IsRunning = true;
                 IndustryCode = industryCode.Trim();
                 Months = months;
@@ -80,6 +87,7 @@ namespace StockDashboard.Services
                 _cts?.Dispose();
                 _cts = null;
             }
+            _gate.Exit();
             Notify();
         }
 

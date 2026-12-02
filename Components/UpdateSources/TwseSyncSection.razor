@@ -122,36 +122,45 @@
         </div>
 
         <div class="card-box card-wide">
-            <h3 class="card-title">📈 全市場日線（逐日，2004 年起，上市）</h3>
+            <h3 class="card-title">📈 全市場日線回補（逐日，2004 年起，上市）</h3>
             <div class="api-url"><code>twse.com.tw/exchangeReport/MI_INDEX?type=ALLBUT0999</code></div>
             <p class="description">
                 證交所「每日收盤行情」一個請求就是<b>某一天所有上市證券</b>（含 ETF、已下市的股票），存入 <code class="code-tag">StockDailyPrice</code>（同代號同日覆蓋）。
-                「<b>回補 2004 年起</b>」約 5,600 個交易日、請求間隔約 3 秒，<b>約要跑 5 小時</b>（建議先備份資料庫，完成後約增加 0.6～1 GB）：
-                <b>可以離開頁面或關閉分頁，網站程式開著就會繼續跑</b>；被證交所封鎖或按「停止」後，再按一次會接著跑（已查過的日期不會重抓）。
-                「<b>更新到今天</b>」補上次有資料到今天之間的交易日（收盤行情約下午 3 點後公布，3 點前不查今天）。
-                回補過之後，每次開啟網站會自動補缺（<code class="code-tag">Twse:AutoUpdateMarketDaily</code> 可關閉）。
+                回補 2004 年起約 5,600 個交易日、請求間隔約 3 秒，<b>全部約要跑 5 小時</b>（建議先備份資料庫，完成後約增加 0.6～1 GB）。
+                <b>可以隨時「停止」，之後再按「繼續回補」接著跑</b>（例如今天跑兩小時、明天再跑兩小時）：每查完一天就記錄，已查過的日期不會重抓，關閉網站也一樣。
+                可以離開頁面或關閉分頁，網站程式開著就會繼續跑；被證交所封鎖時會自動停止。
+                日常更新請用上方的「一鍵更新」。
             </p>
 
             <div class="list-sync-row">
                 <span class="description list-summary">
-                    @if (MarketDailySummary is { WithData: > 0 })
+                    @if (MarketDailySummary is { WithData: > 0 } md)
                     {
-                        <span>已有 <b>@MarketDailySummary.Value.WithData</b> 個交易日（@MarketDailySummary.Value.FirstDate ~ @MarketDailySummary.Value.LastDate）；已查過 <b>@MarketDailySummary.Value.Checked</b> 個日期</span>
+                        <span>已有 <b>@md.WithData</b> 個交易日（@md.FirstDate ~ @md.LastDate）；</span>
+                        @if (md.Remaining > 0)
+                        {
+                            <span>還有 <b>@md.Remaining</b> 個平日待查（約 @((md.Remaining * 3.0 / 3600).ToString("0.0")) 小時）</span>
+                        }
+                        else
+                        {
+                            <span>已回補到 @StockDashboard.Services.MarketDailySyncService.FirstDate.ToString("yyyy-MM-dd")，沒有待查的日期</span>
+                        }
                     }
                     else
                     {
-                        <span>尚未同步</span>
+                        <span>尚未回補</span>
                     }
                 </span>
                 <span class="btn-group">
                     @if (MarketDailyRunner.IsRunning)
                     {
-                        <button @onclick="StopMarketDailySync" class="action-btn stop-btn">⏹ 停止</button>
+                        <button @onclick="StopMarketDailySync" class="action-btn stop-btn">⏹ 暫停</button>
                     }
                     else
                     {
-                        <button @onclick="StartMarketDailyBackfill" class="action-btn" title="從今天往前補到 2004-02-11，已查過的日期略過 (可續跑)">⏪ 回補 2004 年起</button>
-                        <button @onclick="StartMarketDailyRecent" class="action-btn" title="從最後一個有資料的日期補到今天">📅 更新到今天</button>
+                        <button @onclick="StartMarketDailyBackfill" class="action-btn" disabled="@GateBusy" title="@(GateBusyTitle ?? "從今天往前補到 2004-02-11，已查過的日期略過 (可隨時暫停、之後續跑)")">
+                            @(MarketDailySummary is { Checked: > 0, Remaining: > 0 } ? "⏩ 繼續回補" : "⏪ 回補 2004 年起")
+                        </button>
                     }
                 </span>
             </div>
@@ -190,8 +199,8 @@
                     }
                     else
                     {
-                        <button @onclick="StartIndustrySync" class="action-btn">🏭 全部歷史</button>
-                        <button @onclick="StartIndustryRecentSync" class="action-btn" title="每檔只更新近三個月 (已完整的月份不重抓)，適合日常補最新資料">📅 近三個月</button>
+                        <button @onclick="StartIndustrySync" class="action-btn" disabled="@GateBusy" title="@GateBusyTitle">🏭 全部歷史</button>
+                        <button @onclick="StartIndustryRecentSync" class="action-btn" disabled="@GateBusy" title="@(GateBusyTitle ?? "每檔只更新近三個月 (已完整的月份不重抓)，適合日常補最新資料")">📅 近三個月</button>
                     }
                 </span>
             </div>

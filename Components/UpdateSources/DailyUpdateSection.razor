@@ -1,0 +1,59 @@
+@* 一鍵更新到今天：全市場日線 + 三大法人 (證交所) + 加權指數 + 費半 (Yahoo)；背景執行，離開頁面也繼續跑 *@
+<section class="source-group">
+    <div class="source-header">
+        <span class="source-name">⚡ 一鍵更新</span>
+        <span class="source-note">日常用：把日線、三大法人、指數一次補到今天</span>
+    </div>
+
+    <div class="update-grid">
+        <div class="card-box card-wide">
+            <h3 class="card-title">📅 一鍵更新到今天</h3>
+            <p class="description">
+                依序同步：<b>① 全市場日線</b>（從最後一個有資料的日期補到今天）→ <b>② 三大法人</b>（證交所，從最後一個有資料的日期補到今天，最多補 30 天）→
+                <b>③ 加權指數</b> → <b>④ 費半</b>（Yahoo，各一次請求取回 2020 年起）。
+                證交所那兩步、Yahoo 那兩步各自一組：同一組某一步出錯就略過同組後面的（多半是被封鎖，不重試），另一組照常執行。
+                收盤行情約下午 3 點後才公布，3 點前不查今天。<b>可以離開頁面或關閉分頁，網站程式開著就會繼續跑</b>；
+                已回補過日線的話，每次開啟網站也會自動執行一次（<code class="code-tag">Twse:AutoUpdateMarketDaily</code> 可關閉）。
+                原油（oilpriceapi、Yahoo BZ=F）與除權除息、FinMind 三大法人不在內，仍各自同步。
+            </p>
+
+            <div class="list-sync-row">
+                <span class="description list-summary">
+                    @if (Gate.Current != null && !Runner.IsRunning)
+                    {
+                        <span>「@Gate.Current」正在進行，請等它跑完或暫停後再更新（證交所同步一次只跑一個）</span>
+                    }
+                </span>
+                <span class="btn-group">
+                    @if (Runner.IsRunning)
+                    {
+                        <button @onclick="StopAsync" class="action-btn stop-btn">⏹ 停止</button>
+                    }
+                    else
+                    {
+                        <button @onclick="Start" class="action-btn" disabled="@(Gate.Current != null)" title="@(Gate.Current == null ? "日線 → 三大法人 → 加權指數 → 費半" : $"「{Gate.Current}」正在進行")">📅 一鍵更新到今天</button>
+                    }
+                </span>
+            </div>
+
+            @if (Runner.IsRunning)
+            {
+                <div class="status-box success">
+                    @(Runner.Progress == null ? "準備中..." : $"{Runner.Progress.Step}：{Runner.Progress.Message}")
+                </div>
+            }
+            else if (Runner.LastResult is { } result)
+            {
+                <div class="status-box @(result.HasError ? "error" : "success")">
+                    @(result.Cancelled ? "已停止。" : result.HasError ? "完成，但有步驟出錯：" : "更新完成：")
+                    <ul class="step-list">
+                        @foreach (var step in result.Steps)
+                        {
+                            <li>@StatusIcon(step.Status) <b>@step.Name</b>：@step.Summary</li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+    </div>
+</section>

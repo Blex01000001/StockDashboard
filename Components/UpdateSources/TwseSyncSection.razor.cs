@@ -20,6 +20,7 @@ namespace StockDashboard.Components.UpdateSources
         [Inject] private IIndustryRepository IndustryRepository { get; set; } = default!;
         [Inject] private IMarketDailySyncRunner MarketDailyRunner { get; set; } = default!;
         [Inject] private IPriceCoverageRepository CoverageRepository { get; set; } = default!;
+        [Inject] private ITwseSyncGate Gate { get; set; } = default!;
         [Inject] private IJSRuntime JS { get; set; } = default!;
 
         public string BatchStockId { get; set; } = "2330";
@@ -36,7 +37,10 @@ namespace StockDashboard.Components.UpdateSources
         public bool IndustryIsError => !IndustryRunner.IsRunning && IndustryRunner.LastResult?.Error != null;
 
         // ── 逐日全市場日線 (MI_INDEX；背景執行者是單例：離開頁面也繼續跑) ──
-        public (int Checked, int WithData, string? FirstDate, string? LastDate)? MarketDailySummary { get; set; }
+        public (int Checked, int WithData, string? FirstDate, string? LastDate, int Remaining)? MarketDailySummary { get; set; }
+        // 證交所同步 (回補、一鍵更新、依產業別批次) 一次只跑一個：別的在跑時，開始按鈕停用並說明原因
+        public bool GateBusy => Gate.Current != null;
+        public string? GateBusyTitle => Gate.Current == null ? null : $"「{Gate.Current}」正在進行，請等它跑完或停止後再開始（證交所同步一次只跑一個，避免請求過於頻繁被封鎖）";
         public string MarketDailyStatusMessage => MarketDailyMessage();
         public bool MarketDailyIsError => !MarketDailyRunner.IsRunning && MarketDailyRunner.LastResult?.Error != null;
         private bool _marketDailyWasRunning;
@@ -66,6 +70,7 @@ namespace StockDashboard.Components.UpdateSources
         {
             IndustryRunner.Changed += OnIndustryChanged;
             MarketDailyRunner.Changed += OnMarketDailyChanged;
+            Gate.Changed += OnMarketDailyChanged;
             _marketDailyWasRunning = MarketDailyRunner.IsRunning;
             await LoadMarketDailySummaryAsync();
             Industries = await SyncUi.LoadIndustriesAsync(IndustryRepository);
@@ -79,8 +84,8 @@ namespace StockDashboard.Components.UpdateSources
         // ── 逐日全市場日線 ──
         private void OnMarketDailyChanged() => InvokeAsync(async () =>
         {
-            // 跑完時重讀摘要 (已有幾天、最早最新日期)
-            if (_marketDailyWasRunning && !MarketDailyRunner.IsRunning) await LoadMarketDailySummaryAsync();
+            // 回補跑完或停止時重讀摘要 (已有幾天、還剩幾天)；一鍵更新跑完 (閘門釋放) 也重讀
+            if (_marketDailyWasRunning && !MarketDailyRunner.IsRunning || Gate.Current == null) await LoadMarketDailySummaryAsync();
             _marketDailyWasRunning = MarketDailyRunner.IsRunning;
             StateHasChanged();
         });
@@ -92,23 +97,24 @@ namespace StockDashboard.Components.UpdateSources
             {
                 var checkedDates = await CoverageRepository.GetMarketDailyCheckedAsync();
                 var withData = checkedDates.Where(kv => kv.Value.HasData).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
-                MarketDailySummary = (checkedDates.Count, withData.Count, withData.FirstOrDefault(), withData.LastOrDefault());
+                // 還要查幾個平日：2004-02-11 到現在可查的最後一天之間，還沒確定的日子 (沒查過、或當天查無資料)
+                var lastDay = MarketDailySyncService.LastQueryableDay(DateTime.Now);
+                int remaining = InstitutionalSyncService.Weekdays(MarketDailySyncService.FirstDate, lastDay).Count(d => InstitutionalSyncService.NeedsCheck(d, checkedDates));
+                MarketDailySummary = (checkedDates.Count, withData.Count, withData.FirstOrDefault(), withData.LastOrDefault(), remaining);
             }
             catch (Exception) { MarketDailySummary = null; }
         }
 
-        public void StartMarketDailyBackfill() => MarketDailyRunner.Start(MarketDailyMode.Backfill);
-
-        public void StartMarketDailyRecent() => MarketDailyRunner.Start(MarketDailyMode.Recent);
+        public void StartMarketDailyBackfill() => MarketDailyRunner.Start();
 
         public async Task StopMarketDailySync()
         {
-            if (await ConfirmStopAsync("全市場日線同步", "之後再按「回補」或「更新到今天」會接著跑，已查過的日期不會重抓")) MarketDailyRunner.Stop();
+            if (await ConfirmStopAsync("全市場日線回補", "之後再按「繼續回補」會接著跑，已查過的日期不會重抓")) MarketDailyRunner.Stop();
         }
 
         private string MarketDailyMessage()
         {
-            string mode = MarketDailyRunner.Mode == MarketDailyMode.Backfill ? "回補" : "更新到今天";
+            const string mode = "回補";
             var p = MarketDailyRunner.Progress;
             var r = MarketDailyRunner.LastResult;
             if (MarketDailyRunner.IsRunning)
@@ -119,8 +125,8 @@ namespace StockDashboard.Components.UpdateSources
             }
             if (r == null) return string.Empty;
             string summary = $"範圍內 {r.DaysTotal} 個平日，略過已查過的 {r.SkippedDays} 天，新抓到 {r.DaysWithData} 個交易日、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）。";
-            if (r.Error != null) return $"{mode}中斷：{r.Error}。已抓到的資料都已存入，{summary}再按一次會接著跑。";
-            if (r.Cancelled) return $"{mode}已停止。{summary}再按一次會接著跑。";
+            if (r.Error != null) return $"{mode}中斷：{r.Error}。已抓到的資料都已存入，{summary}按「繼續回補」會接著跑。";
+            if (r.Cancelled) return $"{mode}已暫停。{summary}按「繼續回補」會接著跑（可以明天再跑）。";
             return $"{mode}完成。{summary}";
         }
 
@@ -171,6 +177,7 @@ namespace StockDashboard.Components.UpdateSources
         {
             IndustryRunner.Changed -= OnIndustryChanged;   // 只取消訂閱，背景同步繼續跑
             MarketDailyRunner.Changed -= OnMarketDailyChanged;
+            Gate.Changed -= OnMarketDailyChanged;
             // 離開頁面時停止同步 (同步中的頁面元件已銷毀，進度無處顯示)
             _institutionalCts?.Cancel();
             _priceCts?.Cancel();
