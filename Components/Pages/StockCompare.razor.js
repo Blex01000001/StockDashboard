@@ -1,7 +1,7 @@
 ﻿// StockCompare.razor.js
 
 // 事件標記共用函式 (版本參數沿用本檔網址的 ?v=)
-const { EVENT_COLOR, eventMarkLineData, eventTooltipHtml } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
+const { EVENT_COLOR, eventMarkLineData, bindEventLabelLayout, eventTooltipHtml } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 使用者設定的預設股票代號：存在瀏覽器 localStorage (只在這台電腦的這個瀏覽器有效；讀寫失敗時安靜略過)
 export function loadDefaultIds(key) {
@@ -38,7 +38,7 @@ export function renderCompareChart(containerId, chartData, events) {
     // 事件的垂直虛線掛在一條沒有資料、不在圖例的 series 上 (不會因為某檔被圖例關閉而消失)
     if (events?.length) {
         seriesConfig.push({
-            type: 'line', data: chartData.timeline.map(() => null), silent: true, tooltip: { show: false },
+            id: 'event-lines', type: 'line', data: chartData.timeline.map(() => null), silent: true, tooltip: { show: false },
             markLine: { silent: true, symbol: 'none', lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 }, data: eventMarkLineData(events) }
         });
     }
@@ -109,4 +109,5 @@ export function renderCompareChart(containerId, chartData, events) {
     };
 
     myChart.setOption(option, true); // true 代表完全覆蓋舊圖表，切換天數時不會殘留舊線
+    bindEventLabelLayout(myChart, events || [], 'event-lines', lanes => eventMarkLineData(events, lanes));   // 日期相近的事件標籤往下錯開
 }

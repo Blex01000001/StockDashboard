@@ -2,7 +2,7 @@
 // 附圖定義與組圖程式在 wwwroot/js/candle-chart.js (與型態掃描小卡共用)
 
 // 版本參數沿用本檔網址的 ?v=，讓共用檔也跟著更新 (避免瀏覽器沿用快取中的舊版)
-const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, groupEventsByDate, changeInfos } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
+const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, bindEventLabelLayout, groupEventsByDate, changeInfos } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
 const LAYOUT = {
@@ -191,14 +191,13 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     bindResize(dom, chart);
 
     // 主圖上的垂直虛線：型態成立日 (黃) + 事件標記 (橘黃)
-    const markLines = [
-        ...(focusDate && candles.some(c => c.date === focusDate) ? [{ xAxis: focusDate }] : []),
-        ...eventMarkLineData(events)
-    ];
+    const focusLines = focusDate && candles.some(c => c.date === focusDate) ? [{ xAxis: focusDate }] : [];
+    const markLines = [...focusLines, ...eventMarkLineData(events)];
     const eventsByDate = groupEventsByDate(events);
     const option = buildStackedOption({
         candles, subs, settings: settings || {}, layout: LAYOUT,
         mainSeries: {
+            id: 'main-candles',
             type: 'candlestick',
             data: candles.map(c => [c.open, c.close, c.low, c.high]),
             itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
@@ -235,6 +234,7 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
         chart.setOption({ graphic: Object.entries(texts).map(([id, text]) => ({ id, type: 'text', style: { text, rich } })) });
     };
     chart.setOption(option, true);
+    bindEventLabelLayout(chart, events || [], 'main-candles', lanes => [...focusLines, ...eventMarkLineData(events, lanes)]);   // 日期相近的標籤往下錯開
     showInfo(defaultIndex);
     chart.off('updateAxisPointer');
     chart.off('globalout');

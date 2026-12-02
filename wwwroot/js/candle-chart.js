@@ -308,22 +308,79 @@ export function changeInfos(e) {
     return [changePart('台股加權', e.twiiChangePct), changePart('費半', e.soxChangePct, e.soxDate ? `美股 ${e.soxDate}` : undefined)].filter(Boolean);
 }
 
-// markLine 的資料項：每個日期一條橘黃色虛線，頂端顯示簡短標題 (同一天多個事件用「、」相連) 與漲跌幅
-export function eventMarkLineData(events) {
+// 同一天事件的標題 (多個用「、」相連；大括號是 rich text 的語法所以拿掉) 與漲跌幅 (同一天的台股漲跌幅都一樣；費半依各事件原日期，取第一個有資料的)
+function eventLabelParts(list) {
+    return {
+        title: list.map(e => e.title).join('、').replace(/[{}]/g, ''),
+        changes: changeInfos({ twiiChangePct: list.find(e => e.twiiChangePct != null)?.twiiChangePct, soxChangePct: list.find(e => e.soxChangePct != null)?.soxChangePct })
+    };
+}
+
+// 標籤疊在一起時往下錯開的列高 (像素)
+const LABEL_LANE_STEP = 14;
+
+// markLine 的資料項：每個日期一條橘黃色虛線，頂端顯示簡短標題與漲跌幅。
+// lanes：Map<日期, 第幾列> (bindEventLabelLayout 算出的錯開位置)；第 0 列在圖上緣，之後每列往下錯開 LABEL_LANE_STEP，並加底色避免與線、K 棒混在一起
+export function eventMarkLineData(events, lanes = new Map()) {
     return [...groupEventsByDate(events)].map(([date, list]) => {
-        const title = list.map(e => e.title).join('、').replace(/[{}]/g, '');   // 大括號是 rich text 的語法
-        // 同一天的台股漲跌幅都一樣；費半依各事件原日期，取第一個有資料的
-        const changes = changeInfos({ twiiChangePct: list.find(e => e.twiiChangePct != null)?.twiiChangePct, soxChangePct: list.find(e => e.soxChangePct != null)?.soxChangePct });
+        const { title, changes } = eventLabelParts(list);
+        const lane = lanes.get(date) ?? 0;
         return {
             xAxis: date,
             lineStyle: { color: EVENT_COLOR, type: 'dashed', width: 1 },
             label: {
                 show: true, position: 'end', color: EVENT_COLOR, fontSize: 10,
+                offset: [0, lane * LABEL_LANE_STEP],
+                backgroundColor: lane > 0 ? 'rgba(30, 34, 45, 0.85)' : 'transparent', padding: lane > 0 ? [1, 3] : 0,
                 formatter: `{ev|${title}}` + changes.map(c => ` {${c.style}|${c.text}}`).join(''),
                 rich: { ev: { color: EVENT_COLOR, fontSize: 10 }, up: { color: UP, fontSize: 10 }, down: { color: DOWN, fontSize: 10 }, flat: { color: '#d1d4dc', fontSize: 10 } }
             }
         };
     });
+}
+
+// ── 事件標籤避免疊字 ──
+// 事件日期太近時標籤會疊在一起：依目前的縮放範圍把每個標籤的像素位置與寬度算出來，疊到的往下錯開一列 (貪婪法：放在第一個放得下的列)。
+// 縮放 (dataZoom) 後重算，只有錯開的結果改變時才更新圖。
+// seriesId：掛 markLine 的 series 的 id；buildData(lanes)：回傳該 markLine 完整的 data (含其他標記線，例如型態成立日)
+let labelCtx;
+const labelWidth = list => {
+    const { title, changes } = eventLabelParts(list);
+    labelCtx ??= document.createElement('canvas').getContext('2d');
+    labelCtx.font = '10px sans-serif';
+    return labelCtx.measureText([title, ...changes.map(c => c.text)].join(' ')).width + 8;
+};
+
+export function bindEventLabelLayout(chart, events, seriesId, buildData) {
+    if (chart.__eventLabelHandler) chart.off('dataZoom', chart.__eventLabelHandler);
+    chart.__eventLaneKey = null;
+    const groups = [...groupEventsByDate(events)];
+    if (groups.length < 2) { chart.__eventLabelHandler = null; return; }   // 只有一個標籤不會疊
+
+    const relayout = () => {
+        const width = chart.getWidth();
+        const items = [];
+        for (const [date, list] of groups) {
+            const x = chart.convertToPixel({ xAxisIndex: 0 }, date);
+            if (Number.isFinite(x) && x >= 0 && x <= width) items.push({ date, x, w: labelWidth(list) });   // 縮放範圍外的不佔位
+        }
+        items.sort((a, b) => a.x - b.x);
+        const ends = [];   // 每一列目前最右邊的位置
+        const lanes = new Map();
+        for (const it of items) {
+            let lane = ends.findIndex(end => end + 4 <= it.x - it.w / 2);
+            if (lane < 0) lane = ends.length;
+            ends[lane] = it.x + it.w / 2;
+            lanes.set(it.date, lane);
+        }
+        const key = JSON.stringify([...lanes]);
+        if (key === chart.__eventLaneKey) return;
+        chart.__eventLaneKey = key;
+        chart.setOption({ series: [{ id: seriesId, markLine: { data: buildData(lanes) } }] });
+    };
+    chart.__eventLabelHandler = relayout;
+    chart.on('dataZoom', relayout);
+    relayout();
 }
 
 // 提示框用的事件說明 HTML (該日沒有事件回傳空字串)
