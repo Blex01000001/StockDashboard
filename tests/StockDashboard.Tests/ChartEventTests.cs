@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using StockDashboard.Models;
 using StockDashboard.Models.Entities;
 using StockDashboard.Repositories;
 using StockDashboard.Repositories.Implements;
@@ -220,5 +221,76 @@ public sealed class IndexChartServiceTests : IDisposable
         Assert.Equal(8L, data.Candles[1].Volume);
         Assert.Empty(data.Institutional);                    // 指數沒有三大法人
         Assert.Equal(2.0, data.Candles[1].SoxClose);         // 費半附圖照常對齊 (美股 11-02 → 台股 11-03)；指數自己的代號不混入
+
+        // 月線：同月的日線合併成一根 (日期取該月最後交易日)，加權指數日線仍留在 Twii (事件當天漲跌幅用)
+        var month = await service.LoadIndexAsync("TWII", "加權指數（月K）", 0, new StockDashboard.Models.Patterns.IndicatorSettings(), ChartPeriod.Month);
+        var m = Assert.Single(month!.Candles);
+        Assert.Equal(("2026-11-03", 100.0, 120.0, 90.0, 118.0, 15L), (m.Date, m.Open, m.High, m.Low, m.Close, m.Volume));
+        Assert.Equal(2, month.Twii.Count);
+    }
+}
+
+public class PeriodAggregatorTests
+{
+    private static StockDataPoint Day(string date, double o, double h, double l, double c, long v) =>
+        new() { Date = date, Open = o, High = h, Low = l, Close = c, Volume = v };
+
+    private static readonly List<StockDataPoint> Daily = new()
+    {
+        Day("2025-03-31", 10, 11, 9, 10, 100),
+        Day("2025-04-01", 10, 12, 9, 11, 200),
+        Day("2025-04-07", 11, 13, 5, 6, 300),     // 期間最低 5
+        Day("2025-04-30", 6, 8, 6, 7, 400),
+        Day("2026-01-02", 7, 9, 7, 8, 500)
+    };
+
+    [Fact]
+    public void 日線_原樣回傳()
+    {
+        Assert.Equal(Daily.Select(d => d.Date), PeriodAggregator.Aggregate(Daily, ChartPeriod.Day).Select(d => d.Date));
+    }
+
+    [Fact]
+    public void 月線_開首日_收末日_高取最大_低取最小_量加總_日期為期間最後交易日()
+    {
+        var months = PeriodAggregator.Aggregate(Daily, ChartPeriod.Month);
+
+        Assert.Equal(new[] { "2025-03-31", "2025-04-30", "2026-01-02" }, months.Select(m => m.Date));
+        var april = months[1];
+        Assert.Equal((10.0, 13.0, 5.0, 7.0, 900L), (april.Open, april.High, april.Low, april.Close, april.Volume));
+    }
+
+    [Fact]
+    public void 年線_跨月合併()
+    {
+        var years = PeriodAggregator.Aggregate(Daily, ChartPeriod.Year);
+
+        Assert.Equal(new[] { "2025-04-30", "2026-01-02" }, years.Select(y => y.Date));
+        Assert.Equal((10.0, 13.0, 5.0, 7.0, 1000L), (years[0].Open, years[0].High, years[0].Low, years[0].Close, years[0].Volume));
+    }
+
+    [Fact]
+    public void 不修改原始日線()
+    {
+        PeriodAggregator.Aggregate(Daily, ChartPeriod.Month);
+        Assert.Equal(5, Daily.Count);
+        Assert.Equal(100L, Daily[0].Volume);
+    }
+
+    [Fact]
+    public void 事件對應到該月_該年的K棒_漲跌幅不變_不在顯示範圍的月份不顯示()
+    {
+        var markers = new List<ChartEventMarker>
+        {
+            new() { Date = "2025-04-07", EventDate = "2025-04-07", Title = "關稅", TwiiChangePct = -9.7 },
+            new() { Date = "2025-02-03", EventDate = "2025-02-03", Title = "太早", TwiiChangePct = 1.0 }   // 2025-02 不在月線範圍內
+        };
+        var monthDates = new[] { "2025-03-31", "2025-04-30", "2026-01-02" };
+
+        var month = Assert.Single(ChartEventAligner.Remap(markers, monthDates, ChartPeriod.Month));
+        Assert.Equal(("2025-04-30", "2025-04-07", -9.7), (month.Date, month.EventDate, month.TwiiChangePct));
+
+        var year = ChartEventAligner.Remap(markers, new[] { "2025-04-30", "2026-01-02" }, ChartPeriod.Year);
+        Assert.Equal(new[] { "2025-04-30", "2025-04-30" }, year.Select(m => m.Date));   // 兩個都在 2025 年
     }
 }

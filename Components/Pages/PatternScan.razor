@@ -54,7 +54,6 @@
                 <input type="checkbox" @bind="State.Adjusted" />
                 <span>還原股價</span>
             </label>
-            <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" />
         </div>
 
         @* ── 型態參數 (依型態的參數定義自動產生) ── *@
@@ -105,6 +104,11 @@
             <div id="pattern-preview" class="preview-chart"></div>
             <div class="preview-desc">@Pattern.Description</div>
         </div>
+    </div>
+
+    @* 附圖／均線／指標參數：新的膠囊面板很寬，放在控制列下方整列 (原本在窄的「掃描設定」框內放不下) *@
+    <div class="chart-options-row">
+        <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" />
     </div>
 
     @if (!string.IsNullOrEmpty(State.Message))

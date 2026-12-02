@@ -10,7 +10,8 @@
 | `Components/AssetVersion.cs` | 靜態檔版本號（MVID）；頁面 JS 模組用 `AssetVersion.Module(path)` 載入 | |
 | `Components/Layout/NavMenu.razor` | 側邊欄：品牌標誌（SVG）、分組標題（資料／分析）、線條 SVG 圖示、底部「本機模式」狀態；連結順序：API 資料更新、K線技術圖表、加權指數、K線型態掃描、多檔績效比較、事件標記；可收合（收合時標誌隱藏，只留圖示與切換按鈕） | 新增頁面時加連結（含 SVG 圖示） |
 | `Components/Pages/StockChart.*` | `/stock-chart` 技術圖表：K 線＋均線＋附圖（同型態掃描），寬度隨容器（`ResizeObserver`），顯示筆數可選，可縮放；`?id=&date=` 開啟並標示型態日（型態掃描小卡「技術圖表」連結）；狀態在 Scoped `StockChartState` | 圖表設定改 `.razor.js` |
-| `Components/Pages/TaiexChart.*` | `/taiex-chart` 加權指數頁：`MarketIndexDaily` 的 TWII 當主圖（`StockChartService.LoadIndexAsync`），**沿用技術圖表的 `StockChart.razor.js` 繪圖**與 `ChartDisplayOptions`（`HiddenSubCharts` 隱藏個股專用的三大法人與重複的加權指數附圖）；事件標記（全部股票的事件）、狀態在 Scoped `TaiexChartState`；預設不勾成交量（Yahoo 指數成交量單位不明）。圖表設定改 `StockChart.razor.js` 時兩頁一起變 | |
+| `Components/Pages/TaiexChart.*` | `/taiex-chart` 加權指數頁：`MarketIndexDaily` 的 TWII 當主圖（`StockChartService.LoadIndexAsync`），**沿用技術圖表的 `StockChart.razor.js` 繪圖**與 `ChartDisplayOptions`（`HiddenSubCharts` 隱藏個股專用的三大法人與重複的加權指數附圖）；工具列（依使用者版面圖）：顯示筆數、顯示事件標記、重新載入、**K 棒週期 日／月／年**（`PeriodAggregator` 把日線合併；月線、年線事件標記先用日線對齊再 `ChartEventAligner.Remap` 對應到該月／年那一根）；狀態在 Scoped `TaiexChartState`；預設不勾成交量（Yahoo 指數成交量單位不明）。圖表設定改 `StockChart.razor.js` 時兩頁一起變 | |
+| `Services/PeriodAggregator.cs` | 日線合併成月線、年線（開首日、收末日、高取最大、低取最小、量加總、日期 = 期間最後交易日）與 `ChartPeriod`；純計算 | |
 | `Components/Pages/StockCompare.*` | `/stock-compare` 多檔 N 日滾動報酬率；「更新並比較」先用 `PriceSyncService.SyncManyAsync` 更新輸入代號近三個月日線再比較（更新失敗仍用現有資料比較並提示）；「設為預設」把股票代號存在瀏覽器 localStorage（`stockCompare.defaultIds`，只在這個瀏覽器有效），開頁自動帶入 | 圖表設定改 `.razor.js` |
 | `Components/Pages/ChartEvents.*` | `/chart-events` 事件標記管理：新增（日期、標題、說明、股票代號可空白）與刪除（按兩次確認）；清單顯示全部事件 | |
 | `Repositories/Implements/ChartEventRepository.cs` | `ChartEvent` 讀寫（`GetForStocksAsync` = 全部股票的事件 + 指定股票的事件）；`GetForStocksOrEmptyAsync` 失敗回傳空清單（事件只是附加顯示） | |
@@ -20,7 +21,7 @@
 | `Components/UpdateSources/*Section.razor(.cs)` | `/stock-update` 每個來源一個元件（`<section class="source-group">`）：`TwseSyncSection`（日線單檔／多檔、三大法人逐日、股票清單、依產業別批次同步）、`FinMindSyncSection`（個股多年三大法人、除權除息）、`OilPriceApiSection`（Brent 均價、開啟 appsettings.json）、`YahooFinanceSection`（費半、加權指數、BZ=F）；離開頁面時各自取消進行中的同步 | 同步流程、錯誤訊息 |
 | `Components/UpdateSources/SyncUi.cs` | 上面元件共用：停止確認視窗、產業別清單／代號讀取、同步式進度回報 `SyncUi.Progress<T>` | |
 | `Components/Shared/StockIdDataList.razor` | 股票代號自動完成 `<datalist>` | |
-| `Components/Shared/ChartDisplayOptions.razor` | 附圖勾選、指標參數（`IndicatorGroups`）、均線勾選；型態掃描與技術圖表共用，改動後 `OnChanged(指標是否改變)`；`Framed`（技術圖表頁）= 單一設定面板（附圖／均線各一列；MACD、KD、RSI、布林通道的參數直接放在各自的勾選框旁，框成一組、勾選才亮起，輸入框窄、按鈕只寫「預設」，沒有獨立的指標參數區），否則（型態掃描頁）指標參數收折；勾選標記由 `SubChartToggles`／`MovingAverageToggles` 兩種版面共用 | 新增附圖／指標參數 |
+| `Components/Shared/ChartDisplayOptions.razor(.css)` | 附圖、均線、指標參數的設定面板，**型態掃描、技術圖表、加權指數三頁共用**（膠囊樣式，使用者依版面圖指定）：附圖膠囊左側 ≡ 可拖曳調整堆疊順序（`Settings.MoveSubChart`，膠囊順序 = `SubChartOrder`）、MACD／KD／RSI 膠囊顯示目前參數並有 ⚙ 參數視窗（`IndicatorGroups`）、均線膠囊依均線顏色上色（顏色與 `candle-chart.js` 的 `MA_LINES` 一致）、布林通道參數排在均線列；`HiddenSubCharts` 可隱藏不適用的附圖勾選；改動後 `OnChanged(指標是否改變)`。型態掃描頁把它放在控制列下方整列（`.chart-options-row`） | 新增附圖／指標參數 |
 | `wwwroot/js/candle-chart.js` | 共用繪圖（指數附圖 `sox`、`twii` 共用 `maKey` 取均線欄位）：事件標記函式（`EVENT_COLOR`、`eventMarkLineData`、`eventTooltipHtml`，技術圖表與比較頁共用）、`SUB_CHARTS`（附圖定義）、`MA_LINES`、`buildStackedOption`（K 線＋附圖堆疊）；頁面 `.razor.js` 以 `await import(... + import.meta.url 的 ?v=)` 載入 | 附圖外觀、新增附圖 |
 | `Services/TwseApiClient.cs` | 證交所 API 呼叫與資料清洗（民國年、千分號）；T86／MI_QFIIS 依欄位名稱取值 | 證交所格式改變時 |
 | `Services/StockIdParser.cs` | 股票代號輸入拆解（逗號、全形逗號、頓號、空白、分號；轉大寫、去重）；`/stock-compare` 使用 | |

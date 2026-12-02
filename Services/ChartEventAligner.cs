@@ -42,6 +42,27 @@ namespace StockDashboard.Services
             return result;
         }
 
+        /// <summary>
+        /// 月線、年線用：把「以日線對齊好的事件標記」對應到該月／年的 K 棒 (Date 改成那一根的日期)。
+        /// 漲跌幅仍是事件當天的 (在日線上算好的)；該期間不在 candleDates 內 (例如早於顯示範圍) 的標記不顯示。
+        /// </summary>
+        public static List<ChartEventMarker> Remap(IEnumerable<ChartEventMarker> markers, IReadOnlyList<string> candleDates, ChartPeriod period)
+        {
+            var byKey = new Dictionary<string, string>();
+            foreach (var d in candleDates) byKey[PeriodAggregator.KeyOf(d, period)] = d;
+            var result = new List<ChartEventMarker>();
+            foreach (var m in markers)
+            {
+                if (!byKey.TryGetValue(PeriodAggregator.KeyOf(m.Date, period), out var date)) continue;
+                result.Add(new ChartEventMarker
+                {
+                    Date = date, EventDate = m.EventDate, Title = m.Title, Note = m.Note,
+                    TwiiChangePct = m.TwiiChangePct, SoxChangePct = m.SoxChangePct, SoxDate = m.SoxDate
+                });
+            }
+            return result;
+        }
+
         // 該日加權指數收盤對前一個指數交易日的漲跌幅 (%，小數 1 位)；沒有該日資料或沒有前一日回傳 null
         private static double? ChangePct(IReadOnlyList<MarketIndexEntity> taiex, Dictionary<string, int> position, string date)
         {

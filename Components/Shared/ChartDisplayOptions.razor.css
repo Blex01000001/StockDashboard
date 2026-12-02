@@ -1,90 +1,202 @@
-/* 由 PatternScan.razor.css 搬來 (外觀不變)；技術圖表頁也用同一份 */
-.ctl-field {
+/* 附圖、均線、指標參數的設定面板 (型態掃描、技術圖表、加權指數三頁共用)：膠囊樣式，每列「標籤 ＋ 內容」 */
+.options-panel {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-}
-
-    /* 框線群組 (技術圖表頁) */
-    .ctl-field.framed {
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        padding: 6px 10px 8px;
-        gap: 5px;
-    }
-
-/* 指標參數 (MACD / KD / RSI)：平常收折 */
-.indicator-params {
-    font-size: 0.75rem;
-    color: var(--text-muted);
+    gap: 10px;
+    background-color: rgba(18, 19, 24, 0.55);
     border: 1px solid var(--border-color);
-    border-radius: 5px;
-    padding: 4px 8px;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
 }
 
-    .indicator-params summary {
-        cursor: pointer;
-        color: var(--text-main);
-    }
-
-.indicator-grid {
+.opt-row {
     display: grid;
-    gap: 6px;
-    margin-top: 6px;
+    grid-template-columns: 52px 1fr;
+    gap: 10px;
+    align-items: center;
 }
 
-    .indicator-grid label {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
+    .opt-row + .opt-row {
+        border-top: 1px solid var(--border-color);
+        padding-top: 10px;
     }
+
+.opt-label {
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.opt-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+/* 提示文字靠右 */
+.opt-hint {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+/* 附圖膠囊 + 左側的拖曳把手 ≡ (一組，拖曳經過時左側畫出放開位置) */
+.chip-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-left: 2px solid transparent;
+    padding-left: 2px;
+}
+
+    .chip-wrap.drop-target {
+        border-left-color: var(--accent-color);
+    }
+
+.chip-grip {
+    cursor: grab;
+    color: var(--text-muted);
+    font-size: 1.15rem;
+    line-height: 1;
+    user-select: none;
+    padding: 2px 2px;
+}
+
+    .chip-grip:hover {
+        color: #ffffff;
+    }
+
+    .chip-grip:active {
+        cursor: grabbing;
+    }
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #1b1f2b;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 5px 12px;
+    color: var(--text-main);
+}
+
+    /* 勾選的膠囊：藍色邊框與淡藍底 */
+    .chip.on {
+        border-color: rgba(41, 98, 255, 0.8);
+        background-color: rgba(41, 98, 255, 0.14);
+    }
+
+    /* 均線膠囊：勾選時依均線顏色上色 (顏色同圖上均線，見 candle-chart.js 的 MA_LINES) */
+    .chip.ma-5.on { border-color: #f5c242; background-color: rgba(245, 194, 66, 0.14); color: #f5c242; }
+    .chip.ma-10.on { border-color: #ab47bc; background-color: rgba(171, 71, 188, 0.16); color: #ce7ad9; }
+    .chip.ma-20.on { border-color: #42a5f5; background-color: rgba(66, 165, 245, 0.14); color: #42a5f5; }
+    .chip.ma-60.on { border-color: #ff9800; background-color: rgba(255, 152, 0, 0.14); color: #ff9800; }
+    .chip.ma-120.on { border-color: #bdbdbd; background-color: rgba(189, 189, 189, 0.12); color: #d6d6d6; }
+
+.chip-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: inherit;
+}
+
+/* 參數齒輪 */
+.gear {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0 0 0 2px;
+}
+
+    .gear:hover,
+    .gear.open {
+        color: #ffffff;
+    }
+
+/* 參數視窗：膠囊下方浮出 */
+.gear-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 22px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-width: 220px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* 垂直分隔線 (均線與布林通道之間) */
+.opt-divider {
+    align-self: stretch;
+    width: 1px;
+    background-color: var(--border-color);
+    margin: 0 6px;
+}
+
+/* 布林通道：勾選框 + 參數 (天數、標準差) + 「預設」，沒勾選時整組淡化 */
+.boll-group {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    color: var(--text-main);
+}
+
+    .boll-group.off .ind-field {
+        color: var(--text-muted);
+        opacity: 0.6;
+    }
+
+.ind-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--text-main);
+}
 
     /* 輸入框沒有放大鏡圖示，覆寫共用 .dark-input 的寬度與左側 padding */
-    .indicator-grid .dark-input {
-        width: 100%;
+    .ind-field .dark-input {
+        width: 64px;
         box-sizing: border-box;
-        padding: 5px 8px;
+        padding: 4px 8px;
         font-size: 0.85rem;
         color-scheme: dark;
     }
 
-.indicator-foot {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-}
-
 .indicator-error {
     color: #ff4a5a;
-}
-
-/* 一排小勾選 */
-.ma-toggles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 10px;
-}
-
-.ma-toggle {
-    display: flex;
-    align-items: center;
-    gap: 3px;
     font-size: 0.78rem;
-    color: var(--text-main);
-    cursor: pointer;
 }
 
 .link-btn {
     background: none;
     border: 1px solid var(--border-color);
     color: var(--text-main);
-    border-radius: 4px;
-    padding: 2px 8px;
-    font-size: 0.75rem;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 0.8rem;
     cursor: pointer;
 }
 
@@ -93,88 +205,7 @@
         color: #ffffff;
     }
 
-/* ── 技術圖表頁的設定面板 (Framed)：每列「標籤 ＋ 內容」 ── */
-.options-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 10px 12px;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-}
-
-.opt-row {
-    display: grid;
-    grid-template-columns: 64px 1fr;
-    gap: 10px;
-    align-items: start;
-}
-
-    .opt-row + .opt-row {
-        border-top: 1px solid var(--border-color);
-        padding-top: 8px;
+    .link-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
     }
-
-.opt-label {
-    color: var(--text-main);
-    font-weight: 600;
-    padding-top: 1px;
-}
-
-.opt-body {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-}
-
-.opt-hint {
-    color: var(--text-muted);
-    font-size: 0.72rem;
-}
-
-/* 勾選框 + 該指標的參數 (技術圖表頁)：框成一組，勾選才亮起 (同型態掃描頁的參數組)；輸入框窄 */
-.ind-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px 8px;
-    flex-wrap: wrap;
-    border: 1px solid var(--border-color);
-    border-radius: 5px;
-    padding: 2px 8px;
-}
-
-    .ind-group.on {
-        border-color: rgba(41, 98, 255, 0.55);
-    }
-
-    .ind-group.off .ind-field {
-        color: var(--text-muted);
-        opacity: 0.6;
-    }
-
-    .ind-group .sub-toggle {
-        font-weight: 600;
-    }
-
-.ind-field {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.75rem;
-    color: var(--text-main);
-}
-
-    .ind-field .dark-input {
-        width: 52px;
-        box-sizing: border-box;
-        padding: 3px 5px;
-        font-size: 0.8rem;
-        color-scheme: dark;
-    }
-
-.ind-group .link-btn {
-    padding: 1px 6px;
-}

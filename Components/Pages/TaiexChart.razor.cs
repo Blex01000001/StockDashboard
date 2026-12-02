@@ -16,6 +16,12 @@ namespace StockDashboard.Components.Pages
         private const string ContainerId = "taiex-chart-container";
         private const string Label = "加權指數";
 
+        // 工具列的 K 棒週期按鈕
+        private static readonly (ChartPeriod Period, string Text)[] Periods = { (ChartPeriod.Day, "日"), (ChartPeriod.Month, "月"), (ChartPeriod.Year, "年") };
+
+        // 圖表標題：月線、年線加註
+        private string TitleLabel => State.Period switch { ChartPeriod.Month => $"{Label}（月K）", ChartPeriod.Year => $"{Label}（年K）", _ => Label };
+
         [Inject] private IStockChartService ChartService { get; set; } = default!;
         [Inject] private IChartEventRepository EventRepository { get; set; } = default!;
         [Inject] private TaiexChartState State { get; set; } = default!;
@@ -46,7 +52,7 @@ namespace StockDashboard.Components.Pages
             {
                 _isLoading = true;
                 Message = "資料載入中...";
-                var data = await ChartService.LoadIndexAsync(MarketIndexApiClient.TwiiCode, Label, State.CandleCount, State.Display.Indicators);
+                var data = await ChartService.LoadIndexAsync(MarketIndexApiClient.TwiiCode, TitleLabel, State.CandleCount, State.Display.Indicators, State.Period);
                 if (data == null)
                 {
                     Message = "資料庫中沒有加權指數資料，請先到「API 資料更新」的 Yahoo Finance 卡片按「同步加權指數」。";
@@ -65,6 +71,15 @@ namespace StockDashboard.Components.Pages
             {
                 _isLoading = false;
             }
+        }
+
+        // 切換 K 棒週期：顯示筆數換成該週期的預設，重新由日線合併
+        protected Task OnPeriodChanged(ChartPeriod period)
+        {
+            if (State.Period == period) return Task.CompletedTask;
+            State.Period = period;
+            State.CandleCount = TaiexChartState.DefaultCount(period);
+            return LoadAsync();
         }
 
         // 改顯示筆數：用已載入的完整資料重切範圍，不查資料庫
@@ -101,9 +116,7 @@ namespace StockDashboard.Components.Pages
                 // 沿用技術圖表頁的繪圖模組 (版面、縮放、附圖拖曳都相同)
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                     "import", AssetVersion.Module("./Components/Pages/StockChart.razor.js"));
-                var events = State.ShowEvents
-                    ? ChartEventAligner.Align(State.Events, State.Data.Candles.Select(c => c.Date).ToList(), State.Data.Twii, State.Data.MarketIndex)
-                    : new List<ChartEventMarker>();
+                var events = State.ShowEvents ? EventMarkers() : new List<ChartEventMarker>();
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
                     State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, null, _selfRef ??= DotNetObjectReference.Create(this), events);
             }
@@ -116,6 +129,16 @@ namespace StockDashboard.Components.Pages
                 Message = $"圖表渲染失敗: {ex.Message}";
                 StateHasChanged();
             }
+        }
+
+        // 事件標記：日線直接對齊到交易日；月線、年線先用日線對齊並算好事件當天的漲跌幅，再對應到該月／年的 K 棒
+        private List<ChartEventMarker> EventMarkers()
+        {
+            var data = State.Data!;
+            var candleDates = data.Candles.Select(c => c.Date).ToList();
+            if (State.Period == ChartPeriod.Day) return ChartEventAligner.Align(State.Events, candleDates, data.Twii, data.MarketIndex);
+            var daily = ChartEventAligner.Align(State.Events, data.Twii.Select(r => r.TradeDate).ToList(), data.Twii, data.MarketIndex);
+            return ChartEventAligner.Remap(daily, candleDates, State.Period);
         }
 
         // 在圖表上拖曳附圖標題列：重排附圖 (同技術圖表頁)

@@ -22,6 +22,11 @@
     }
 }
 
+/* 附圖／均線／指標參數面板：控制列下方整列 */
+.chart-options-row {
+    margin-bottom: 14px;
+}
+
 .ctl-box {
     background-color: var(--bg-main);
     border: 1px solid var(--border-color);

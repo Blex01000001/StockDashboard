@@ -28,7 +28,8 @@ namespace StockDashboard.Services
         Task<StockChartData?> LoadAsync(string stockId, int count, IndicatorSettings indicators, bool adjusted = false);
 
         // 指數 (MarketIndexDaily，例如加權指數 TWII) 當主圖：沒有資料回傳 null；count = 0 表示全部
-        Task<StockChartData?> LoadIndexAsync(string code, string label, int count, IndicatorSettings indicators);
+        // period：K 棒週期 (日線合併成月線、年線)
+        Task<StockChartData?> LoadIndexAsync(string code, string label, int count, IndicatorSettings indicators, ChartPeriod period = ChartPeriod.Day);
     }
 
     /// <summary>
@@ -73,11 +74,12 @@ namespace StockDashboard.Services
             return data;
         }
 
-        public async Task<StockChartData?> LoadIndexAsync(string code, string label, int count, IndicatorSettings indicators)
+        public async Task<StockChartData?> LoadIndexAsync(string code, string label, int count, IndicatorSettings indicators, ChartPeriod period = ChartPeriod.Day)
         {
             var rows = (await _marketIndexRepository.GetAllAsync(code)).ToList();
             if (rows.Count == 0) return null;
-            var full = rows.Select(r => new StockDataPoint { Date = r.TradeDate, Open = r.Open, High = r.High, Low = r.Low, Close = r.Close, Volume = r.Volume }).ToList();
+            var daily = rows.Select(r => new StockDataPoint { Date = r.TradeDate, Open = r.Open, High = r.High, Low = r.Low, Close = r.Close, Volume = r.Volume }).ToList();
+            var full = PeriodAggregator.Aggregate(daily, period);   // 月線、年線由日線合併；指標與均線都在合併後的序列上算
 
             // 沒有個股，所以沒有三大法人；原油、費半照常對齊到指數的交易日
             var data = Build(full, count, indicators, Array.Empty<InstitutionalDailyEntity>(),

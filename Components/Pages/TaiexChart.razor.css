@@ -38,3 +38,44 @@
     flex-wrap: wrap;
     gap: 12px;
 }
+
+/* 工具列 (加權指數頁)：重新載入按鈕帶圖示，K 棒週期按鈕 (日／月／年) 緊貼在後面 */
+.search-box-container .reload-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-icon {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.period-group {
+    display: flex;
+    gap: 8px;
+}
+
+.period-btn {
+    background-color: #3a4150;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 0 20px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+    .period-btn:hover {
+        background-color: #4a5264;
+    }
+
+    .period-btn.active {
+        background-color: var(--accent-color);
+    }

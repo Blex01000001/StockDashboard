@@ -8,8 +8,24 @@ namespace StockDashboard.Services
         public ChartDisplaySettings Display { get; } = new();
         public StockChartData? Data { get; set; }
 
-        // 顯示筆數 (最近 N 根；0 = 全部)，同技術圖表頁，預設一年
+        // K 棒週期 (日／月／年) 與顯示筆數 (最近 N 根；0 = 全部)：預設日線、一年
+        public ChartPeriod Period { get; set; } = ChartPeriod.Day;
         public int CandleCount { get; set; } = 250;
+
+        // 各週期的顯示筆數選項 (日線同技術圖表頁；月線、年線以年數表示) 與切換週期時的預設
+        public static (int Value, string Label)[] CountOptions(ChartPeriod period) => period switch
+        {
+            ChartPeriod.Month => new[] { (36, "三年"), (60, "五年"), (120, "十年"), (0, "全部") },
+            ChartPeriod.Year => new[] { (5, "五年"), (10, "十年"), (0, "全部") },
+            _ => StockChartState.CountOptions
+        };
+
+        public static int DefaultCount(ChartPeriod period) => period switch
+        {
+            ChartPeriod.Month => 60,
+            ChartPeriod.Year => 0,
+            _ => 250
+        };
 
         // 事件標記開關 (預設開) 與事件 (全部股票的事件，載入時查詢)
         public bool ShowEvents { get; set; } = true;

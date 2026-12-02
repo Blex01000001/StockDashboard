@@ -1,158 +1,149 @@
 @using StockDashboard.Models.Patterns
 @using StockDashboard.Services
-@* 附圖勾選、指標參數、顯示均線：型態掃描與技術圖表共用 (Framed = 技術圖表頁用面板版面，否則為型態掃描頁的收折版面)。改動後呼叫 OnChanged，由頁面重畫圖表 *@
+@* 附圖、均線、指標參數的設定面板：型態掃描、技術圖表、加權指數三頁共用。
+   附圖與均線都是「膠囊」：附圖膠囊左側的 ≡ 可拖曳調整堆疊順序，MACD／KD／RSI 的 ⚙ 開啟參數；均線膠囊依均線顏色上色。
+   改動後呼叫 OnChanged，由頁面重畫圖表 *@
 
-@if (Framed)
-{
-    @* 技術圖表頁：一個設定面板，每列「標籤 ＋ 內容」。MACD、KD、RSI、布林通道的參數直接放在各自的勾選框旁，
-       框成一組 (同型態掃描頁的參數)：勾選才亮起、才能調整 *@
-    <div class="options-panel">
-        <div class="opt-row">
-            <span class="opt-label">附圖</span>
-            <div class="opt-body">
-                @FramedSubChartToggles()
-                <span class="opt-hint">可複選；要調整順序，請拖曳圖上附圖左側的 ≡。依序疊在 K 線下方</span>
-            </div>
-        </div>
-        <div class="opt-row">
-            <span class="opt-label">均線</span>
-            <div class="opt-body">@FramedMovingAverageToggles()</div>
-        </div>
-    </div>
-}
-else
-{
-    <div class="ctl-field">
-        <span>附圖（可複選，可拖曳調整順序，依序疊在 K 線下方）</span>
-        <div class="ma-toggles">@SubChartToggles()</div>
-    </div>
-    @foreach (var group in IndicatorGroups.Where(IsGroupVisible))
-    {
-        @* 指標參數平常收折；調整後立即用已載入的日線重算 *@
-        <details class="indicator-params" data-indicator="@group.SubChart">
-            <summary>@group.Title 參數（@string.Join(", ", group.Params.Select(p => p.Get(Settings.Indicators)))）</summary>
-            <div class="indicator-grid" style="grid-template-columns: repeat(@group.Params.Length, 1fr)">
-                @foreach (var param in group.Params)
+<div class="options-panel">
+    <div class="opt-row">
+        <span class="opt-label">附圖</span>
+        <div class="opt-body">
+            <div class="chip-list">
+                @foreach (var key in SubChartOrderShown)
                 {
-                    <label>@param.Label<input type="number" min="1" max="@IndicatorSettings.MaxPeriod" class="dark-input @param.CssClass"
-                                             value="@param.Get(Settings.Indicators)" @onchange="e => OnIndicatorChanged(group, param, e)" /></label>
+                    var value = key;
+                    var group = IndicatorGroups.FirstOrDefault(g => g.SubChart == value);
+                    bool on = Settings.SubCharts.Contains(value);
+                    <div class="chip-wrap @(_dragOver == value && _dragging != value ? "drop-target" : "")"
+                         @ondragenter="() => _dragOver = value" @ondragover:preventDefault @ondragover="OnDragOver"
+                         @ondrop="() => OnDrop(value)" @ondrop:preventDefault>
+                        <span class="chip-grip" draggable="true" title="拖曳調整附圖順序" @ondragstart="() => _dragging = value" @ondragend="OnDragEnd">≡</span>
+                        <div class="chip @(on ? "on" : "")" data-indicator="@(group?.SubChart)">
+                            <label class="chip-main sub-toggle">
+                                <input type="checkbox" checked="@on" @onchange="e => OnSubChartToggled(value, e)" />
+                                <span>@SubChartLabels[value]@(group == null ? "" : " (" + ParamText(group) + ")")</span>
+                            </label>
+                            @if (group != null)
+                            {
+                                <button class="gear @(_openGear == value ? "open" : "")" title="調整參數" @onclick="() => ToggleGear(value)">⚙</button>
+                            }
+                        </div>
+                        @if (group != null && _openGear == value)
+                        {
+                            @GearPopover(group)
+                        }
+                    </div>
                 }
             </div>
-            <div class="indicator-foot">
-                @if (IndicatorErrors.TryGetValue(group.SubChart, out var error))
-                {
-                    <span class="indicator-error">@error</span>
-                }
-                <button class="link-btn" @onclick="() => ResetIndicator(group)">預設 @string.Join(", ", group.Params.Select(p => p.Get(DefaultIndicators)))</button>
-            </div>
-        </details>
-    }
-    <div class="ctl-field">
-        <span>顯示均線</span>
-        <div class="ma-toggles">@MovingAverageToggles()</div>
+            @if (!Settings.IsDefaultSubChartOrder)
+            {
+                <button class="link-btn" @onclick="ResetSubChartOrder">恢復預設順序</button>
+            }
+            <span class="opt-hint">*可複選；拖曳左側 ≡ 可調整堆疊順序，依序疊在 K 線下方</span>
+        </div>
     </div>
-}
+    <div class="opt-row">
+        <span class="opt-label">均線</span>
+        <div class="opt-body">
+            <div class="chip-list">
+                @for (int i = 0; i < ChartDisplaySettings.MovingAveragePeriods.Length; i++)
+                {
+                    int period = ChartDisplaySettings.MovingAveragePeriods[i];
+                    bool on = Settings.VisibleMovingAverages.Contains(period);
+                    <div class="chip ma-chip ma-@period @(on ? "on" : "")">
+                        <label class="chip-main ma-toggle">
+                            <input type="checkbox" checked="@on" @onchange="e => OnMovingAverageToggled(period, e)" />
+                            <span>MA@(period)</span>
+                        </label>
+                    </div>
+                }
+            </div>
+            <span class="opt-divider"></span>
+            @{
+                var boll = GroupOf("boll");
+                bool bollOn = Settings.Indicators.Bollinger;
+            }
+            <div class="boll-group @(bollOn ? "on" : "off")" data-indicator="boll">
+                <label class="chip-main sub-toggle">
+                    <input type="checkbox" checked="@bollOn" @onchange="OnBollingerToggled" />
+                    <span>布林通道</span>
+                </label>
+                @foreach (var param in boll.Params)
+                {
+                    <label class="ind-field">
+                        <span>@param.Label.Replace("標準差倍數", "標準差")</span>
+                        <input type="number" min="1" max="@IndicatorSettings.MaxPeriod" class="dark-input @param.CssClass" disabled="@(!bollOn)"
+                               value="@param.Get(Settings.Indicators)" @onchange="e => OnIndicatorChanged(boll, param, e)" />
+                    </label>
+                }
+                <button class="link-btn" disabled="@(!bollOn)" title="恢復預設 @string.Join(", ", boll.Params.Select(p => p.Get(DefaultIndicators)))" @onclick="() => ResetIndicator(boll)">預設</button>
+                @if (bollOn && IndicatorErrors.TryGetValue("boll", out var bollError))
+                {
+                    <span class="indicator-error">@bollError</span>
+                }
+            </div>
+        </div>
+    </div>
+</div>
 
 @code {
     [Parameter, EditorRequired] public ChartDisplaySettings Settings { get; set; } = default!;
 
-    // 不顯示這些附圖的勾選 (例如加權指數頁不適用個股的三大法人)；只影響勾選列 (Framed 版面)
+    // 不顯示這些附圖的勾選 (例如加權指數頁不適用個股的三大法人)
     [Parameter] public IReadOnlyCollection<string>? HiddenSubCharts { get; set; }
 
 
-    // ── 技術圖表頁 (Framed) 的勾選 + 參數 ──
     private static IndicatorGroup GroupOf(string subChart) => IndicatorGroups.First(g => g.SubChart == subChart);
 
-    // 附圖勾選：固定依預設順序排 (實際疊圖順序在圖上拖曳調整)；MACD、KD、RSI 的參數放在勾選框旁
-    private RenderFragment FramedSubChartToggles() => @<text>
-        @foreach (var (value, label) in ChartDisplaySettings.SubChartOptions)
-        {
-            var key = value;
-            if (HiddenSubCharts?.Contains(key) == true) continue;
-            if (IndicatorGroups.Any(g => g.SubChart == key))
-            {
-                @IndicatorBox(GroupOf(key), label, Settings.SubCharts.Contains(key), e => OnSubChartToggled(key, e))
-            }
-            else
-            {
-                <label class="ma-toggle sub-toggle">
-                    <input type="checkbox" checked="@Settings.SubCharts.Contains(key)" @onchange="e => OnSubChartToggled(key, e)" />
-                    <span>@label</span>
-                </label>
-            }
-        }
-        @if (!Settings.IsDefaultSubChartOrder)
-        {
-            <button class="link-btn" @onclick="ResetSubChartOrder">恢復預設順序</button>
-        }
-    </text>;
+    // 面板上顯示的附圖：依使用者排的順序 (SubChartOrder，不論有沒有勾)，扣掉這一頁不適用的
+    private IEnumerable<string> SubChartOrderShown => Settings.SubChartOrder.Where(v => HiddenSubCharts?.Contains(v) != true);
 
-    // 均線勾選 + 布林通道 (參數放在勾選框旁)
-    private RenderFragment FramedMovingAverageToggles() => @<text>
-        @foreach (var period in ChartDisplaySettings.MovingAveragePeriods)
-        {
-            <label class="ma-toggle">
-                <input type="checkbox" checked="@Settings.VisibleMovingAverages.Contains(period)" @onchange="e => OnMovingAverageToggled(period, e)" />
-                <span>@period</span>
-            </label>
-        }
-        @IndicatorBox(GroupOf("boll"), "布林通道", Settings.Indicators.Bollinger, OnBollingerToggled)
-    </text>;
+    // 膠囊上的參數文字，例如 "12, 26, 9"
+    private string ParamText(IndicatorGroup group) => string.Join(", ", group.Params.Select(p => p.Get(Settings.Indicators)));
 
-    // 一組：勾選框 + 該指標的參數輸入框 + 「預設」；未勾選時整組淡化、輸入框不能改
-    private RenderFragment IndicatorBox(IndicatorGroup group, string label, bool on, Func<ChangeEventArgs, Task> onToggle) => @<span class="ind-group @(on ? "on" : "off")" data-indicator="@group.SubChart">
-        <label class="ma-toggle sub-toggle">
-            <input type="checkbox" checked="@on" @onchange="onToggle" />
-            <span>@label</span>
-        </label>
+    private string? _openGear;      // 正在顯示參數的附圖
+    private string? _dragging;      // 正在拖曳的附圖
+    private string? _dragOver;      // 拖曳經過的附圖 (畫出放開位置)
+
+    private void ToggleGear(string value) => _openGear = _openGear == value ? null : value;
+
+    // 參數視窗：每個參數一個輸入框 + 「預設」；不合理的組合 (例如快線 ≥ 慢線) 不套用，只顯示原因
+    private RenderFragment GearPopover(IndicatorGroup group) => @<div class="gear-pop">
         @foreach (var param in group.Params)
         {
             <label class="ind-field">
                 <span>@param.Label</span>
-                <input type="number" min="1" max="@IndicatorSettings.MaxPeriod" class="dark-input @param.CssClass" disabled="@(!on)"
+                <input type="number" min="1" max="@IndicatorSettings.MaxPeriod" class="dark-input @param.CssClass"
                        value="@param.Get(Settings.Indicators)" @onchange="e => OnIndicatorChanged(group, param, e)" />
             </label>
         }
-        <button class="link-btn" disabled="@(!on)" title="恢復預設 @string.Join(", ", group.Params.Select(p => p.Get(DefaultIndicators)))" @onclick="() => ResetIndicator(group)">預設</button>
-        @if (on && IndicatorErrors.TryGetValue(group.SubChart, out var error))
+        <button class="link-btn" title="恢復預設 @string.Join(", ", group.Params.Select(p => p.Get(DefaultIndicators)))" @onclick="() => ResetIndicator(group)">預設</button>
+        @if (IndicatorErrors.TryGetValue(group.SubChart, out var error))
         {
             <span class="indicator-error">@error</span>
         }
-    </span>;
+    </div>;
 
-    // 附圖勾選 (型態掃描頁；不可拖曳排序，順序固定為預設)
-    private RenderFragment SubChartToggles() => @<text>
-        @foreach (var value in Settings.SubChartOrder)
-        {
-            <label class="ma-toggle sub-toggle">
-                <input type="checkbox" checked="@Settings.SubCharts.Contains(value)" @onchange="e => OnSubChartToggled(value, e)" />
-                <span>@SubChartLabels[value]</span>
-            </label>
-        }
-    </text>;
+    // 拖曳 ≡ 重排：放開時把被拖的附圖移到目標的位置 (往後拖排在目標之後、往前拖排在目標之前，同 ChartDisplaySettings.MoveSubChart)
+    private void OnDragOver() { }   // 只為了讓 ondragover 有處理常式 (搭配 preventDefault 才能放開)
 
-    // 均線勾選；布林通道畫在 K 線上，和均線放同一組 (參數在指標參數區)
-    private RenderFragment MovingAverageToggles() => @<text>
-        @foreach (var period in ChartDisplaySettings.MovingAveragePeriods)
-        {
-            <label class="ma-toggle">
-                <input type="checkbox" checked="@Settings.VisibleMovingAverages.Contains(period)" @onchange="e => OnMovingAverageToggled(period, e)" />
-                <span>@period</span>
-            </label>
-        }
-        <label class="ma-toggle sub-toggle">
-            <input type="checkbox" checked="@Settings.Indicators.Bollinger" @onchange="OnBollingerToggled" />
-            <span>布林通道</span>
-        </label>
-    </text>;
+    private void OnDragEnd()
+    {
+        _dragging = _dragOver = null;
+    }
 
-    // true：附圖、均線各自用框線圍成一組 (技術圖表頁)；型態掃描頁的控制框已有外框，不需要
-    [Parameter] public bool Framed { get; set; }
+    private Task OnDrop(string target)
+    {
+        string? dragged = _dragging;
+        _dragging = _dragOver = null;
+        if (dragged == null || !Settings.MoveSubChart(dragged, target)) return Task.CompletedTask;
+        return OnChanged.InvokeAsync(false);
+    }
 
     // 參數 = 指標參數是否改變 (true 時頁面需重算指標再重畫；false 只需重畫)
     [Parameter] public EventCallback<bool> OnChanged { get; set; }
 
-    // 各附圖的可調參數：新增指標時在這裡加一組即可 (畫面自動產生收合的輸入框)
+    // 各附圖的可調參數：新增指標時在這裡加一組即可 (⚙ 參數視窗自動產生輸入框)
     public record IndicatorParam(string Label, string CssClass, Func<IndicatorSettings, int> Get, Action<IndicatorSettings, int> Set);
     public record IndicatorGroup(string SubChart, string Title, IndicatorParam[] Params);
 
@@ -175,7 +166,7 @@ else
             new("短週期", "rsi-fast", s => s.RsiFast, (s, v) => s.RsiFast = v),
             new("長週期", "rsi-slow", s => s.RsiSlow, (s, v) => s.RsiSlow = v),
         }),
-        // 布林通道不是附圖：識別字 "boll" 只在勾選布林通道時顯示 (見 IsGroupVisible)
+        // 布林通道不是附圖：識別字 "boll"，參數直接排在均線那一列的布林通道膠囊旁
         new("boll", "布林通道", new IndicatorParam[]
         {
             new("天數", "boll-period", s => s.BollPeriod, (s, v) => s.BollPeriod = v),
@@ -202,9 +193,6 @@ else
         else Settings.SubCharts.Remove(value);
         return OnChanged.InvokeAsync(false);
     }
-
-    private bool IsGroupVisible(IndicatorGroup g) =>
-        g.SubChart == "boll" ? Settings.Indicators.Bollinger : Settings.SubCharts.Contains(g.SubChart);
 
     private Task OnBollingerToggled(ChangeEventArgs e)
     {
