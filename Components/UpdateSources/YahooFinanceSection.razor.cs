@@ -111,7 +111,7 @@ namespace StockDashboard.Components.UpdateSources
             }
         }
 
-        /// <summary>下載最近一年的費半日線 (一次請求)</summary>
+        /// <summary>下載 2020 年起的費半日線 (一次請求)</summary>
         public async Task SyncSox()
         {
             if (IsSyncingSox) return;

@@ -119,17 +119,17 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
     }
 
     [Fact]
-    public async Task 同步_抓最近365天_寫入並累積舊資料()
+    public async Task 同步_從2020年起一次取回_寫入並保留先前累積的資料()
     {
         var repo = await InitAsync();
-        await repo.UpsertAsync(new[] { Bar("2024-01-02") });   // 一年前之外、先前累積的資料
+        await repo.UpsertAsync(new[] { Bar("2024-01-02") });   // 2020 年之前、先前累積的資料
 
         var api = new FakeIndexApi(new List<MarketIndexEntity> { Bar("2026-11-03"), Bar("2026-11-04") });
         var result = await new MarketIndexSyncService(api, repo, () => new DateTime(2026, 11, 5, 15, 30, 0)).SyncSoxAsync(CancellationToken.None);
 
         Assert.Null(result.Error);
         Assert.Equal((2, "2026-11-03", "2026-11-04"), (result.RowsWritten, result.FirstDate, result.LastDate));
-        Assert.Equal(("SOX", "^SOX", new DateTime(2025, 11, 5), new DateTime(2026, 11, 5)), api.LastCall);
+        Assert.Equal(("SOX", "^SOX", new DateTime(2020, 1, 1), new DateTime(2026, 11, 5)), api.LastCall);
         Assert.Equal(("2024-01-02", "2026-11-04", 3), await repo.GetSummaryAsync("SOX"));
     }
 

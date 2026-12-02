@@ -10,8 +10,8 @@
             <h3 class="card-title">💽 費城半導體指數（SOX）</h3>
             <div class="api-url"><code>query1.finance.yahoo.com/v8/finance/chart/%5ESOX?interval=1d</code></div>
             <p class="description">
-                一次請求取回最近一年的日線（開高低收），存入 <code class="code-tag">MarketIndexDaily</code>，
-                供型態掃描與技術圖表的「費半」附圖使用。來源只抓一年，更早的資料靠每次同步慢慢累積（已存的不會刪）。
+                一次請求取回 2020 年起的日線（開高低收），存入 <code class="code-tag">MarketIndexDaily</code>，
+                供型態掃描與技術圖表的「費半」附圖使用。重複同步會覆蓋同日資料，已存的不會刪。也用來算事件標記旁的費半漲跌幅。
                 附圖上每個台股交易日顯示「它之前已收盤的美股」；台股連假期間的多個美股交易日會合併成一根。
             </p>
 

@@ -35,7 +35,7 @@
 | `Services/OilPriceSyncService.cs` | 原油同步：一次請求寫入 `OilPriceDaily`（同日覆蓋，舊資料不刪） | |
 | `Repositories/Implements/OilPriceRepository.cs` | `OilPriceDaily` 讀寫；`OilPriceRepositoryExtensions.GetAllOrEmptyAsync` 失敗回傳空清單 | |
 | `Services/MarketIndexApiClient.cs` | Yahoo Finance chart API（非官方、免金鑰）：指數日線 OHLC（費半 `^SOX`、加權指數 `^TWII`）；必須用 `period1/period2`（`range=max` 會降成月線）；日期取時間戳 UTC 日期，價格四捨五入到小數 2 位 | Yahoo 格式改變時 |
-| `Services/MarketIndexSyncService.cs` | 費半（`SyncSoxAsync`：最近 365 天）與加權指數（`SyncTwiiAsync`：2020-01-01 起，Yahoo `^TWII`，代號 `TWII`）同步：各一次請求寫入 `MarketIndexDaily`（同日覆蓋，舊資料不刪）；加權指數資料供「加權指數」附圖使用 | |
+| `Services/MarketIndexSyncService.cs` | 費半（`SyncSoxAsync`：2020-01-01 起，Yahoo `^SOX`）與加權指數（`SyncTwiiAsync`：2020-01-01 起，Yahoo `^TWII`，代號 `TWII`）同步：各一次請求寫入 `MarketIndexDaily`（同日覆蓋，舊資料不刪）；加權指數資料供「加權指數」附圖使用 | |
 | `Repositories/Implements/MarketIndexRepository.cs` | `MarketIndexDaily` 讀寫；`MarketIndexRepositoryExtensions.GetAllOrEmptyAsync` 失敗回傳空清單 | |
 | `Services/LocalPathOpener.cs` | 在執行網站的電腦上開啟 `appsettings.json`（Windows 用記事本、Mac `open -t`、Linux `xdg-open`）或其資料夾；只開固定路徑，不接受使用者輸入（原油卡片的按鈕用） | |
 | `Services/StockPerformanceService.cs` | 滾動報酬率計算 | 報酬率公式（**先問使用者**） |

@@ -18,13 +18,14 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 費半 (SOX) 同步：一次請求取回最近一年的日線，寫入 MarketIndexDaily (同日覆蓋)。
-    /// 只抓一年 (使用者指定)，更早的資料靠每次同步慢慢累積 (之前存的不會刪)。
+    /// 費半 (SOX) 同步：一次請求取回 2020-01-01 起的日線 (使用者指定，原本只抓一年；要讓 2020 年起的事件標記都有費半漲跌幅)，
+    /// 寫入 MarketIndexDaily (同日覆蓋，之前存的不會刪)。
     /// 加權指數 (TWII)：一次請求取回 2020-01-01 起的全部日線 (使用者要比對 2020 年起的台股重大事件)，同樣寫入 MarketIndexDaily。
     /// </summary>
     public class MarketIndexSyncService : IMarketIndexSyncService
     {
-        public const int HistoryDays = 365;
+        // 費半、加權指數都從 2020-01-01 起 (使用者要比對 2020 年起的重大事件)
+        public static readonly DateTime SoxFirstDate = new(2020, 1, 1);
         public static readonly DateTime TwiiFirstDate = new(2020, 1, 1);
 
         private readonly IMarketIndexApiClient _api;
@@ -43,7 +44,7 @@ namespace StockDashboard.Services
         }
 
         public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken cancellationToken) =>
-            SyncAsync(MarketIndexApiClient.SoxCode, MarketIndexApiClient.SoxSymbol, "費半", _utcNow().Date.AddDays(-HistoryDays), cancellationToken);
+            SyncAsync(MarketIndexApiClient.SoxCode, MarketIndexApiClient.SoxSymbol, "費半", SoxFirstDate, cancellationToken);
 
         public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken cancellationToken) =>
             SyncAsync(MarketIndexApiClient.TwiiCode, MarketIndexApiClient.TwiiSymbol, "加權指數", TwiiFirstDate, cancellationToken);

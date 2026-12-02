@@ -25,7 +25,7 @@ namespace StockDashboard.Models.Entities
         public double? TwiiChangePct { get; set; }
 
         // 事件日當天費半的漲跌幅 (%，小數 1 位)：事件日 (不是美股交易日時取其後第一個美股交易日) 的收盤對前一個美股交易日；
-        // SoxDate = 取用的美股交易日。沒有費半資料 (來源只有一年) 或沒有前一日為 null
+        // SoxDate = 取用的美股交易日。沒有費半資料 (尚未同步或早於 2020 年) 或沒有前一日為 null
         public double? SoxChangePct { get; set; }
         public string? SoxDate { get; set; }
     }
