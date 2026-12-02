@@ -1,7 +1,7 @@
 @* 圖表頁的共用版面 (加權指數頁、技術圖表頁；使用者指定的版面)：上方標題列 (Header)、左側圖表 (寬度隨視窗伸縮，塞滿剩下的寬度)、
    右側設定欄 (Side)。樣式在 ChartPageShell.razor.css，全部用 ::deep 套到頁面傳進來的內容。
    根元素的 fluid-page 讓外層 .content-container 取消 1400px 的寬度上限 (見 app.css) *@
-<div class="chart-shell fluid-page">
+<div class="chart-shell fluid-page @(Terminal ? "terminal" : "")">
     <header class="shell-head">@Header</header>
 
     @if (!string.IsNullOrEmpty(Message))
@@ -9,11 +9,18 @@
         <div class="alert-box">⚠️ @Message</div>
     }
 
-    <div class="shell-body">
+    <div class="shell-body @(Rail != null ? "has-rail" : "") @(ShowSide ? "" : "no-side")">
+        @if (Rail != null)
+        {
+            <nav class="rail-col">@Rail</nav>
+        }
         <div class="chart-card">
             <div id="@ChartId" class="chart-box"></div>
         </div>
-        <aside class="side-col">@Side</aside>
+        @if (ShowSide)
+        {
+            <aside class="side-col">@Side</aside>
+        }
     </div>
 </div>
 
@@ -23,6 +30,13 @@
 
     [Parameter] public RenderFragment? Header { get; set; }
     [Parameter] public RenderFragment? Side { get; set; }
+
+    // 看盤終端版型 (加權指數頁，使用者指定 TradingView 風格)：標題列是雙層工具列，圖表左側有繪圖工具欄 (Rail)，整體更緊湊、背景更深
+    [Parameter] public bool Terminal { get; set; }
+    [Parameter] public RenderFragment? Rail { get; set; }
+
+    // 是否顯示右側設定欄 (終端版型可由「顯示設定」收起)
+    [Parameter] public bool ShowSide { get; set; } = true;
 
     // 頁面的錯誤／提示訊息 (顯示在標題列下方)
     [Parameter] public string? Message { get; set; }

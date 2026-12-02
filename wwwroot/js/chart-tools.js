@@ -119,7 +119,7 @@ export function exportPng(containerId, filename) {
             out.height = h * ratio;
             const ctx = out.getContext('2d');
             ctx.scale(ratio, ratio);
-            ctx.fillStyle = BG;
+            ctx.fillStyle = getComputedStyle(dom).backgroundColor || BG;   // 圖表容器實際的背景色
             ctx.fillRect(0, 0, w, h);
             dom.querySelectorAll('.sub-bg-layer > div').forEach(band => {
                 ctx.fillStyle = getComputedStyle(band).backgroundColor;

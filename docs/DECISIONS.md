@@ -50,3 +50,7 @@
 | 匯出檔名用英文（`TAIEX_daily_2026-12-02.png`） | 非 ASCII 檔名在部分瀏覽器／系統的 blob 下載會被改成 `download` |
 | 區間框選用 ECharts `brush`（`seriesIndex: 'none'`）；框選模式開啟時圖上拖曳就是框選，滾輪縮放照常 | 預設的 brush 會把框內／框外的 K 棒變淡，改變了圖的外觀 |
 | 圖表頁用 `.fluid-page`（`ChartPageShell` 根元素）＋`app.css` 的 `.content-container:has(.fluid-page) { max-width: none }` 取消 1400px 寬度上限 | 使用者要求 K 線圖隨螢幕寬度伸縮、塞滿剩餘寬度；其他頁面仍維持 1400px 置中 |
+| 繪圖工具的座標存「日期＋價格」並用 ECharts 的 `markLine`／`markArea`／`markPoint` 畫（掛在一條沒有資料的 `drawings` series），不用 `graphic` 像素元件 | 縮放、平移、換 K 棒週期後線要跟著圖走；`markLine` 等天然跟著座標軸；每次整張圖重畫（`setOption(…, true)`）後由 `setupDrawing` 補回 |
+| 畫線存在瀏覽器 localStorage，不存資料庫 | 單人使用、不需要跨電腦；不碰資料庫結構；清除瀏覽器資料就會消失（已列入已知限制） |
+| 波段測距尺（brush 框選）與畫線工具互斥 | 框選模式（`takeGlobalCursor`）會攔截滑鼠，兩者同時開會互相吃掉點擊 |
+| 看盤終端版型的兩層工具列疊在「點旁邊收起」的遮罩之上（`z-index: 16`） | 小視窗開著時點工具列的其他按鈕要能直接切換，不必先點一下關閉 |

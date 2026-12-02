@@ -36,6 +36,7 @@ namespace StockDashboard.Components.Pages
         private string PriceClass => Change > 0 ? "up" : Change < 0 ? "down" : "flat";   // 台股配色：漲紅跌綠
 
         public string Message { get; set; } = string.Empty;
+        private string? _pop;   // 工具列目前開著的小視窗：settings、subs、ma、gap
         private bool _isLoading;
         private bool _chartNeedsRender;
         private IJSObjectReference? _jsModule;
@@ -98,10 +99,122 @@ namespace StockDashboard.Components.Pages
             _chartNeedsRender = true;
         }
 
-        // ── 實用工具 (ChartToolsCard)：設定改變時用已載入的資料重畫 ──
-        private void OnToolsChanged()
+        // ── 工具列的小視窗 (點視窗以外的地方收起) ──
+        private void TogglePop(string name) => _pop = _pop == name ? null : name;
+        private void ClosePop() => _pop = null;
+
+        // 歷史區間下拉選單
+        protected void OnRangeSelected(ChangeEventArgs e)
         {
+            if (int.TryParse(e.Value?.ToString(), out int years)) OnRangeChanged(years);
+        }
+
+        // 價格軸左右：要重畫整張圖
+        protected void OnAxisRightChanged(ChangeEventArgs e)
+        {
+            State.AxisRight = e.Value is true;
             if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        // ── 第二層工具列的指標快捷鍵 (和右側抽屜是同一份設定) ──
+        private IEnumerable<string> SubChartKeys => State.Display.SubChartOrder.Where(v => !TaiexChartState.HiddenSubCharts.Contains(v));
+        private static string SubChartLabel(string key) => ChartDisplaySettings.SubChartOptions.First(o => o.Value == key).Label;
+
+        private void OnSubToggled(string key, ChangeEventArgs e)
+        {
+            if (e.Value is true) State.Display.SubCharts.Add(key); else State.Display.SubCharts.Remove(key);
+            OnDisplayChanged(false);
+        }
+
+        private void OnMaToggled(int period, ChangeEventArgs e)
+        {
+            if (e.Value is true) State.Display.VisibleMovingAverages.Add(period); else State.Display.VisibleMovingAverages.Remove(period);
+            OnDisplayChanged(false);
+        }
+
+        private void ToggleBollinger()
+        {
+            var settings = State.Display.Indicators.Clone();
+            settings.Bollinger = !settings.Bollinger;
+            State.Display.Indicators = settings;
+            OnDisplayChanged(true);   // 需要計算 (或清掉) 上下軌
+        }
+
+        // ── 左側繪圖工具欄 ──
+        // 選工具：再按一次同一個工具就回到十字游標；波段測距尺 (框選) 與畫線工具互斥 (框選模式會攔截滑鼠)
+        private async Task SelectTool(string tool)
+        {
+            bool rulerWas = State.Tools.RulerOn;
+            if (tool == "ruler")
+            {
+                State.Tools.RulerOn = !State.Tools.RulerOn;
+                if (State.Tools.RulerOn) State.DrawTool = "cursor";
+            }
+            else
+            {
+                State.Tools.RulerOn = false;
+                State.DrawTool = tool == "cursor" || State.DrawTool == tool ? "cursor" : tool;
+            }
+            if (rulerWas != State.Tools.RulerOn && State.Data != null) _chartNeedsRender = true;   // 測距開關要重畫 (brush 設定在重畫時套用)
+            await SyncDrawAsync();
+        }
+
+        private async Task ToggleMagnet() { State.Magnet = !State.Magnet; await SyncDrawAsync(); }
+
+        private async Task ToggleLock() { State.DrawLocked = !State.DrawLocked; await SyncDrawAsync(); }
+
+        // 工具、磁鐵、鎖定改變：通知前端 (不必重畫整張圖)
+        private async Task SyncDrawAsync()
+        {
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("setDrawConfig", ContainerId, State.DrawTool, State.Magnet, State.DrawLocked); }
+            catch (JSDisconnectedException) { /* 連線已中斷 */ }
+        }
+
+        // 畫完一筆 (或按 Esc 取消)，前端回呼：工具回到十字游標
+        [JSInvokable]
+        public Task OnDrawDone() => InvokeAsync(() =>
+        {
+            State.DrawTool = "cursor";
+            StateHasChanged();
+        });
+
+        private async Task ClearDrawingsAsync()
+        {
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("clearDrawings", ContainerId); }
+            catch (JSDisconnectedException) { }
+        }
+
+        private async Task ResetViewAsync()
+        {
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("resetZoom", ContainerId); }
+            catch (JSDisconnectedException) { }
+        }
+
+        private async Task FullscreenAsync()
+        {
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("toggleFullscreen", ".chart-shell.terminal"); }
+            catch (JSDisconnectedException) { }
+        }
+
+        // ── 分析與模擬工具 ──
+        private void ToggleGaps()
+        {
+            State.Tools.ShowGaps = !State.Tools.ShowGaps;
+            if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        // 最小缺口 (%)：0.05 ~ 20，不合理的值不套用
+        protected void OnGapMinChanged(ChangeEventArgs e)
+        {
+            if (!double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) || v < 0.05 || v > 20) return;
+            State.Tools.GapMinPct = v;
+            if (State.Data != null && State.Tools.ShowGaps) _chartNeedsRender = true;
+        }
+
+        protected void ResetGapMin()
+        {
+            State.Tools.GapMinPct = GapDetector.DefaultMinPct;
+            if (State.Data != null && State.Tools.ShowGaps) _chartNeedsRender = true;
         }
 
         // 圖上框選兩點後由 JS 回呼：算區間漲跌、最大回撤 (收盤對收盤，見 RangeMeasure)
@@ -154,7 +267,8 @@ namespace StockDashboard.Components.Pages
                     ? GapDetector.Detect(State.Data.FullCandles, State.Tools.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
                     : null;
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
-                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, null, _selfRef ??= DotNetObjectReference.Create(this), events, gaps, State.Tools.RulerOn);
+                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, null, _selfRef ??= DotNetObjectReference.Create(this), events, gaps, State.Tools.RulerOn,
+                    new { axisRight = State.AxisRight, draw = new { tool = State.DrawTool, magnet = State.Magnet, locked = State.DrawLocked } });
             }
             catch (JSDisconnectedException)
             {

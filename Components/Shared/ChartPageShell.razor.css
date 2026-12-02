@@ -479,3 +479,374 @@
     color: #ff4a5a;
     font-size: 0.74rem;
 }
+
+/* ── 看盤終端版型 (.terminal，加權指數頁；仿 TradingView／專業交易工作站：雙層工具列、左側繪圖工具欄、右側模組化控制抽屜) ── */
+.chart-shell.terminal {
+    gap: 0;
+    padding: 0;
+    background-color: #0b0d12;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+    .chart-shell.terminal .shell-head {
+        display: block;
+        padding: 0;
+        border-bottom: none;
+    }
+
+/* 第一層：標的、報價、資料同步、歷史區間、事件標記、重新載入、顯示設定 */
+.chart-shell ::deep .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 14px;
+    background-color: #0e1016;
+    border-bottom: 1px solid var(--border-color);
+    min-height: 52px;
+}
+
+.chart-shell ::deep .top-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.chart-shell ::deep .tw-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background-color: #1b1f2b;
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.chart-shell ::deep .top-price {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+    .chart-shell ::deep .top-price .price { font-size: 1.15rem; font-weight: 600; }
+    .chart-shell ::deep .top-price .chg { font-size: 0.78rem; }
+    .chart-shell ::deep .top-price.up { color: #ef5350; }
+    .chart-shell ::deep .top-price.down { color: #26a69a; }
+    .chart-shell ::deep .top-price.flat { color: #d1d4dc; }
+
+.chart-shell ::deep .top-spacer {
+    flex: 1;
+}
+
+.chart-shell ::deep .top-select {
+    background-color: #171a22;
+    color: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 0.88rem;
+    color-scheme: dark;
+}
+
+.chart-shell ::deep .primary-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #1e88e5;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .chart-shell ::deep .primary-btn:hover {
+        background-color: #1976d2;
+    }
+
+.chart-shell ::deep .plain-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    color: var(--text-main);
+    border: none;
+    padding: 6px 8px;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+    .chart-shell ::deep .plain-btn:hover,
+    .chart-shell ::deep .plain-btn.active {
+        color: #ffffff;
+    }
+
+/* 兩層工具列疊在「點旁邊收起視窗」的遮罩之上：視窗開著時點工具列的其他按鈕可以直接切換，不必先點一下關閉 */
+.chart-shell ::deep .top-bar,
+.chart-shell ::deep .sub-bar {
+    position: relative;
+    z-index: 16;
+}
+
+/* 第二層：時間週期、指標快捷鍵、快照／全螢幕 */
+.chart-shell ::deep .sub-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 14px;
+    background-color: #0b0d12;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.chart-shell ::deep .sub-bar .seg {
+    border: none;
+    gap: 6px;
+    background: none;
+    overflow: visible;
+}
+
+.chart-shell ::deep .sub-bar .seg-btn {
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background-color: #171a22;
+    padding: 6px 14px;
+}
+
+    .chart-shell ::deep .sub-bar .seg-btn.active {
+        background-color: var(--accent-color);
+    }
+
+.chart-shell ::deep .sub-bar .seg-btn.disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.chart-shell ::deep .bar-divider {
+    width: 1px;
+    align-self: stretch;
+    margin: 4px 6px;
+    background-color: var(--border-color);
+}
+
+.chart-shell ::deep .bar-anchor {
+    position: relative;
+    display: inline-flex;
+}
+
+.chart-shell ::deep .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+    .chart-shell ::deep .icon-btn:hover {
+        background-color: #1b1f2b;
+        color: #ffffff;
+    }
+
+/* 工作區：左側繪圖工具欄｜圖表｜右側抽屜 */
+.chart-shell.terminal .shell-body {
+    gap: 0;
+    align-items: stretch;
+}
+
+    .chart-shell.terminal .shell-body.has-rail {
+        grid-template-columns: 48px minmax(0, 1fr) 280px;
+    }
+
+    .chart-shell.terminal .shell-body.has-rail.no-side {
+        grid-template-columns: 48px minmax(0, 1fr);
+    }
+
+    .chart-shell.terminal .shell-body.no-side:not(.has-rail) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+@media (max-width: 1100px) {
+    .chart-shell.terminal .shell-body.has-rail {
+        grid-template-columns: 48px minmax(0, 1fr);
+    }
+
+    .chart-shell.terminal .side-col {
+        grid-column: 1 / -1;
+    }
+}
+
+.chart-shell.terminal .chart-card {
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    background-color: #0b0d12;
+}
+
+.chart-shell.terminal .chart-box {
+    background-color: #0b0d12;
+}
+
+.rail-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 0;
+    background-color: #0e1016;
+    border-right: 1px solid var(--border-color);
+}
+
+.chart-shell ::deep .rail-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+    .chart-shell ::deep .rail-btn:hover {
+        background-color: #1b1f2b;
+        color: #ffffff;
+    }
+
+    .chart-shell ::deep .rail-btn.active {
+        background-color: rgba(41, 98, 255, 0.22);
+        color: #4c8dff;
+    }
+
+.chart-shell ::deep .rail-btn svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.chart-shell ::deep .rail-sep {
+    width: 26px;
+    height: 1px;
+    margin: 6px 0;
+    background-color: var(--border-color);
+}
+
+.chart-shell.terminal .side-col {
+    background-color: #0e1016;
+    border-left: 1px solid var(--border-color);
+    padding: 10px;
+}
+
+/* 右側抽屜：均線依顏色上色、附圖列有拖曳把手、布林通道的參數提示 */
+.chart-shell ::deep .side-check.ma-5 span { color: #f5c242; }
+.chart-shell ::deep .side-check.ma-10 span { color: #ce7ad9; }
+.chart-shell ::deep .side-check.ma-20 span { color: #42a5f5; }
+.chart-shell ::deep .side-check.ma-60 span { color: #ff9800; }
+.chart-shell ::deep .side-check.ma-120 span { color: #d6d6d6; }
+
+.chart-shell ::deep .boll-hint {
+    grid-column: 1 / -1;
+    margin: -4px 0 0 21px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.chart-shell ::deep .link-btn.mini {
+    padding: 0 6px;
+    font-size: 0.72rem;
+}
+
+.chart-shell ::deep .side-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    border-left: 2px solid transparent;
+}
+
+    .chart-shell ::deep .side-row.drop-target {
+        border-left-color: var(--accent-color);
+    }
+
+.chart-shell ::deep .row-grip {
+    cursor: grab;
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1;
+    user-select: none;
+}
+
+    .chart-shell ::deep .row-grip:hover {
+        color: #ffffff;
+    }
+
+/* 「分析與模擬工具」卡片的按鈕格 */
+.chart-shell ::deep .tool-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 12px;
+}
+
+.chart-shell ::deep .tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background-color: #20242f;
+    border: 1px solid transparent;
+    color: var(--text-main);
+    border-radius: 8px;
+    padding: 9px 6px;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+    .chart-shell ::deep .tool-btn:hover {
+        background-color: #2a2f3d;
+        color: #ffffff;
+    }
+
+    .chart-shell ::deep .tool-btn.active {
+        border-color: rgba(41, 98, 255, 0.8);
+        background-color: rgba(41, 98, 255, 0.18);
+        color: #ffffff;
+    }
+
+.chart-shell ::deep .popover-box {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 190px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+    .chart-shell ::deep .popover-box.right {
+        left: auto;
+        right: 0;
+    }

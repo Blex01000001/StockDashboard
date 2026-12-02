@@ -14,7 +14,7 @@
     <div class="side-cards">
         <section class="side-card" data-card="main">
             <header class="side-head">
-                <span class="side-title">主圖均線與通道</span>
+                <span class="side-title">@MainTitle</span>
                 <span class="side-actions">
                     <span class="gear-anchor">
                         <button class="gear @(_openGear == "main" ? "open" : "")" title="布林通道參數" @onclick="@(() => ToggleGear("main"))">⚙</button>
@@ -29,22 +29,23 @@
                     @foreach (int period in ChartDisplaySettings.MovingAveragePeriods)
                     {
                         int p = period;
-                        <label class="side-check ma-toggle">
+                        <label class="side-check ma-toggle ma-@p">
                             <input type="checkbox" checked="@Settings.VisibleMovingAverages.Contains(p)" @onchange="e => OnMovingAverageToggled(p, e)" />
                             <span>MA@(p)</span>
                         </label>
                     }
                     <label class="side-check sub-toggle" data-indicator="boll">
                         <input type="checkbox" checked="@Settings.Indicators.Bollinger" @onchange="OnBollingerToggled" />
-                        <span>布林通道 (@ParamText(GroupOf("boll")).Replace(", ", ", "))</span>
+                        <span>布林通道 (@ParamText(GroupOf("boll")))</span>
                     </label>
+                    <span class="boll-hint">@ParamText(GroupOf("boll")).Replace(", ", " / ") / <button class="link-btn mini" title="恢復預設" @onclick="@(() => ResetIndicator(GroupOf("boll")))">預設</button></span>
                 </div>
             }
         </section>
 
         <section class="side-card" data-card="subs">
             <header class="side-head">
-                <span class="side-title">附圖指標與總經</span>
+                <span class="side-title">@SubTitle</span>
                 <span class="side-actions">
                     <span class="gear-anchor">
                         <button class="gear @(_openGear == "subs" ? "open" : "")" title="MACD／KD／RSI 參數" @onclick="@(() => ToggleGear("subs"))">⚙</button>
@@ -60,10 +61,15 @@
                     {
                         var value = key;
                         var group = IndicatorGroups.FirstOrDefault(g => g.SubChart == value);
-                        <label class="side-check sub-toggle" data-indicator="@(group?.SubChart)">
-                            <input type="checkbox" checked="@Settings.SubCharts.Contains(value)" @onchange="e => OnSubChartToggled(value, e)" />
-                            <span>@SubChartLabels[value]@(group == null ? "" : " (" + ParamText(group) + ")")</span>
-                        </label>
+                        <div class="side-row @(_dragOver == value && _dragging != value ? "drop-target" : "")"
+                             @ondragenter="() => _dragOver = value" @ondragover:preventDefault @ondragover="OnDragOver"
+                             @ondrop="() => OnDrop(value)" @ondrop:preventDefault>
+                            <span class="row-grip" draggable="true" title="拖曳調整附圖順序" @ondragstart="() => _dragging = value" @ondragend="OnDragEnd">≡</span>
+                            <label class="side-check sub-toggle" data-indicator="@(group?.SubChart)">
+                                <input type="checkbox" checked="@Settings.SubCharts.Contains(value)" @onchange="e => OnSubChartToggled(value, e)" />
+                                <span>@SubChartLabels[value]@(group == null ? "" : " (" + ParamText(group) + ")")</span>
+                            </label>
+                        </div>
                     }
                 </div>
             }
@@ -167,6 +173,10 @@ else
 
     // 側欄版型最後接的內容 (頁面自己的「實用工具」卡片)
     [Parameter] public RenderFragment? SidebarTools { get; set; }
+
+    // 側欄兩張卡片的標題 (加權指數頁的看盤終端用「主圖均線 (Overlays)」「附圖與總經指標」)
+    [Parameter] public string MainTitle { get; set; } = "主圖均線與通道";
+    [Parameter] public string SubTitle { get; set; } = "附圖指標與總經";
 
     // 側欄卡片的收折狀態 (只在這個元件內，不跨頁保留)
     private readonly HashSet<string> _collapsed = new();

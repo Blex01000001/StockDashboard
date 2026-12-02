@@ -3,7 +3,8 @@
 
 // 版本參數沿用本檔網址的 ?v=，讓共用檔也跟著更新 (避免瀏覽器沿用快取中的舊版)
 const { applyGaps, setupRuler, exportPng, exportCsv } = await import('../../js/chart-tools.js' + new URL(import.meta.url).search);
-export { exportPng, exportCsv };   // 加權指數頁、技術圖表頁的「匯出」(實作在 wwwroot/js/chart-tools.js)
+const { setupDrawing, setDrawConfig, clearDrawings, resetZoom, toggleFullscreen } = await import('../../js/chart-draw.js' + new URL(import.meta.url).search);
+export { exportPng, exportCsv, setDrawConfig, clearDrawings, resetZoom, toggleFullscreen };   // 加權指數頁、技術圖表頁的「匯出」(實作在 wwwroot/js/chart-tools.js)
 const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, bindEventLabelLayout, groupEventsByDate, changeInfos } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
@@ -169,9 +170,12 @@ function showEventTip(dom, byDate, date) {
 // dotNetRef：頁面的 DotNetObjectReference (拖曳標題列重排附圖時回呼 OnSubChartMoved)
 // events：事件標記 (已對齊到這張圖的交易日)，不顯示時傳空陣列
 // gaps：尚未回補的跳空缺口 [{ date, isUp, bottom, top }] (null = 不顯示)；rulerOn：是否開啟區間測距 (頁面要有 [JSInvokable] MeasureRange)
-export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events, gaps, rulerOn) {
+// view：加權指數頁的看盤終端用 { axisRight: 價格軸移到右側, draw: { tool, magnet, locked } 繪圖工具 }；沒給 = 原本的版面
+export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events, gaps, rulerOn, view) {
     const dom = document.getElementById(containerId);
     if (!dom) return;
+    // 價格軸在右側時，左右邊界對調 (右邊留給刻度)；其他位置的數字 (高度、附圖列) 不變
+    const L = view?.axisRight ? { ...LAYOUT, left: 24, right: 68 } : LAYOUT;
     const subs = (subCharts || []).filter(s => SUB_CHARTS[s]);
     dom.style.height = stackedHeight(LAYOUT, subs) + 'px';
     dom.style.backgroundImage = 'none';
@@ -198,7 +202,7 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     const markLines = [...focusLines, ...eventMarkLineData(events)];
     const eventsByDate = groupEventsByDate(events);
     const option = buildStackedOption({
-        candles, subs, settings: settings || {}, layout: LAYOUT,
+        candles, subs, settings: settings || {}, layout: L,
         mainSeries: {
             id: 'main-candles',
             type: 'candlestick',
@@ -212,11 +216,12 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
         },
         tooltipTitle: c => `日期：${c.date}${c.date === focusDate ? '（型態成立）' : ''}`,
         dateFormatter: d => d,
-        maLegend: { top: 32, right: LAYOUT.right },
+        maLegend: { top: 32, right: L.right },
         headerInfo: true,
         subAxes: true      // 每個附圖都顯示 Y 軸刻度
     });
     option.title = { text: `${stockLabel} 技術分析圖`, left: 'center', textStyle: { color: '#fff' } };
+    if (view?.axisRight) for (const y of option.yAxis) y.position = y.position === 'right' ? 'left' : 'right';   // 價格軸移到右側 (原本在右側的第二軸換到左側)
     option.legend[0].selected = Object.fromEntries(MA_LINES.map(m => [m.name, (visibleMas || []).includes(m.name)]));
     // 縮放與拖曳：滑鼠滾輪 / 拖曳 (inside) 與下方滑桿 (slider)，所有附圖一起連動
     option.dataZoom = [
@@ -251,6 +256,7 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     bindSubDrag(dom, subs, dotNetRef);
     applyGaps(chart, candles, gaps || []);        // 實用工具：跳空缺口帶
     setupRuler(chart, dom, !!rulerOn, dotNetRef); // 實用工具：區間測距 (框選)
+    if (view?.draw) setupDrawing(chart, dom, view.draw, dotNetRef);   // 繪圖工具 (趨勢線、水平線、費波納契、文字)
 }
 
 export function disposeChart(containerId) {
