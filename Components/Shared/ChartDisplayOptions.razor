@@ -1,5 +1,8 @@
 @using StockDashboard.Models.Patterns
 @using StockDashboard.Services
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @* 附圖、均線、指標參數的設定面板：型態掃描、技術圖表、加權指數三頁共用。
    附圖與均線都是「膠囊」：附圖膠囊左側的 ≡ 可拖曳調整堆疊順序，MACD／KD／RSI 的 ⚙ 開啟參數；均線膠囊依均線顏色上色。
    改動後呼叫 OnChanged，由頁面重畫圖表 *@
@@ -105,7 +108,53 @@
     private string? _dragging;      // 正在拖曳的附圖
     private string? _dragOver;      // 拖曳經過的附圖 (畫出放開位置)
 
-    private void ToggleGear(string value) => _openGear = _openGear == value ? null : value;
+    private IJSObjectReference? _jsModule;
+    private DotNetObjectReference<ChartDisplayOptions>? _selfRef;
+
+    // 開／關參數視窗；開著時監聽「點視窗以外的地方」與 Esc，點到旁邊就收起來
+    private async Task ToggleGear(string value)
+    {
+        _openGear = _openGear == value ? null : value;
+        await SetWatchingAsync(_openGear != null);
+    }
+
+    [JSInvokable]
+    public Task CloseGear() => InvokeAsync(async () =>
+    {
+        if (_openGear == null) return;
+        _openGear = null;
+        await SetWatchingAsync(false);
+        StateHasChanged();
+    });
+
+    private async Task SetWatchingAsync(bool on)
+    {
+        try
+        {
+            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", StockDashboard.Components.AssetVersion.Module("./Components/Shared/ChartDisplayOptions.razor.js"));
+            if (on) await _jsModule.InvokeVoidAsync("watchOutside", _selfRef ??= DotNetObjectReference.Create(this));
+            else await _jsModule.InvokeVoidAsync("unwatchOutside");
+        }
+        catch (JSDisconnectedException)
+        {
+            // 連線已中斷 (分頁關閉)，不必處理
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _selfRef?.Dispose();
+        if (_jsModule == null) return;
+        try
+        {
+            await _jsModule.InvokeVoidAsync("unwatchOutside");
+            await _jsModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // 使用者直接關閉分頁時，SignalR 連線已中斷，忽略即可
+        }
+    }
 
     // 參數視窗：每個參數一個輸入框 + 「預設」；不合理的組合 (例如快線 ≥ 慢線) 不套用，只顯示原因
     private RenderFragment GearPopover(IndicatorGroup group) => @<div class="gear-pop">
