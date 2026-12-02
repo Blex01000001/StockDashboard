@@ -1,0 +1,29 @@
+@* 圖表頁的共用版面 (加權指數頁、技術圖表頁；使用者指定的版面)：上方標題列 (Header)、左側圖表 (寬度隨視窗伸縮，塞滿剩下的寬度)、
+   右側設定欄 (Side)。樣式在 ChartPageShell.razor.css，全部用 ::deep 套到頁面傳進來的內容。
+   根元素的 fluid-page 讓外層 .content-container 取消 1400px 的寬度上限 (見 app.css) *@
+<div class="chart-shell fluid-page">
+    <header class="shell-head">@Header</header>
+
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <div class="alert-box">⚠️ @Message</div>
+    }
+
+    <div class="shell-body">
+        <div class="chart-card">
+            <div id="@ChartId" class="chart-box"></div>
+        </div>
+        <aside class="side-col">@Side</aside>
+    </div>
+</div>
+
+@code {
+    // 圖表容器的 id (頁面的 JS 依這個 id 找到它)
+    [Parameter, EditorRequired] public string ChartId { get; set; } = default!;
+
+    [Parameter] public RenderFragment? Header { get; set; }
+    [Parameter] public RenderFragment? Side { get; set; }
+
+    // 頁面的錯誤／提示訊息 (顯示在標題列下方)
+    [Parameter] public string? Message { get; set; }
+}

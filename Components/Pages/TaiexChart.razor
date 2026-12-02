@@ -2,10 +2,10 @@
 
 <PageTitle>QUANT STACK | 加權指數</PageTitle>
 
-@* 加權指數頁 (版面依使用者的「加權指數佈局修正」圖)：上方標題列 (名稱、最新價與漲跌、K 棒週期、歷史範圍、事件標記、重新載入)，
-   下方左側圖表、右側設定欄 (主圖均線與通道／附圖指標與總經／實用工具) *@
-<div class="dashboard-panel taiex-page">
-    <header class="taiex-head">
+@* 加權指數頁 (版面依使用者的「加權指數佈局」圖，與技術圖表頁共用 ChartPageShell)：
+   上方標題列 (名稱、最新價與漲跌、K 棒週期、歷史範圍、事件標記、重新載入)，下方左側圖表、右側設定欄 *@
+<ChartPageShell ChartId="taiex-chart-container" Message="@Message">
+    <Header>
         <div class="head-main">
             <div class="head-title">
                 <h2 class="head-name">🇹🇼 加權指數</h2>
@@ -58,78 +58,13 @@
                 </button>
             </div>
         </div>
-    </header>
+    </Header>
 
-    @if (!string.IsNullOrEmpty(Message))
-    {
-        <div class="alert-box">⚠️ @Message</div>
-    }
-
-    <div class="taiex-body">
-        <div class="chart-card">
-            <div id="taiex-chart-container" class="chart-box"></div>
-        </div>
-
-        <aside class="side-col">
-            <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" Sidebar="true" HiddenSubCharts="StockDashboard.Services.TaiexChartState.HiddenSubCharts">
-                <SidebarTools>
-                    @* 實用工具：區間測距、跳空缺口、匯出 *@
-                    <section class="side-card tools-card" data-card="tools">
-                        <header class="side-head">
-                            <span class="side-title">實用工具</span>
-                            <span class="side-actions">
-                                <span class="gear-anchor">
-                                    <button class="gear @(_toolsPop == "gap" ? "open" : "")" title="跳空缺口設定" @onclick="@(() => TogglePop("gap"))">⚙</button>
-                                    @if (_toolsPop == "gap")
-                                    {
-                                        <div class="gear-pop side-pop">
-                                            <label class="ind-field">
-                                                <span>最小缺口 (%)</span>
-                                                <input type="number" min="0.05" max="20" step="0.05" class="dark-input gap-min" value="@State.GapMinPct" @onchange="OnGapMinChanged" />
-                                            </label>
-                                            <button class="link-btn" @onclick="ResetGapMin">預設 @StockDashboard.Services.GapDetector.DefaultMinPct</button>
-                                            <span class="pop-note">缺口大小要達前一天價格的這個百分比才標示</span>
-                                        </div>
-                                    }
-                                </span>
-                                <button class="collapse-btn" title="收折／展開" @onclick="ToggleToolsCollapse">≡</button>
-                            </span>
-                        </header>
-                        @if (!_toolsCollapsed)
-                        {
-                            <div class="side-body tools-body">
-                                <label class="side-check" title="開啟後，在 K 線上拖曳框選兩點：顯示區間漲跌點數、百分比、交易日數與期間最大回撤（收盤對收盤）">
-                                    <input type="checkbox" checked="@State.RulerOn" @onchange="OnRulerChanged" />
-                                    <span>多空損益區間測距</span>
-                                </label>
-                                <label class="side-check" title="標示尚未回補的向上／向下跳空缺口，並延伸成水平支撐壓力帶">
-                                    <input type="checkbox" checked="@State.ShowGaps" @onchange="OnGapsChanged" />
-                                    <span>跳空缺口標記</span>
-                                </label>
-                                <span class="gear-anchor export-anchor">
-                                    <button class="export-btn" @onclick="@(() => TogglePop("export"))">
-                                        <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12" /><path d="M7 11l5 5 5-5" /><path d="M5 21h14" /></svg>
-                                        匯出圖表/CSV
-                                    </button>
-                                    @if (_toolsPop == "export")
-                                    {
-                                        <div class="gear-pop side-pop export-pop">
-                                            <button class="pop-item" @onclick="ExportPngAsync">🖼 匯出圖表 (PNG，高解析)</button>
-                                            <button class="pop-item" @onclick="ExportCsvAsync">📄 匯出目前畫面數據 (CSV)</button>
-                                        </div>
-                                    }
-                                </span>
-                            </div>
-                        }
-                    </section>
-                </SidebarTools>
-            </ChartDisplayOptions>
-        </aside>
-    </div>
-
-    @* 實用工具的視窗開著時，點旁邊就收起來 *@
-    @if (_toolsPop != null)
-    {
-        <div class="pop-backdrop" @onclick="ClosePop"></div>
-    }
-</div>
+    <Side>
+        <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" Sidebar="true" HiddenSubCharts="StockDashboard.Services.TaiexChartState.HiddenSubCharts">
+            <SidebarTools>
+                <ChartToolsCard Settings="State.Tools" OnChanged="OnToolsChanged" OnExportPng="ExportPngAsync" OnExportCsv="ExportCsvAsync" />
+            </SidebarTools>
+        </ChartDisplayOptions>
+    </Side>
+</ChartPageShell>

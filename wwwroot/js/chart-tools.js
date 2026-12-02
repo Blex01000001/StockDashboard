@@ -1,13 +1,10 @@
-// TaiexChart.razor.js：加權指數頁 = 技術圖表的繪圖 (StockChart.razor.js) + 實用工具
+// chart-tools.js：圖表頁「實用工具」的前端 (加權指數頁、技術圖表頁共用；由 StockChart.razor.js 的 renderStockChart 呼叫)
 //   ① 跳空缺口標記：尚未回補的缺口畫成延伸到右邊的支撐壓力帶 (缺口由 C# GapDetector 用完整歷史算好)
-//   ② 區間測距：框選兩點，由 C# RangeMeasure 算漲跌與最大回撤，結果顯示在圖上的小卡
+//   ② 區間測距：框選兩點，由 C# RangeMeasure 算漲跌與最大回撤，結果顯示在圖上的小卡 (頁面要有 [JSInvokable] MeasureRange)
 //   ③ 匯出：高解析 PNG、目前畫面的數據 CSV
 
-// 版本參數沿用本檔網址的 ?v=，讓共用檔也跟著更新 (避免瀏覽器沿用快取中的舊版)
-const search = new URL(import.meta.url).search;
-const { renderStockChart, disposeChart } = await import('./StockChart.razor.js' + search);
-const { UP, DOWN } = await import('../../js/candle-chart.js' + search);
-export { disposeChart };
+// 版本參數沿用本檔網址的 ?v= (呼叫端帶來的)，共用檔才會跟著更新
+const { UP, DOWN } = await import('./candle-chart.js' + new URL(import.meta.url).search);
 
 const BG = '#1e222d';
 const GAP_UP = 'rgba(239, 83, 80, 0.16)', GAP_UP_LINE = 'rgba(239, 83, 80, 0.7)';      // 向上缺口：紅 (台股漲紅)
@@ -15,19 +12,9 @@ const GAP_DOWN = 'rgba(38, 166, 154, 0.16)', GAP_DOWN_LINE = 'rgba(38, 166, 154,
 const fmt = (v, digits = 2) => v == null ? '-' : Number(v).toLocaleString('en-US', { maximumFractionDigits: digits });
 const signed = (v, digits = 2) => (v > 0 ? '+' : '') + fmt(v, digits);
 
-// gaps：[{ date, isUp, bottom, top }] (null = 不顯示)；rulerOn：是否開啟區間測距
-export function renderTaiex(containerId, label, candles, visibleMas, subCharts, settings, dotNetRef, events, gaps, rulerOn) {
-    renderStockChart(containerId, label, candles, visibleMas, subCharts, settings, null, dotNetRef, events);
-    const dom = document.getElementById(containerId);
-    const chart = dom && echarts.getInstanceByDom(dom);
-    if (!chart) return;
-    applyGaps(chart, candles, gaps || []);
-    setupRuler(chart, dom, !!rulerOn, dotNetRef);
-}
-
 // ── ① 跳空缺口帶 ──
 // 缺口形成日在畫面左邊之前時，從畫面最左邊畫起；一律延伸到最右邊 (支撐／壓力帶)
-function applyGaps(chart, candles, gaps) {
+export function applyGaps(chart, candles, gaps) {
     if (candles.length === 0) return;
     const first = candles[0].date, last = candles[candles.length - 1].date;
     const data = gaps.filter(g => g.date <= last).map(g => {
@@ -45,7 +32,7 @@ function applyGaps(chart, candles, gaps) {
 }
 
 // ── ② 區間測距 (框選兩點) ──
-function setupRuler(chart, dom, on, dotNetRef) {
+export function setupRuler(chart, dom, on, dotNetRef) {
     chart.off('brushEnd');
     hideRangeCard(dom);
     if (!on) return;   // 重畫時 setOption(option, true) 已清掉 brush 設定
@@ -153,7 +140,8 @@ const CSV_COLUMNS = [
     ['ma5', 'MA5'], ['ma10', 'MA10'], ['ma20', 'MA20'], ['ma60', 'MA60'], ['ma120', 'MA120'], ['bollUpper', '布林上軌'], ['bollLower', '布林下軌'],
     ['volMa5', '量MA5'], ['volMa10', '量MA10'], ['dif', 'DIF'], ['macd', 'MACD'], ['osc', 'OSC'], ['k', 'K'], ['d', 'D'],
     ['rsiFast', 'RSI短'], ['rsiSlow', 'RSI長'], ['oil', '原油(oilpriceapi)'], ['oilYahoo', '原油(Yahoo)'],
-    ['soxOpen', '費半開'], ['soxHigh', '費半高'], ['soxLow', '費半低'], ['soxClose', '費半收']
+    ['soxOpen', '費半開'], ['soxHigh', '費半高'], ['soxLow', '費半低'], ['soxClose', '費半收'],
+    ['foreignNet', '外資買賣超'], ['trustNet', '投信買賣超'], ['dealerNet', '自營商買賣超'], ['totalNet', '三大法人買賣超'], ['foreignHoldingPct', '外資持股%']
 ];
 
 export function exportCsv(containerId, filename) {

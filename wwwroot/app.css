@@ -66,6 +66,11 @@ body {
     margin: 0 auto;
 }
 
+/* 圖表頁 (ChartPageShell 的 .fluid-page)：圖表要塞滿剩下的寬度，取消 1400px 的上限 */
+.content-container:has(.fluid-page) {
+    max-width: none;
+}
+
 /* ===== 標準儀表板面板 =====
  * 套用方式：頁面最外層 <div class="dashboard-panel panel-standard">
  * 目前用於：StockQuery、StockChart、StockUpdate

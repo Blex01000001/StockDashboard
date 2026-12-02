@@ -36,8 +36,6 @@ namespace StockDashboard.Components.Pages
         private string PriceClass => Change > 0 ? "up" : Change < 0 ? "down" : "flat";   // 台股配色：漲紅跌綠
 
         public string Message { get; set; } = string.Empty;
-        private string? _toolsPop;            // 實用工具卡片目前開著的視窗：gap = 缺口設定、export = 匯出
-        private bool _toolsCollapsed;
         private bool _isLoading;
         private bool _chartNeedsRender;
         private IJSObjectReference? _jsModule;
@@ -100,35 +98,10 @@ namespace StockDashboard.Components.Pages
             _chartNeedsRender = true;
         }
 
-        // ── 實用工具 ──
-        private void TogglePop(string name) => _toolsPop = _toolsPop == name ? null : name;
-        private void ClosePop() => _toolsPop = null;
-        private void ToggleToolsCollapse() { _toolsCollapsed = !_toolsCollapsed; _toolsPop = null; }
-
-        protected void OnRulerChanged(ChangeEventArgs e)
+        // ── 實用工具 (ChartToolsCard)：設定改變時用已載入的資料重畫 ──
+        private void OnToolsChanged()
         {
-            State.RulerOn = e.Value is true;
             if (State.Data != null) _chartNeedsRender = true;
-        }
-
-        protected void OnGapsChanged(ChangeEventArgs e)
-        {
-            State.ShowGaps = e.Value is true;
-            if (State.Data != null) _chartNeedsRender = true;
-        }
-
-        // 最小缺口 (%)：0.05 ~ 20，不合理的值不套用
-        protected void OnGapMinChanged(ChangeEventArgs e)
-        {
-            if (!double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) || v < 0.05 || v > 20) return;
-            State.GapMinPct = v;
-            if (State.Data != null && State.ShowGaps) _chartNeedsRender = true;
-        }
-
-        protected void ResetGapMin()
-        {
-            State.GapMinPct = GapDetector.DefaultMinPct;
-            if (State.Data != null && State.ShowGaps) _chartNeedsRender = true;
         }
 
         // 圖上框選兩點後由 JS 回呼：算區間漲跌、最大回撤 (收盤對收盤，見 RangeMeasure)
@@ -141,15 +114,13 @@ namespace StockDashboard.Components.Pages
 
         private async Task ExportPngAsync()
         {
-            _toolsPop = null;
-            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportPng", ContainerId, ExportName("png")); }
+                        try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportPng", ContainerId, ExportName("png")); }
             catch (Exception ex) { Message = $"匯出圖表失敗: {ex.Message}"; }
         }
 
         private async Task ExportCsvAsync()
         {
-            _toolsPop = null;
-            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportCsv", ContainerId, ExportName("csv")); }
+                        try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportCsv", ContainerId, ExportName("csv")); }
             catch (Exception ex) { Message = $"匯出數據失敗: {ex.Message}"; }
         }
 
@@ -176,14 +147,14 @@ namespace StockDashboard.Components.Pages
             {
                 // 沿用技術圖表頁的繪圖模組 (版面、縮放、附圖拖曳都相同)
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
-                    "import", AssetVersion.Module("./Components/Pages/TaiexChart.razor.js"));
+                    "import", AssetVersion.Module("./Components/Pages/StockChart.razor.js"));
                 var events = State.ShowEvents ? EventMarkers() : new List<ChartEventMarker>();
                 // 跳空缺口用完整歷史算 (視窗之前形成、至今還沒回補的也要看得到)，JS 依畫面範圍裁切
-                var gaps = State.ShowGaps
-                    ? GapDetector.Detect(State.Data.FullCandles, State.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
+                var gaps = State.Tools.ShowGaps
+                    ? GapDetector.Detect(State.Data.FullCandles, State.Tools.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
                     : null;
-                await _jsModule.InvokeVoidAsync("renderTaiex", ContainerId, State.Data.Label, State.Data.Candles,
-                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, _selfRef ??= DotNetObjectReference.Create(this), events, gaps, State.RulerOn);
+                await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
+                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, null, _selfRef ??= DotNetObjectReference.Create(this), events, gaps, State.Tools.RulerOn);
             }
             catch (JSDisconnectedException)
             {

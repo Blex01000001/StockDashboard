@@ -1,0 +1,108 @@
+@using StockDashboard.Services
+@* 圖表頁側欄的「實用工具」卡片 (加權指數頁、技術圖表頁共用)：多空損益區間測距、跳空缺口標記 (⚙ 設最小缺口 %)、匯出圖表/CSV。
+   設定存在頁面狀態的 ChartToolsSettings；改動後呼叫 OnChanged，由頁面重畫圖表。樣式在 ChartPageShell.razor.css (用 ::deep) *@
+
+<section class="side-card tools-card" data-card="tools">
+    <header class="side-head">
+        <span class="side-title">實用工具</span>
+        <span class="side-actions">
+            <span class="gear-anchor">
+                <button class="gear @(_pop == "gap" ? "open" : "")" title="跳空缺口設定" @onclick="@(() => TogglePop("gap"))">⚙</button>
+                @if (_pop == "gap")
+                {
+                    <div class="gear-pop side-pop">
+                        <label class="ind-field">
+                            <span>最小缺口 (%)</span>
+                            <input type="number" min="0.05" max="20" step="0.05" class="dark-input gap-min" value="@Settings.GapMinPct" @onchange="OnGapMinChanged" />
+                        </label>
+                        <button class="link-btn" @onclick="ResetGapMin">預設 @StockDashboard.Services.GapDetector.DefaultMinPct</button>
+                        <span class="pop-note">缺口大小要達前一天價格的這個百分比才標示</span>
+                    </div>
+                }
+            </span>
+            <button class="collapse-btn" title="收折／展開" @onclick="ToggleCollapse">≡</button>
+        </span>
+    </header>
+    @if (!_collapsed)
+    {
+        <div class="side-body tools-body">
+            <label class="side-check" title="開啟後，在 K 線上拖曳框選兩點：顯示區間漲跌點數、百分比、交易日數與期間最大回撤（收盤對收盤）">
+                <input type="checkbox" checked="@Settings.RulerOn" @onchange="OnRulerChanged" />
+                <span>多空損益區間測距</span>
+            </label>
+            <label class="side-check" title="標示尚未回補的向上／向下跳空缺口，並延伸成水平支撐壓力帶">
+                <input type="checkbox" checked="@Settings.ShowGaps" @onchange="OnGapsChanged" />
+                <span>跳空缺口標記</span>
+            </label>
+            <span class="gear-anchor export-anchor">
+                <button class="export-btn" @onclick="@(() => TogglePop("export"))">
+                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12" /><path d="M7 11l5 5 5-5" /><path d="M5 21h14" /></svg>
+                    匯出圖表/CSV
+                </button>
+                @if (_pop == "export")
+                {
+                    <div class="gear-pop side-pop export-pop">
+                        <button class="pop-item" @onclick="() => Export(OnExportPng)">🖼 匯出圖表 (PNG，高解析)</button>
+                        <button class="pop-item" @onclick="() => Export(OnExportCsv)">📄 匯出目前畫面數據 (CSV)</button>
+                    </div>
+                }
+            </span>
+        </div>
+    }
+</section>
+
+@* 視窗開著時，點旁邊就收起來 *@
+@if (_pop != null)
+{
+    <div class="pop-backdrop" @onclick="ClosePop"></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ChartToolsSettings Settings { get; set; } = default!;
+
+    // 設定改變 (測距、缺口、最小缺口)：頁面用已載入的資料重畫
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    [Parameter] public EventCallback OnExportPng { get; set; }
+    [Parameter] public EventCallback OnExportCsv { get; set; }
+
+    private string? _pop;           // 目前開著的視窗：gap = 缺口設定、export = 匯出
+    private bool _collapsed;
+
+    private void TogglePop(string name) => _pop = _pop == name ? null : name;
+    private void ClosePop() => _pop = null;
+    private void ToggleCollapse() { _collapsed = !_collapsed; _pop = null; }
+
+    private async Task Export(EventCallback callback)
+    {
+        _pop = null;
+        await callback.InvokeAsync();
+    }
+
+    private Task OnRulerChanged(ChangeEventArgs e)
+    {
+        Settings.RulerOn = e.Value is true;
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task OnGapsChanged(ChangeEventArgs e)
+    {
+        Settings.ShowGaps = e.Value is true;
+        return OnChanged.InvokeAsync();
+    }
+
+    // 最小缺口 (%)：0.05 ~ 20，不合理的值不套用
+    private Task OnGapMinChanged(ChangeEventArgs e)
+    {
+        if (!double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) || v < 0.05 || v > 20)
+            return Task.CompletedTask;
+        Settings.GapMinPct = v;
+        return Settings.ShowGaps ? OnChanged.InvokeAsync() : Task.CompletedTask;
+    }
+
+    private Task ResetGapMin()
+    {
+        Settings.GapMinPct = GapDetector.DefaultMinPct;
+        return Settings.ShowGaps ? OnChanged.InvokeAsync() : Task.CompletedTask;
+    }
+}

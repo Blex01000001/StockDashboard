@@ -45,7 +45,8 @@
 | 一鍵更新分兩組：證交所（日線→三大法人）、Yahoo（加權指數→費半）；組內出錯略過同組後面的步驟，另一組照常執行 | 同一個來源多半是同一個原因（封鎖）出錯，不重試也不繼續打；兩個來源互不相關，不該被拖累 |
 | 一鍵更新的三大法人最多往前補 30 天，更早請用 FinMind | 證交所三大法人逐日全市場（每天 2 個請求）只適合補最近（既有決定） |
 | 證交所背景同步（回補、一鍵更新、依產業別批次）共用 `ITwseSyncGate`，一次只跑一個 | 同時跑會讓請求頻率變兩倍，請求間隔不可調短（會被封鎖）；按鈕停用並說明正在跑的是誰 |
-| 加權指數頁的設定欄用 `ChartDisplayOptions` 的 `Sidebar` 版型（同一個元件多一種版面），實用工具卡片由頁面用 `SidebarTools` 傳入；側欄樣式寫在頁面 CSS 用 `::deep` | 膠囊面板（型態掃描、技術圖表）維持不變；子元件與頁面各自的 scoped CSS 互相套不到，用 `.taiex-page ::deep` 同時套到兩邊 |
+| 加權指數頁、技術圖表頁共用 `ChartPageShell`（版面）＋`ChartDisplayOptions` 的 `Sidebar` 版型＋`ChartToolsCard`（實用工具）；標題列與側欄的樣式都集中在 `ChartPageShell.razor.css`，用 `.chart-shell ::deep` | 膠囊面板只剩型態掃描用；子元件與頁面各自的 scoped CSS 互相套不到，樣式放在外殼用 `::deep` 才能同時套到頁面傳進來的內容與子元件 |
 | 區間測距的計算在 C#（`RangeMeasure`），JS 只負責框選與顯示；跳空缺口也在 C# 用完整歷史算（`GapDetector`） | 兩者都是量化結果，要有單元測試；缺口要看得到視窗之前形成、至今未回補的 |
 | 匯出檔名用英文（`TAIEX_daily_2026-12-02.png`） | 非 ASCII 檔名在部分瀏覽器／系統的 blob 下載會被改成 `download` |
 | 區間框選用 ECharts `brush`（`seriesIndex: 'none'`）；框選模式開啟時圖上拖曳就是框選，滾輪縮放照常 | 預設的 brush 會把框內／框外的 K 棒變淡，改變了圖的外觀 |
+| 圖表頁用 `.fluid-page`（`ChartPageShell` 根元素）＋`app.css` 的 `.content-container:has(.fluid-page) { max-width: none }` 取消 1400px 寬度上限 | 使用者要求 K 線圖隨螢幕寬度伸縮、塞滿剩餘寬度；其他頁面仍維持 1400px 置中 |

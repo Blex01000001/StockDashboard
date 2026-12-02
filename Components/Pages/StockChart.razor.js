@@ -2,6 +2,8 @@
 // 附圖定義與組圖程式在 wwwroot/js/candle-chart.js (與型態掃描小卡共用)
 
 // 版本參數沿用本檔網址的 ?v=，讓共用檔也跟著更新 (避免瀏覽器沿用快取中的舊版)
+const { applyGaps, setupRuler, exportPng, exportCsv } = await import('../../js/chart-tools.js' + new URL(import.meta.url).search);
+export { exportPng, exportCsv };   // 加權指數頁、技術圖表頁的「匯出」(實作在 wwwroot/js/chart-tools.js)
 const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, bindEventLabelLayout, groupEventsByDate, changeInfos } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
@@ -166,7 +168,8 @@ function showEventTip(dom, byDate, date) {
 // focusDate：要標示的日期 (從型態掃描小卡開啟時)，沒有則為 null
 // dotNetRef：頁面的 DotNetObjectReference (拖曳標題列重排附圖時回呼 OnSubChartMoved)
 // events：事件標記 (已對齊到這張圖的交易日)，不顯示時傳空陣列
-export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events) {
+// gaps：尚未回補的跳空缺口 [{ date, isUp, bottom, top }] (null = 不顯示)；rulerOn：是否開啟區間測距 (頁面要有 [JSInvokable] MeasureRange)
+export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events, gaps, rulerOn) {
     const dom = document.getElementById(containerId);
     if (!dom) return;
     const subs = (subCharts || []).filter(s => SUB_CHARTS[s]);
@@ -246,6 +249,8 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     chart.on('globalout', () => { showInfo(chart.__info.defaultIndex); showEventTip(dom, eventsByDate, null); });
     showEventTip(dom, eventsByDate, null);
     bindSubDrag(dom, subs, dotNetRef);
+    applyGaps(chart, candles, gaps || []);        // 實用工具：跳空缺口帶
+    setupRuler(chart, dom, !!rulerOn, dotNetRef); // 實用工具：區間測距 (框選)
 }
 
 export function disposeChart(containerId) {

@@ -3,6 +3,7 @@ using Microsoft.JSInterop;
 using StockDashboard.Models.Entities;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Repositories.Interfaces;
+using StockDashboard.Models;
 using StockDashboard.Services;
 
 namespace StockDashboard.Components.Pages
@@ -20,6 +21,13 @@ namespace StockDashboard.Components.Pages
         [Inject] private StockChartState State { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] private IChartEventRepository EventRepository { get; set; } = default!;
+
+        // 標題列：最新價與漲跌 (最後一根對前一根的收盤；台股配色漲紅跌綠)
+        private StockDataPoint? Last => State.Data?.FullCandles.Count > 0 ? State.Data.FullCandles[^1] : null;
+        private StockDataPoint? Previous => State.Data?.FullCandles.Count > 1 ? State.Data.FullCandles[^2] : null;
+        private double Change => Last != null && Previous != null ? Last.Close - Previous.Close : 0;
+        private double ChangePct => Previous != null && Previous.Close != 0 ? Change / Previous.Close * 100 : 0;
+        private string PriceClass => Change > 0 ? "up" : Change < 0 ? "down" : "flat";
 
         public string Message { get; set; } = string.Empty;
         private bool _isLoading = false;
@@ -58,10 +66,9 @@ namespace StockDashboard.Components.Pages
             if (State.Data != null) _chartNeedsRender = true;
         }
 
-        // 改顯示筆數：用已載入的完整日線重切範圍，不查資料庫
-        protected void OnCountChanged(ChangeEventArgs e)
+        // 改歷史範圍 (半年／一年／三年／全部)：用已載入的完整日線重切範圍，不查資料庫
+        protected void OnCountChanged(int count)
         {
-            if (!int.TryParse(e.Value?.ToString(), out int count)) return;
             State.CandleCount = count;
             if (State.Data == null) return;
             StockChartService.SetWindow(State.Data, count, State.Display.Indicators);
@@ -118,6 +125,33 @@ namespace StockDashboard.Components.Pages
             }
         }
 
+        // ── 實用工具 (ChartToolsCard)：設定改變時用已載入的資料重畫 ──
+        private void OnToolsChanged()
+        {
+            if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        // 圖上框選兩點後由 JS 回呼：算區間漲跌、最大回撤 (收盤對收盤，見 RangeMeasure)
+        [JSInvokable]
+        public Task<RangeStats?> MeasureRange(int from, int to) =>
+            Task.FromResult(State.Data == null ? null : RangeMeasure.Measure(State.Data.Candles, from, to));
+
+        // 匯出檔名用英文 (非 ASCII 檔名在部分瀏覽器／系統會被改成 download)：2330_daily_2026-12-02.png
+        private string ExportName(string extension) =>
+            $"{new string(State.TargetStockId.Trim().Where(char.IsLetterOrDigit).ToArray())}_daily_{Last?.Date ?? DateTime.Today.ToString("yyyy-MM-dd")}{(State.Adjusted ? "_adj" : "")}.{extension}";
+
+        private async Task ExportPngAsync()
+        {
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportPng", ContainerId, ExportName("png")); }
+            catch (Exception ex) { Message = $"匯出圖表失敗: {ex.Message}"; }
+        }
+
+        private async Task ExportCsvAsync()
+        {
+            try { if (_jsModule != null) await _jsModule.InvokeVoidAsync("exportCsv", ContainerId, ExportName("csv")); }
+            catch (Exception ex) { Message = $"匯出數據失敗: {ex.Message}"; }
+        }
+
         // 勾選附圖 / 均線、調整指標參數：用已載入的完整日線重算後重畫，不查資料庫
         protected void OnDisplayChanged(bool indicatorsChanged)
         {
@@ -135,8 +169,12 @@ namespace StockDashboard.Components.Pages
             {
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                     "import", AssetVersion.Module("./Components/Pages/StockChart.razor.js"));
+                // 跳空缺口用完整歷史算 (視窗之前形成、至今還沒回補的也要看得到)，JS 依畫面範圍裁切
+                var gaps = State.Tools.ShowGaps
+                    ? GapDetector.Detect(State.Data.FullCandles, State.Tools.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
+                    : null;
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
-                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers());
+                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers(), gaps, State.Tools.RulerOn);
             }
             catch (JSDisconnectedException)
             {

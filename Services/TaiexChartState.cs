@@ -24,9 +24,7 @@ namespace StockDashboard.Services
         };
 
         // 實用工具 (使用者要求)：區間測距 (框選兩點)、跳空缺口標記 (最小缺口 %，預設見 GapDetector.DefaultMinPct)
-        public bool RulerOn { get; set; }
-        public bool ShowGaps { get; set; }
-        public double GapMinPct { get; set; } = GapDetector.DefaultMinPct;
+        public ChartToolsSettings Tools { get; } = new();
 
         // 事件標記開關 (預設開) 與事件 (全部股票的事件，載入時查詢)
         public bool ShowEvents { get; set; } = true;
