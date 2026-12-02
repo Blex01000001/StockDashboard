@@ -11,7 +11,9 @@ namespace StockDashboard.Services
     {
         public string Label { get; set; } = string.Empty;              // 圖表標題，例如 "2330 台積電"；還原股價會加「（還原）」
         public bool Adjusted { get; set; }                              // 是否用還原股價
-        public List<StockDataPoint> FullCandles { get; set; } = new();  // 由舊到新
+        public List<StockDataPoint> FullCandles { get; set; } = new();  // 由舊到新 (月線、年線時是合併後的)
+        public List<string> DailyDates { get; set; } = new();           // 日線的日期 (月線、年線的事件標記要先用日線對齊再對應到該月／年那一根)
+        public ChartPeriod Period { get; set; }                         // K 棒週期
         public List<InstitutionalDailyEntity> Institutional { get; set; } = new();   // 改顯示筆數時重填用
         public List<OilPriceEntity> Oil { get; set; } = new();                       // 同上 (原油，與個股無關)
         public List<OilPriceEntity> OilYahoo { get; set; } = new();                  // 同上 (Yahoo Brent 期貨)
@@ -24,8 +26,8 @@ namespace StockDashboard.Services
     public interface IStockChartService
     {
         // 查無日線時回傳 null；count = 0 表示全部
-        // adjusted：true 時用還原股價 (依 StockExRightEvent 的除權息事件)
-        Task<StockChartData?> LoadAsync(string stockId, int count, IndicatorSettings indicators, bool adjusted = false);
+        // adjusted：true 時用還原股價 (依 StockExRightEvent 的除權息事件)；period：K 棒週期 (先還原再把日線合併成月線、年線)
+        Task<StockChartData?> LoadAsync(string stockId, int count, IndicatorSettings indicators, bool adjusted = false, ChartPeriod period = ChartPeriod.Day);
 
         // 指數 (MarketIndexDaily，例如加權指數 TWII) 當主圖：沒有資料回傳 null；count = 0 表示全部
         // period：K 棒週期 (日線合併成月線、年線)
@@ -57,20 +59,25 @@ namespace StockDashboard.Services
             _oilPriceRepository = oilPriceRepository;
         }
 
-        public async Task<StockChartData?> LoadAsync(string stockId, int count, IndicatorSettings indicators, bool adjusted = false)
+        public async Task<StockChartData?> LoadAsync(string stockId, int count, IndicatorSettings indicators, bool adjusted = false, ChartPeriod period = ChartPeriod.Day)
         {
-            var full = (await _priceRepository.GetAllCandlesAsync(stockId)).ToList();
-            if (full.Count == 0) return null;
-            if (adjusted) full = PriceAdjuster.ApplyToCandles(full, await _actionRepository.GetByStockIdAsync(stockId));
+            var daily = (await _priceRepository.GetAllCandlesAsync(stockId)).ToList();
+            if (daily.Count == 0) return null;
+            if (adjusted) daily = PriceAdjuster.ApplyToCandles(daily, await _actionRepository.GetByStockIdAsync(stockId));
+            var full = PeriodAggregator.Aggregate(daily, period);   // 先還原再合併；指標與均線都在合併後的序列上算
 
             string? name = await _stockNameRepository.GetStockNameOrNullAsync(stockId);
-            var data = Build(full, count, indicators, await _institutionalRepository.GetByStockOrEmptyAsync(stockId),
+            // 三大法人 (逐日買賣超) 月線、年線時依期間加總，日期對到該根 K 棒
+            var institutional = PeriodAggregator.AggregateInstitutional(await _institutionalRepository.GetByStockOrEmptyAsync(stockId), full.Select(c => c.Date).ToList(), period);
+            var data = Build(full, count, indicators, institutional,
                 await _oilPriceRepository.GetAllOrEmptyAsync(OilPriceApiClient.BrentCode),
                 await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.SoxCode),
                 await _oilPriceRepository.GetAllOrEmptyAsync(YahooOilSyncService.Code),
                 await _marketIndexRepository.GetAllOrEmptyAsync(MarketIndexApiClient.TwiiCode));
-            data.Label = (name == null ? stockId : $"{stockId} {name}") + (adjusted ? "（還原）" : "");
+            data.Label = (name == null ? stockId : $"{stockId} {name}") + (period switch { ChartPeriod.Month => "（月K）", ChartPeriod.Year => "（年K）", _ => "" }) + (adjusted ? "（還原）" : "");
             data.Adjusted = adjusted;
+            data.Period = period;
+            data.DailyDates = daily.Select(c => c.Date).ToList();
             return data;
         }
 
@@ -88,6 +95,8 @@ namespace StockDashboard.Services
                 await _oilPriceRepository.GetAllOrEmptyAsync(YahooOilSyncService.Code),
                 rows);   // 事件標記的「當天大盤漲跌幅」要用 (指數自己當主圖時 TWII 附圖是隱藏的)
             data.Label = label;
+            data.Period = period;
+            data.DailyDates = daily.Select(c => c.Date).ToList();
             return data;
         }
 

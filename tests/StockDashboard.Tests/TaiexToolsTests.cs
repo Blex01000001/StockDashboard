@@ -1,4 +1,5 @@
 using StockDashboard.Models;
+using StockDashboard.Models.Entities;
 using StockDashboard.Models.Patterns;
 using StockDashboard.Services;
 
@@ -128,4 +129,63 @@ public class RangeMeasureTests
         Assert.Equal((0.0, 1), (s.ChangePct, s.TradingDays));
         Assert.Null(RangeMeasure.Measure(Array.Empty<PatternCandle>(), 0, 1));
     }
+}
+
+public sealed class StockPeriodTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    private static InstitutionalDailyEntity Inst(string date, long? foreign, long? total, double? pct = null) =>
+        new() { StockId = "2330", TradeDate = date, ForeignNet = foreign, TotalNet = total, ForeignHoldingPct = pct };
+
+    [Fact]
+    public void 三大法人月線_買賣超期間內加總_持股比率取最後一筆_日期對到該月K棒()
+    {
+        var rows = new[] { Inst("2026-10-01", 100, 150, 70.1), Inst("2026-10-30", -30, -20, 70.5), Inst("2026-11-02", 5, null, null), Inst("2026-09-15", 9, 9, 60) };
+        var monthDates = new[] { "2026-10-30", "2026-11-02" };   // 2026-09 不在顯示範圍
+
+        var months = PeriodAggregator.AggregateInstitutional(rows, monthDates, ChartPeriod.Month);
+
+        Assert.Equal(new[] { "2026-10-30", "2026-11-02" }, months.Select(m => m.TradeDate));
+        Assert.Equal((70L, 130L, 70.5), (months[0].ForeignNet, months[0].TotalNet, months[0].ForeignHoldingPct));
+        Assert.Equal((5L, (long?)null, (double?)null), (months[1].ForeignNet, months[1].TotalNet, months[1].ForeignHoldingPct));   // 全部是 null 的欄位維持 null
+    }
+
+    [Fact]
+    public void 三大法人日線_原樣回傳()
+    {
+        var rows = new[] { Inst("2026-10-01", 1, 1) };
+        Assert.Single(PeriodAggregator.AggregateInstitutional(rows, new[] { "2026-10-01" }, ChartPeriod.Day));
+    }
+
+    [Fact]
+    public async Task 個股月線_先還原再合併_三大法人加總_事件對齊用的日線日期保留()
+    {
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var c = _db.Configuration;
+        await new StockDashboard.Repositories.Implements.StockPriceRepository(c).UpsertPricesAsync(new[]
+        {
+            Price("2330", "2026-10-01", 100, 110, 90, 105, 1000), Price("2330", "2026-10-30", 106, 120, 100, 118, 2000),
+            Price("2330", "2026-11-02", 118, 130, 117, 125, 500)
+        });
+        await new StockDashboard.Repositories.Implements.InstitutionalRepository(c).UpsertTradingAsync(new[] { Inst("2026-10-01", 10, 10), Inst("2026-10-30", 20, 20) });
+        var service = new StockChartService(new StockDashboard.Repositories.Implements.StockPriceRepository(c), new StockDashboard.Repositories.Implements.StockNameRepository(c),
+            new StockDashboard.Repositories.Implements.InstitutionalRepository(c), new StockDashboard.Repositories.Implements.OilPriceRepository(c),
+            new StockDashboard.Repositories.Implements.MarketIndexRepository(c), new StockDashboard.Repositories.Implements.StockCorporateActionRepository(c));
+
+        var data = await service.LoadAsync("2330", 0, new IndicatorSettings(), adjusted: false, period: ChartPeriod.Month);
+
+        Assert.NotNull(data);
+        Assert.Equal(ChartPeriod.Month, data!.Period);
+        Assert.Equal(new[] { "2026-10-30", "2026-11-02" }, data.Candles.Select(x => x.Date));
+        var october = data.Candles[0];
+        Assert.Equal((100.0, 120.0, 90.0, 118.0, 3000L), (october.Open, october.High, october.Low, october.Close, october.Volume));
+        Assert.Equal(30L, october.TotalNet);                                   // 兩天的買賣超加總
+        Assert.Equal(new[] { "2026-10-01", "2026-10-30", "2026-11-02" }, data.DailyDates);
+        Assert.Contains("月K", data.Label);
+    }
+
+    private static StockDailyPriceEntity Price(string id, string date, double o, double h, double l, double c, long volume) =>
+        new() { StockId = id, TradeDate = date, OpenPrice = o, HighPrice = h, LowPrice = l, ClosePrice = c, Volume = volume };
 }

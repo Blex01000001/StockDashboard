@@ -1,30 +1,39 @@
 // chart-draw.js：加權指數頁左側繪圖工具欄的前端 (趨勢線、水平支撐壓力線、費波納契回撤、文字標註；磁鐵吸附、鎖定、刪除)。
 // 畫線的座標存「日期＋價格」(不是畫面像素)，所以縮放、平移、換 K 棒週期後都跟著圖走；
 // 畫出來的線用一條沒有資料的 'drawings' series 的 markLine / markArea / markPoint 顯示 (由 renderStockChart 每次重畫後呼叫 setupDrawing 補上)。
-// 已畫的線存在瀏覽器 localStorage (只在這個瀏覽器有效；讀寫失敗時安靜略過)。
+// 已畫的線依「標的」分開存在瀏覽器 localStorage (只在這個瀏覽器有效；讀寫失敗時安靜略過)：
+// key 由頁面給 (加權指數 = 'TWII'；個股 = 代號，還原價格另存 '代號|adj'，因為還原前後的價位不同)。
 
-const STORE_KEY = 'taiex.drawings.v1';
+const STORE_KEY = 'chart.drawings.v2';
+const LEGACY_KEY = 'taiex.drawings.v1';   // 舊版只有加權指數，一個陣列
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIB_COLORS = ['#8392a5', '#ef5350', '#ff9800', '#ffd54f', '#26a69a', '#42a5f5', '#8392a5'];
 const TREND_COLOR = '#2962ff', HLINE_COLOR = '#ffb300', FIB_ZONE = 'rgba(171, 71, 188, 0.10)', TEXT_BG = 'rgba(41, 98, 255, 0.88)';
 const MAGNET_PX = 14;   // 磁鐵：滑鼠離某個價位 (開高低收) 幾個像素內就吸過去
 
-let drawings = load();   // [{ id, type: 'trend' | 'hline' | 'fib' | 'text', points: [{ date, price }], text? }]
-let nextId = drawings.reduce((m, d) => Math.max(m, d.id), 0) + 1;
+// { key: [{ id, type: 'trend' | 'hline' | 'fib' | 'text', points: [{ date, price }], text? }] }
+const store = load();
+let nextId = Object.values(store).flat().reduce((m, d) => Math.max(m, d.id), 0) + 1;
+const drawingsOf = key => store[key] ??= [];
 
 function load() {
-    try { const v = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+    try {
+        const v = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+        const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || '[]');   // 舊版的加權指數畫線搬過來
+        return Array.isArray(legacy) && legacy.length > 0 ? { TWII: legacy } : {};
+    } catch (e) { return {}; }
 }
 function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(drawings)); } catch (e) { /* 無痕模式等：這次畫面仍可用 */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* 無痕模式等：這次畫面仍可用 */ }
 }
 
 const chartOf = containerId => { const dom = document.getElementById(containerId); return dom && echarts.getInstanceByDom(dom); };
 const fmt = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
-// draw：{ tool: 'cursor' | 'trend' | 'hline' | 'fib' | 'text', magnet, locked }；dotNetRef：畫完一筆時回呼 OnDrawDone (工具回到十字游標)
+// draw：{ key (標的)、tool: 'cursor' | 'trend' | 'hline' | 'fib' | 'text', magnet, locked }；dotNetRef：畫完一筆時回呼 OnDrawDone (工具回到十字游標)
 export function setupDrawing(chart, dom, draw, dotNetRef) {
-    const cfg = chart.__draw ??= { tool: 'cursor', magnet: false, locked: false, pending: null, preview: null };
+    const cfg = chart.__draw ??= { key: 'default', tool: 'cursor', magnet: false, locked: false, pending: null, preview: null };
     Object.assign(cfg, draw || {});
     cfg.dotNetRef = dotNetRef;
     if (cfg.tool === 'cursor' || cfg.locked) cfg.pending = cfg.preview = null;
@@ -58,8 +67,8 @@ function bindEvents(chart, cfg) {
     document.addEventListener('keydown', e => {
         if (!document.body.contains(chart.getDom())) return;
         if (e.key === 'Escape' && (cfg.pending || cfg.tool !== 'cursor')) { finish(chart, cfg, false); }
-        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && drawings.length > 0 && !cfg.locked && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) {
-            drawings.pop(); save(); renderDrawings(chart);
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && drawingsOf(cfg.key).length > 0 && !cfg.locked && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) {
+            drawingsOf(cfg.key).pop(); save(); renderDrawings(chart);
         }
     });
 }
@@ -91,17 +100,17 @@ function onClick(chart, cfg, x, y) {
     if (!p) return;
     switch (cfg.tool) {
         case 'hline':
-            drawings.push({ id: nextId++, type: 'hline', points: [p] });
+            drawingsOf(cfg.key).push({ id: nextId++, type: 'hline', points: [p] });
             return finish(chart, cfg, true);
         case 'text': {
             const text = window.prompt('輸入要標註的文字', '');
-            if (text && text.trim()) drawings.push({ id: nextId++, type: 'text', points: [p], text: text.trim().slice(0, 40) });
+            if (text && text.trim()) drawingsOf(cfg.key).push({ id: nextId++, type: 'text', points: [p], text: text.trim().slice(0, 40) });
             return finish(chart, cfg, !!(text && text.trim()));
         }
         case 'trend':
         case 'fib':
             if (!cfg.pending) { cfg.pending = { type: cfg.tool, points: [p] }; cfg.preview = p; renderDrawings(chart); return; }
-            drawings.push({ id: nextId++, type: cfg.pending.type, points: [cfg.pending.points[0], p] });
+            drawingsOf(cfg.key).push({ id: nextId++, type: cfg.pending.type, points: [cfg.pending.points[0], p] });
             return finish(chart, cfg, true);
     }
 }
@@ -126,6 +135,7 @@ function renderDrawings(chart) {
     const axisDate = d => candles.find(c => c.date >= d)?.date ?? last;
 
     const lines = [], areas = [], points = [];
+    const drawings = drawingsOf(cfg?.key ?? 'default');
     const all = cfg?.pending && cfg.preview ? [...drawings, { type: cfg.pending.type, points: [cfg.pending.points[0], cfg.preview], preview: true }] : drawings;
     for (const d of all) {
         const [a, b] = d.points;
@@ -173,7 +183,7 @@ function renderDrawings(chart) {
 export function setDrawConfig(containerId, tool, magnet, locked) {
     const chart = chartOf(containerId);
     if (!chart) return;
-    const cfg = chart.__draw ??= { tool: 'cursor', magnet: false, locked: false, pending: null, preview: null };
+    const cfg = chart.__draw ??= { key: 'default', tool: 'cursor', magnet: false, locked: false, pending: null, preview: null };
     Object.assign(cfg, { tool, magnet, locked });
     if (tool === 'cursor' || locked) cfg.pending = cfg.preview = null;
     chart.getZr().setCursorStyle(tool !== 'cursor' && !locked ? 'crosshair' : 'default');
@@ -183,9 +193,10 @@ export function setDrawConfig(containerId, tool, magnet, locked) {
 // 刪除全部畫線 (先確認)
 export function clearDrawings(containerId) {
     const chart = chartOf(containerId);
-    if (drawings.length === 0) return;
-    if (!window.confirm(`確定要刪除全部 ${drawings.length} 筆畫線嗎？`)) return;
-    drawings = [];
+    const list = drawingsOf(chart?.__draw?.key ?? 'default');
+    if (list.length === 0) return;
+    if (!window.confirm(`確定要刪除這個標的全部 ${list.length} 筆畫線嗎？`)) return;
+    list.length = 0;
     save();
     if (chart) renderDrawings(chart);
 }

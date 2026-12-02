@@ -12,8 +12,11 @@ namespace StockDashboard.Services
         // 用還原股價 (預設原始價)；從型態掃描小卡開啟時依該次掃描決定
         public bool Adjusted { get; set; }
 
-        // 實用工具：區間測距、跳空缺口標記
-        public ChartToolsSettings Tools { get; } = new();
+        // 看盤終端版面 (繪圖工具、價格軸、工具欄／抽屜顯示、實用工具)
+        public TerminalState Terminal { get; } = new();
+
+        // K 棒週期 (日／月／年；與 Adjusted 組合成「日／月／年／還原日／還原月／還原年」六個按鈕)
+        public ChartPeriod Period { get; set; } = ChartPeriod.Day;
 
         // 事件標記 (ChartEvent)：開關預設開啟；Events 是適用於目前股票的事件 (載入圖表時查詢，畫圖時才對齊到交易日)
         public bool ShowEvents { get; set; } = true;
@@ -22,6 +25,21 @@ namespace StockDashboard.Services
         // 顯示筆數 (最近 N 根；0 = 全部)，預設一年
         public static readonly (int Value, string Label)[] CountOptions = { (120, "半年"), (250, "一年"), (750, "三年"), (0, "全部") };
         public int CandleCount { get; set; } = 250;
+
+        // 各週期的歷史區間選項 (日線：半年／一年／三年／全部，月線、年線以年數表示) 與切換週期時的預設
+        public static (int Value, string Label)[] CountOptionsFor(ChartPeriod period) => period switch
+        {
+            ChartPeriod.Month => new[] { (36, "三年"), (60, "五年"), (120, "十年"), (0, "全部") },
+            ChartPeriod.Year => new[] { (5, "五年"), (10, "十年"), (0, "全部") },
+            _ => CountOptions
+        };
+
+        public static int DefaultCount(ChartPeriod period) => period switch
+        {
+            ChartPeriod.Month => 60,
+            ChartPeriod.Year => 0,
+            _ => 250
+        };
 
         // 從型態掃描小卡跳過來時標示的日期 (圖上畫線並縮放到附近)；手動查詢其他股票時清除
         public string? FocusDate { get; set; }

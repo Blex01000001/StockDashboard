@@ -45,7 +45,7 @@ const STATES = [
   }],
   // 切到別頁再回來：代號、附圖設定與圖表都保留
   ['c_kept', async p => { await p.click('a[href="stock-update"]'); await p.waitForTimeout(800); await p.click('a[href="stock-chart"]'); await p.waitForTimeout(1500); }],
-  ['c_count', async p => { await p.click('.seg-btn:has-text("全部")'); await p.waitForTimeout(1200); }],
+  ['c_count', async p => { await p.selectOption('.top-select', '0'); await p.waitForTimeout(1200); }],
   ['t_init', async p => { await go(p, 'taiex-chart'); }],
   ['m_init', async p => { await go(p, 'stock-compare'); }],
   ['m_alert', async p => { await p.fill('.dashboard-panel input', ''); await clickMain(p); }],

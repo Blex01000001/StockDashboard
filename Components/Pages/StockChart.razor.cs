@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using StockDashboard.Components.Shared;
 using StockDashboard.Models.Entities;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Repositories.Interfaces;
@@ -34,6 +35,11 @@ namespace StockDashboard.Components.Pages
         private bool _chartNeedsRender;
         private IJSObjectReference? _jsModule;
         private DotNetObjectReference<StockChart>? _selfRef;   // 讓 JS 在拖曳標題列重排附圖時回呼
+        private ChartTerminalSurface? _surface;
+        private bool _moduleShared;
+
+        // 工具列的 K 棒週期按鈕 (原始價格 日／月／年；還原價格 還原日／還原月／還原年)
+        private static readonly (ChartPeriod Period, string Text)[] Periods = { (ChartPeriod.Day, "日"), (ChartPeriod.Month, "月"), (ChartPeriod.Year, "年") };
 
         protected override async Task OnInitializedAsync()
         {
@@ -41,6 +47,7 @@ namespace StockDashboard.Components.Pages
             {
                 State.TargetStockId = QueryStockId.Trim();
                 State.Adjusted = QueryAdjusted == "1";
+                State.Period = ChartPeriod.Day;
                 await LoadAsync(QueryDate);
                 return;
             }
@@ -52,10 +59,18 @@ namespace StockDashboard.Components.Pages
         // 按「繪製圖表」：手動查詢，不再標示型態日
         public Task LoadChartData() => LoadAsync(null);
 
-        // 切換還原股價：完整日線會變，要重新載入 (保留標示的型態日)
-        protected Task OnAdjustedChanged(ChangeEventArgs e)
+        // 切換 K 棒週期 (日／月／年) 與還原股價：完整 K 線會變，要重新載入；
+        // 換週期時歷史區間回到該週期的預設，只換還原與否則保留 (日線時保留標示的型態日)
+        protected Task OnModeSelected(ChartPeriod period, bool adjusted)
         {
-            State.Adjusted = e.Value is true;
+            if (State.Period == period && State.Adjusted == adjusted) return Task.CompletedTask;
+            if (State.Period != period)
+            {
+                State.Period = period;
+                State.CandleCount = StockChartState.DefaultCount(period);
+                State.FocusDate = null;   // 型態日只在日線標示
+            }
+            State.Adjusted = adjusted;
             return State.Data == null ? Task.CompletedTask : LoadAsync(State.FocusDate);
         }
 
@@ -66,9 +81,10 @@ namespace StockDashboard.Components.Pages
             if (State.Data != null) _chartNeedsRender = true;
         }
 
-        // 改歷史範圍 (半年／一年／三年／全部)：用已載入的完整日線重切範圍，不查資料庫
-        protected void OnCountChanged(int count)
+        // 改歷史區間 (下拉選單)：用已載入的完整 K 線重切範圍，不查資料庫
+        protected void OnCountSelected(ChangeEventArgs e)
         {
+            if (!int.TryParse(e.Value?.ToString(), out int count)) return;
             State.CandleCount = count;
             if (State.Data == null) return;
             StockChartService.SetWindow(State.Data, count, State.Display.Indicators);
@@ -90,7 +106,7 @@ namespace StockDashboard.Components.Pages
                 Message = "資料載入中...";
 
                 string stockId = State.TargetStockId.Trim();
-                var data = await ChartService.LoadAsync(stockId, State.CandleCount, State.Display.Indicators, State.Adjusted);
+                var data = await ChartService.LoadAsync(stockId, State.CandleCount, State.Display.Indicators, State.Adjusted, State.Period);
                 if (data == null)
                 {
                     Message = $"找不到代號 {stockId} 的股票資料。";
@@ -99,7 +115,7 @@ namespace StockDashboard.Components.Pages
 
                 // 標示的日期若不在顯示範圍內，自動改用能包含它的筆數選項
                 State.FocusDate = focusDate;
-                if (focusDate != null)
+                if (focusDate != null && State.Period == ChartPeriod.Day)
                 {
                     int count = StockChartService.CountToInclude(data.FullCandles, focusDate,
                         StockChartState.CountOptions.Select(o => o.Value), State.CandleCount);
@@ -125,11 +141,15 @@ namespace StockDashboard.Components.Pages
             }
         }
 
-        // ── 實用工具 (ChartToolsCard)：設定改變時用已載入的資料重畫 ──
-        private void OnToolsChanged()
+        // 共用終端元件通知：價格軸、波段測距、缺口標記、缺口門檻改變 → 重畫圖表
+        private void OnChartChanged()
         {
             if (State.Data != null) _chartNeedsRender = true;
         }
+
+        // 前端畫完一筆 (或按 Esc 取消) 回呼：工具回到十字游標
+        [JSInvokable]
+        public Task OnDrawDone() => InvokeAsync(() => _surface?.NotifyDrawDone());
 
         // 圖上框選兩點後由 JS 回呼：算區間漲跌、最大回撤 (收盤對收盤，見 RangeMeasure)
         [JSInvokable]
@@ -138,7 +158,7 @@ namespace StockDashboard.Components.Pages
 
         // 匯出檔名用英文 (非 ASCII 檔名在部分瀏覽器／系統會被改成 download)：2330_daily_2026-12-02.png
         private string ExportName(string extension) =>
-            $"{new string(State.TargetStockId.Trim().Where(char.IsLetterOrDigit).ToArray())}_daily_{Last?.Date ?? DateTime.Today.ToString("yyyy-MM-dd")}{(State.Adjusted ? "_adj" : "")}.{extension}";
+            $"{new string(State.TargetStockId.Trim().Where(char.IsLetterOrDigit).ToArray())}_{State.Period switch { ChartPeriod.Month => "monthly", ChartPeriod.Year => "yearly", _ => "daily" }}_{Last?.Date ?? DateTime.Today.ToString("yyyy-MM-dd")}{(State.Adjusted ? "_adj" : "")}.{extension}";
 
         private async Task ExportPngAsync()
         {
@@ -170,11 +190,13 @@ namespace StockDashboard.Components.Pages
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
                     "import", AssetVersion.Module("./Components/Pages/StockChart.razor.js"));
                 // 跳空缺口用完整歷史算 (視窗之前形成、至今還沒回補的也要看得到)，JS 依畫面範圍裁切
-                var gaps = State.Tools.ShowGaps
-                    ? GapDetector.Detect(State.Data.FullCandles, State.Tools.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
+                var gaps = State.Terminal.Tools.ShowGaps
+                    ? GapDetector.Detect(State.Data.FullCandles, State.Terminal.Tools.GapMinPct).Select(g => new { date = g.Date, isUp = g.IsUp, bottom = g.Bottom, top = g.Top }).ToList()
                     : null;
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
-                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers(), gaps, State.Tools.RulerOn);
+                    State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers(), gaps, State.Terminal.Tools.RulerOn,
+                    new { axisRight = State.Terminal.AxisRight, draw = new { key = DrawKey, tool = State.Terminal.DrawTool, magnet = State.Terminal.Magnet, locked = State.Terminal.DrawLocked } });
+                if (!_moduleShared) { _moduleShared = true; StateHasChanged(); }   // 共用終端元件的 Module 參數要等模組載入後才有，通知它更新一次
             }
             catch (JSDisconnectedException)
             {
@@ -187,11 +209,19 @@ namespace StockDashboard.Components.Pages
             }
         }
 
-        // 事件標記：對齊到目前顯示的交易日 (不是交易日時標在下一個交易日)；開關關閉時不畫
-        private List<ChartEventMarker> EventMarkers() =>
-            !State.ShowEvents || State.Data == null
-                ? new List<ChartEventMarker>()
-                : ChartEventAligner.Align(State.Events, State.Data.Candles.Select(c => c.Date).ToList(), State.Data.Twii, State.Data.MarketIndex);
+        // 畫線依標的分開存：還原價格與原始價格的價位不同，另存一份 (代號|adj)
+        private string DrawKey => State.TargetStockId.Trim().ToUpperInvariant() + (State.Adjusted ? "|adj" : "");
+
+        // 事件標記：日線直接對齊到交易日 (不是交易日時標在下一個交易日)；月線、年線先用日線對齊並算好事件當天的漲跌幅，再對應到該月／年的 K 棒；開關關閉時不畫
+        private List<ChartEventMarker> EventMarkers()
+        {
+            if (!State.ShowEvents || State.Data == null) return new List<ChartEventMarker>();
+            var data = State.Data;
+            var candleDates = data.Candles.Select(c => c.Date).ToList();
+            if (data.Period == ChartPeriod.Day) return ChartEventAligner.Align(State.Events, candleDates, data.Twii, data.MarketIndex);
+            var daily = ChartEventAligner.Align(State.Events, data.DailyDates, data.Twii, data.MarketIndex);
+            return ChartEventAligner.Remap(daily, candleDates, data.Period);
+        }
 
         // 在圖表上拖曳附圖標題列：把 dragged 移到 target 的位置 (與勾選列拖曳同一套規則)，勾選列順序一併更新
         [JSInvokable]

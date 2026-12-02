@@ -2,181 +2,49 @@
 
 <PageTitle>QUANT STACK | 加權指數</PageTitle>
 
-@* 加權指數頁：看盤終端版面 (使用者指定，仿 TradingView／專業交易工作站的四區結構)：
-   ① 頂部雙層工具列：第一層標的、報價、資料同步、歷史區間、事件標記、重新載入、顯示設定；第二層時間週期、指標／均線／布林快捷鍵、快照、全螢幕
-   ② 左側繪圖工具欄 ③ 中央 K 線與附圖 (價格軸在右側) ④ 右側控制抽屜 (主圖均線、附圖與總經指標、分析與模擬工具) *@
-<ChartPageShell ChartId="taiex-chart-container" Message="@Message" Terminal="true" ShowSide="State.ShowDock">
-    <Header>
-        <div class="top-bar">
-            <div class="top-title">
-                <span class="tw-logo">TW</span>
-                <span>台灣加權指數 ^TWII</span>
+@* 加權指數頁：看盤終端版面 (共用 ChartTerminalSurface；使用者指定，仿 TradingView／專業交易工作站) *@
+<ChartTerminalSurface @ref="_surface" ChartId="taiex-chart-container" State="State.Terminal" Settings="State.Display"
+                      HiddenSubCharts="StockDashboard.Services.TaiexChartState.HiddenSubCharts" Module="_jsModule" Message="@Message"
+                      OnDisplayChanged="OnDisplayChanged" OnChartChanged="OnChartChanged" OnExportPng="ExportPngAsync" OnExportCsv="ExportCsvAsync">
+    <TopBar>
+        <div class="top-title">
+            <span class="tw-logo">TW</span>
+            <span>台灣加權指數 ^TWII</span>
+        </div>
+        @if (Last != null)
+        {
+            <div class="top-price @PriceClass">
+                <span class="price">@Last.Close.ToString("N2")</span>
+                @if (Previous != null)
+                {
+                    <span class="chg">@(Change > 0 ? "▲" : Change < 0 ? "▼" : "▬") @Math.Abs(Change).ToString("N2") (@(ChangePct >= 0 ? "+" : "-")@Math.Abs(ChangePct).ToString("0.00")%)</span>
+                }
             </div>
-            @if (Last != null)
+        }
+        <span class="sync-info">@(Last == null ? "尚無資料" : $"資料同步: {Last.Date} (Yahoo ^TWII)")</span>
+    </TopBar>
+
+    <TopRight>
+        <select class="top-select" value="@State.RangeYears" @onchange="OnRangeSelected" title="歷史區間：顯示最近幾年 (均線與指標都以完整歷史計算)">
+            @foreach (var (years, text) in StockDashboard.Services.TaiexChartState.RangeOptions)
             {
-                <div class="top-price @PriceClass">
-                    <span class="price">@Last.Close.ToString("N2")</span>
-                    @if (Previous != null)
-                    {
-                        <span class="chg">@(Change > 0 ? "▲" : Change < 0 ? "▼" : "▬") @Math.Abs(Change).ToString("N2") (@(ChangePct >= 0 ? "+" : "-")@Math.Abs(ChangePct).ToString("0.00")%)</span>
-                    }
-                </div>
+                <option value="@years">@text</option>
             }
-            <span class="sync-info">@(Last == null ? "尚無資料" : $"資料同步: {Last.Date} (Yahoo ^TWII)")</span>
-            <span class="top-spacer"></span>
+        </select>
+        <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
+            <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
+            <span>顯示事件標記</span>
+        </label>
+        <button @onclick="LoadAsync" class="primary-btn">重新載入</button>
+    </TopRight>
 
-            <select class="top-select" value="@State.RangeYears" @onchange="OnRangeSelected" title="歷史區間：顯示最近幾年 (均線與指標都以完整歷史計算)">
-                @foreach (var (years, text) in StockDashboard.Services.TaiexChartState.RangeOptions)
-                {
-                    <option value="@years">@(years == 0 ? "全部" : text)</option>
-                }
-            </select>
-            <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
-                <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
-                <span>顯示事件標記</span>
-            </label>
-            <button @onclick="LoadAsync" class="primary-btn">重新載入</button>
-            <span class="bar-anchor">
-                <button class="plain-btn @(_pop == "settings" ? "active" : "")" @onclick="@(() => TogglePop("settings"))">顯示設定 ⚙</button>
-                @if (_pop == "settings")
-                {
-                    <div class="popover-box right">
-                        <label class="side-check"><input type="checkbox" checked="@State.AxisRight" @onchange="OnAxisRightChanged" /><span>價格軸顯示在右側</span></label>
-                        <label class="side-check"><input type="checkbox" checked="@State.ShowRail" @onchange="e => State.ShowRail = e.Value is true" /><span>顯示左側繪圖工具欄</span></label>
-                        <label class="side-check"><input type="checkbox" checked="@State.ShowDock" @onchange="e => State.ShowDock = e.Value is true" /><span>顯示右側控制抽屜</span></label>
-                    </div>
-                }
-            </span>
+    <PeriodBar>
+        <div class="seg" title="K 棒週期：日線合併成月線、年線 (還原日／月／年：指數沒有除權息，先不提供)">
+            @foreach (var (period, text) in Periods)
+            {
+                var p = period;
+                <button class="seg-btn @(State.Period == p ? "active" : "")" @onclick="() => OnPeriodChanged(p)">@text</button>
+            }
         </div>
-
-        <div class="sub-bar">
-            <div class="seg" title="K 棒週期：日線合併成月線、年線 (還原日／月／年：指數沒有除權息，先不提供)">
-                @foreach (var (period, text) in Periods)
-                {
-                    var p = period;
-                    <button class="seg-btn @(State.Period == p ? "active" : "")" @onclick="() => OnPeriodChanged(p)">@text</button>
-                }
-            </div>
-            <span class="bar-divider"></span>
-
-            <span class="bar-anchor">
-                <button class="plain-btn @(_pop == "subs" ? "active" : "")" title="附圖與總經指標" @onclick="@(() => TogglePop("subs"))">
-                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-                    指標/附圖
-                </button>
-                @if (_pop == "subs")
-                {
-                    <div class="popover-box">
-                        @foreach (var key in SubChartKeys)
-                        {
-                            var k = key;
-                            <label class="side-check"><input type="checkbox" checked="@State.Display.SubCharts.Contains(k)" @onchange="e => OnSubToggled(k, e)" /><span>@SubChartLabel(k)</span></label>
-                        }
-                    </div>
-                }
-            </span>
-            <span class="bar-anchor">
-                <button class="plain-btn @(_pop == "ma" ? "active" : "")" title="均線設定" @onclick="@(() => TogglePop("ma"))">
-                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16c3-8 6-8 9-2s6 2 9-8" /></svg>
-                    均線設定
-                </button>
-                @if (_pop == "ma")
-                {
-                    <div class="popover-box">
-                        @foreach (int period in StockDashboard.Services.ChartDisplaySettings.MovingAveragePeriods)
-                        {
-                            int m = period;
-                            <label class="side-check ma-@m"><input type="checkbox" checked="@State.Display.VisibleMovingAverages.Contains(m)" @onchange="e => OnMaToggled(m, e)" /><span>MA@(m)</span></label>
-                        }
-                    </div>
-                }
-            </span>
-            <button class="plain-btn @(State.Display.Indicators.Bollinger ? "active" : "")" title="布林通道" @onclick="ToggleBollinger">
-                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8c4-3 7 3 10 0s5-3 8 0M3 17c4-3 7 3 10 0s5-3 8 0" /></svg>
-                布林通道
-            </button>
-
-            <span class="top-spacer"></span>
-            <button class="icon-btn" title="圖表快照 (匯出 PNG)" @onclick="ExportPngAsync">
-                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-            </button>
-            <button class="icon-btn" title="全螢幕" @onclick="FullscreenAsync">
-                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-            </button>
-        </div>
-
-        @if (_pop != null)
-        {
-            <div class="pop-backdrop" @onclick="ClosePop"></div>
-        }
-    </Header>
-
-    <Rail>
-        @if (State.ShowRail)
-        {
-            <button class="rail-btn @(State.DrawTool == "cursor" && !State.Tools.RulerOn ? "active" : "")" title="十字游標" @onclick='() => SelectTool("cursor")'>
-                <svg viewBox="0 0 24 24"><path d="M12 3v7M12 14v7M3 12h7M14 12h7" /></svg>
-            </button>
-            <button class="rail-btn @(State.DrawTool == "trend" ? "active" : "")" title="趨勢線 (點兩下)" @onclick='() => SelectTool("trend")'>
-                <svg viewBox="0 0 24 24"><path d="M5 19L19 5" /><circle cx="5" cy="19" r="1.6" /><circle cx="19" cy="5" r="1.6" /></svg>
-            </button>
-            <button class="rail-btn @(State.DrawTool == "hline" ? "active" : "")" title="水平支撐壓力線 (點一下)" @onclick='() => SelectTool("hline")'>
-                <svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4" /></svg>
-            </button>
-            <button class="rail-btn @(State.DrawTool == "fib" ? "active" : "")" title="費波納契回撤 (點兩下：起點、終點)" @onclick='() => SelectTool("fib")'>
-                <svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h16M4 20h16M6 19L18 6" /></svg>
-            </button>
-            <button class="rail-btn @(State.DrawTool == "text" ? "active" : "")" title="文字標註 (點一下)" @onclick='() => SelectTool("text")'>
-                <svg viewBox="0 0 24 24"><path d="M6 6h12M12 6v13M9 19h6" /></svg>
-            </button>
-            <span class="rail-sep"></span>
-            <button class="rail-btn @(State.Tools.RulerOn ? "active" : "")" title="波段測距尺 (拖曳框選兩點，顯示漲跌與最大回撤)" @onclick='() => SelectTool("ruler")'>
-                <svg viewBox="0 0 24 24"><path d="M3.5 15.5l12-12 5 5-12 12z" /><path d="M8 11l2 2M11 8l2 2M5.5 13.5l1 1" /></svg>
-            </button>
-            <button class="rail-btn @(State.Magnet ? "active" : "")" title="磁鐵吸附 (畫線時吸附到最近的開高低收)" @onclick="ToggleMagnet">
-                <svg viewBox="0 0 24 24"><path d="M7 4v8a5 5 0 0010 0V4M7 8h3M14 8h3" /></svg>
-            </button>
-            <button class="rail-btn @(State.DrawLocked ? "active" : "")" title="鎖定畫線 (鎖定時不能新增畫線)" @onclick="ToggleLock">
-                <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>
-            </button>
-            <span class="rail-sep"></span>
-            <button class="rail-btn" title="刪除全部畫線 (Ctrl+Z 復原上一筆)" @onclick="ClearDrawingsAsync">
-                <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
-            </button>
-        }
-    </Rail>
-
-    <Side>
-        <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" Sidebar="true" MainTitle="主圖均線 (Overlays)" SubTitle="附圖與總經指標"
-                             HiddenSubCharts="StockDashboard.Services.TaiexChartState.HiddenSubCharts">
-            <SidebarTools>
-                <section class="side-card" data-card="tools">
-                    <header class="side-head">
-                        <span class="side-title">分析與模擬工具</span>
-                    </header>
-                    <div class="tool-grid">
-                        <span class="bar-anchor">
-                            <button class="tool-btn" title="跳空缺口的最小缺口 (%)" @onclick="@(() => TogglePop("gap"))">缺口門檻 @State.Tools.GapMinPct%</button>
-                            @if (_pop == "gap")
-                            {
-                                <div class="popover-box">
-                                    <label class="ind-field">
-                                        <span>最小缺口 (%)</span>
-                                        <input type="number" min="0.05" max="20" step="0.05" class="dark-input gap-min" value="@State.Tools.GapMinPct" @onchange="OnGapMinChanged" />
-                                    </label>
-                                    <button class="link-btn" @onclick="ResetGapMin">預設 @StockDashboard.Services.GapDetector.DefaultMinPct</button>
-                                    <span class="pop-note">缺口大小要達前一天價格的這個百分比才標示</span>
-                                </div>
-                            }
-                        </span>
-                        <button class="tool-btn" title="匯出圖表 (PNG，高解析)" @onclick="ExportPngAsync">照片</button>
-                        <button class="tool-btn @(State.Tools.RulerOn ? "active" : "")" title="在 K 線上拖曳框選兩點：區間漲跌、最大回撤" @onclick='() => SelectTool("ruler")'>波段測距</button>
-                        <button class="tool-btn @(State.Tools.ShowGaps ? "active" : "")" title="標示尚未回補的向上／向下跳空缺口" @onclick="ToggleGaps">缺口標記</button>
-                        <button class="tool-btn" title="匯出目前畫面的數據 (CSV)" @onclick="ExportCsvAsync">匯出 CSV</button>
-                        <button class="tool-btn" title="縮放回預設 (最近約 60 根)" @onclick="ResetViewAsync">重置視圖</button>
-                    </div>
-                </section>
-            </SidebarTools>
-        </ChartDisplayOptions>
-    </Side>
-</ChartPageShell>
+    </PeriodBar>
+</ChartTerminalSurface>

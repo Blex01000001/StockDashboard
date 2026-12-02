@@ -597,6 +597,11 @@
     z-index: 16;
 }
 
+/* 第一層在第二層之上：第一層的小視窗 (顯示設定) 往下展開時才不會被第二層蓋住 */
+.chart-shell ::deep .top-bar {
+    z-index: 17;
+}
+
 /* 第二層：時間週期、指標快捷鍵、快照／全螢幕 */
 .chart-shell ::deep .sub-bar {
     display: flex;

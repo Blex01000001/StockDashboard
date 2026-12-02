@@ -23,17 +23,8 @@ namespace StockDashboard.Services
             _ => 250
         };
 
-        // 看盤終端版面：左側繪圖工具欄的目前工具 (cursor = 十字游標、trend = 趨勢線、hline = 水平線、fib = 費波納契回撤、text = 文字)、
-        // 磁鐵吸附、鎖定；價格軸在右側；是否顯示左側工具欄／右側抽屜 (「顯示設定」)
-        public string DrawTool { get; set; } = "cursor";
-        public bool Magnet { get; set; }
-        public bool DrawLocked { get; set; }
-        public bool AxisRight { get; set; } = true;
-        public bool ShowRail { get; set; } = true;
-        public bool ShowDock { get; set; } = true;
-
-        // 實用工具 (使用者要求)：區間測距 (框選兩點)、跳空缺口標記 (最小缺口 %，預設見 GapDetector.DefaultMinPct)
-        public ChartToolsSettings Tools { get; } = new();
+        // 看盤終端版面 (繪圖工具、價格軸、工具欄／抽屜顯示、實用工具)
+        public TerminalState Terminal { get; } = new();
 
         // 事件標記開關 (預設開) 與事件 (全部股票的事件，載入時查詢)
         public bool ShowEvents { get; set; } = true;

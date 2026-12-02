@@ -1,4 +1,5 @@
 using StockDashboard.Models;
+using StockDashboard.Models.Entities;
 
 namespace StockDashboard.Services
 {
@@ -42,6 +43,39 @@ namespace StockDashboard.Services
                 current.Low = Math.Min(current.Low, d.Low);
                 current.Close = d.Close;
                 current.Volume += d.Volume;
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 三大法人 (個股，逐日) 合併成月、年：買賣超 (外資、外資自營商、投信、自營商、合計) 在期間內加總；
+        /// 發行股數、外資持股、持股比率取期間最後一筆；日期 = 該期間 K 棒的日期 (periodDates 裡同期間的那一天)，這樣 K 棒才對得到。
+        /// 不在 periodDates 內的期間 (例如早於顯示的資料) 略過；日線原樣回傳。
+        /// </summary>
+        public static List<InstitutionalDailyEntity> AggregateInstitutional(IEnumerable<InstitutionalDailyEntity> rows, IReadOnlyList<string> periodDates, ChartPeriod period)
+        {
+            if (period == ChartPeriod.Day) return rows.ToList();
+
+            var dateByKey = new Dictionary<string, string>();
+            foreach (var d in periodDates) dateByKey[KeyOf(d, period)] = d;
+
+            static long? Sum(IEnumerable<long?> values) => values.Any(v => v != null) ? values.Sum(v => v ?? 0) : null;
+
+            var result = new List<InstitutionalDailyEntity>();
+            foreach (var group in rows.OrderBy(r => r.TradeDate, StringComparer.Ordinal).GroupBy(r => KeyOf(r.TradeDate, period)))
+            {
+                if (!dateByKey.TryGetValue(group.Key, out var date)) continue;
+                var list = group.ToList();
+                var last = list[^1];
+                result.Add(new InstitutionalDailyEntity
+                {
+                    StockId = last.StockId, TradeDate = date,
+                    ForeignNet = Sum(list.Select(r => r.ForeignNet)), ForeignDealerNet = Sum(list.Select(r => r.ForeignDealerNet)),
+                    TrustNet = Sum(list.Select(r => r.TrustNet)), DealerNet = Sum(list.Select(r => r.DealerNet)), TotalNet = Sum(list.Select(r => r.TotalNet)),
+                    IssuedShares = list.LastOrDefault(r => r.IssuedShares != null)?.IssuedShares,
+                    ForeignShares = list.LastOrDefault(r => r.ForeignShares != null)?.ForeignShares,
+                    ForeignHoldingPct = list.LastOrDefault(r => r.ForeignHoldingPct != null)?.ForeignHoldingPct
+                });
             }
             return result;
         }

@@ -2,65 +2,62 @@
 
 <PageTitle>QUANT STACK | 技術圖表</PageTitle>
 
-@* 技術圖表頁 (版面與加權指數頁相同，共用 ChartPageShell)：上方標題列 (股票代號、名稱與最新價、歷史範圍、還原股價、事件標記)，
-   下方左側圖表 (寬度隨視窗伸縮)、右側設定欄 (主圖均線與通道／附圖指標與總經／實用工具) *@
-<ChartPageShell ChartId="chart-container" Message="@Message">
-    <Header>
-        <div class="head-main">
-            <div class="stock-search">
-                <div class="search-input-wrapper">
-                    <span class="search-icon">🔍</span>
-                    <input type="text" @bind="State.TargetStockId" placeholder="輸入股票代號 (如: 2330)" class="dark-input stock-input" list="stock-id-options" />
-                    <StockIdDataList Id="stock-id-options" />
-                </div>
-                <button @onclick="LoadChartData" class="draw-btn">繪製圖表</button>
+@* 技術圖表頁：看盤終端版面 (與加權指數頁共用 ChartTerminalSurface；使用者指定)。
+   個股多了「還原日／還原月／還原年」：還原 = 依除權息還原股價 (需先到「API 資料更新」同步除權除息)，日／月／年 = K 棒週期 *@
+<ChartTerminalSurface @ref="_surface" ChartId="chart-container" State="State.Terminal" Settings="State.Display" Module="_jsModule" Message="@Message"
+                      OnDisplayChanged="OnDisplayChanged" OnChartChanged="OnChartChanged" OnExportPng="ExportPngAsync" OnExportCsv="ExportCsvAsync">
+    <TopBar>
+        <div class="stock-search">
+            <div class="search-input-wrapper">
+                <span class="search-icon">🔍</span>
+                <input type="text" @bind="State.TargetStockId" placeholder="輸入股票代號 (如: 2330)" class="dark-input stock-input" list="stock-id-options" />
+                <StockIdDataList Id="stock-id-options" />
             </div>
-            @if (Last != null)
-            {
-                <div class="head-title">
-                    <h2 class="head-name">@State.Data!.Label</h2>
-                </div>
-                <div class="head-price @PriceClass">
-                    <span class="price">@Last.Close.ToString("N2")</span>
-                    @if (Previous != null)
-                    {
-                        <span class="chg">@(Change > 0 ? "▲" : Change < 0 ? "▼" : "▬") @Math.Abs(Change).ToString("N2") (@Math.Abs(ChangePct).ToString("0.00")%)</span>
-                    }
-                </div>
-            }
+            <button @onclick="LoadChartData" class="primary-btn draw-btn">繪製圖表</button>
         </div>
-
-        <div class="head-group">
-            <span class="grp-label">歷史範圍選擇</span>
-            <div class="seg" title="顯示最近幾根 K 線（均線與指標都以完整歷史計算）">
-                @foreach (var (value, label) in StockDashboard.Services.StockChartState.CountOptions)
+        @if (Last != null)
+        {
+            <div class="top-title">
+                <span>@State.Data!.Label</span>
+            </div>
+            <div class="top-price @PriceClass">
+                <span class="price">@Last.Close.ToString("N2")</span>
+                @if (Previous != null)
                 {
-                    var v = value;
-                    <button class="seg-btn @(State.CandleCount == v ? "active" : "")" @onclick="() => OnCountChanged(v)">@label</button>
+                    <span class="chg">@(Change > 0 ? "▲" : Change < 0 ? "▼" : "▬") @Math.Abs(Change).ToString("N2") (@(ChangePct >= 0 ? "+" : "-")@Math.Abs(ChangePct).ToString("0.00")%)</span>
                 }
             </div>
-        </div>
+        }
+        <span class="sync-info">@(Last == null ? "尚無資料" : $"資料至: {Last.Date}")</span>
+    </TopBar>
 
-        <div class="head-right">
-            <span class="sync-info">@(Last == null ? "尚無資料" : $"資料至: {Last.Date}")</span>
-            <div class="head-actions">
-                <label class="head-check" title="依除權息資料還原價格；需先到「API 資料更新」同步除權除息">
-                    <input type="checkbox" checked="@State.Adjusted" @onchange="OnAdjustedChanged" />
-                    <span>還原股價</span>
-                </label>
-                <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
-                    <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
-                    <span>顯示事件標記</span>
-                </label>
-            </div>
-        </div>
-    </Header>
+    <TopRight>
+        <select class="top-select" value="@State.CandleCount" @onchange="OnCountSelected" title="歷史區間：顯示最近幾根 K 線 (均線與指標都以完整歷史計算)">
+            @foreach (var (value, label) in StockDashboard.Services.StockChartState.CountOptionsFor(State.Period))
+            {
+                <option value="@value">@label</option>
+            }
+        </select>
+        <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
+            <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
+            <span>顯示事件標記</span>
+        </label>
+    </TopRight>
 
-    <Side>
-        <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" Sidebar="true">
-            <SidebarTools>
-                <ChartToolsCard Settings="State.Tools" OnChanged="OnToolsChanged" OnExportPng="ExportPngAsync" OnExportCsv="ExportCsvAsync" />
-            </SidebarTools>
-        </ChartDisplayOptions>
-    </Side>
-</ChartPageShell>
+    <PeriodBar>
+        <div class="seg" title="K 棒週期 (原始價格)：日線合併成月線、年線">
+            @foreach (var (period, text) in Periods)
+            {
+                var p = period;
+                <button class="seg-btn @(State.Period == p && !State.Adjusted ? "active" : "")" @onclick="() => OnModeSelected(p, false)">@text</button>
+            }
+        </div>
+        <div class="seg" title="還原股價：依除權息資料還原價格後再看日／月／年 K 棒；需先到「API 資料更新」同步除權除息，沒同步的股票不會還原">
+            @foreach (var (period, text) in Periods)
+            {
+                var p = period;
+                <button class="seg-btn @(State.Period == p && State.Adjusted ? "active" : "")" @onclick="() => OnModeSelected(p, true)">還原@(text)</button>
+            }
+        </div>
+    </PeriodBar>
+</ChartTerminalSurface>
