@@ -152,6 +152,7 @@ public class IndustryPriceSyncServiceTests : IDisposable
         public Task<List<InstitutionalDailyEntity>> GetInstitutionalTradingAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<InstitutionalDailyEntity>> GetForeignHoldingAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<StockNameEntity>> GetListedStocksAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<StockDailyPriceEntity>> GetMarketDailyAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeIndustry(params string[] ids) : IIndustryRepository

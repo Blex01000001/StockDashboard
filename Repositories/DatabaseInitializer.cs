@@ -32,6 +32,13 @@ namespace StockDashboard.Repositories
                 UpdatedAt      TEXT
             );
 
+            -- 逐日全市場日線同步 (MI_INDEX) 的紀錄：哪一天查過、有沒有資料 (含非交易日)；續跑與補缺用，不必重複請求證交所
+            CREATE TABLE IF NOT EXISTS DailyMarketSyncLog (
+                TradeDate TEXT NOT NULL PRIMARY KEY,  -- yyyy-MM-dd
+                HasData   INTEGER NOT NULL,           -- 1 = 有資料，0 = 當天無資料 (假日或尚未公布)
+                CheckedAt TEXT NOT NULL               -- yyyy-MM-dd HH:mm:ss
+            );
+
             -- 證交所同步的股票代號清單 (含 ETF)。
             -- 注意：StockList 是使用者既有的「上市公司基本資料」表 (中文欄位)，本程式只讀取、不建立也不修改。
             -- 個股每日三大法人 (T86 買賣超 + MI_QFIIS 外資持股)，單位：股

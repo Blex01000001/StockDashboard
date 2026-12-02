@@ -1,7 +1,7 @@
 namespace StockDashboard.Repositories.Interfaces
 {
     /// <summary>
-    /// 日線「已抓到哪裡」的記錄，供依產業批次同步續跑用 (已完整的月份不重抓)。
+    /// 日線「已抓到哪裡」的記錄，供依產業批次同步與逐日全市場同步續跑用。
     /// 由 StockPriceRepository 實作 (StockDailyPrice 的唯一讀寫入口)。
     /// </summary>
     public interface IPriceCoverageRepository
@@ -13,5 +13,10 @@ namespace StockDashboard.Repositories.Interfaces
         Task<bool> IsHistoryReachedAsync(string stockId);
 
         Task SetHistoryReachedAsync(string stockId);
+
+        // ── 逐日全市場日線同步 (MI_INDEX) 的紀錄：哪一天查過、有沒有資料 (含非交易日)，續跑與補缺用 ──
+        Task<Dictionary<string, (bool HasData, DateTime CheckedAt)>> GetMarketDailyCheckedAsync();
+
+        Task LogMarketDailyCheckAsync(string tradeDate, bool hasData, DateTime checkedAt);
     }
 }

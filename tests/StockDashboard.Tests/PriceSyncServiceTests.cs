@@ -33,6 +33,7 @@ public class PriceSyncServiceTests : IDisposable
         public Task<List<InstitutionalDailyEntity>> GetInstitutionalTradingAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<InstitutionalDailyEntity>> GetForeignHoldingAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<StockNameEntity>> GetListedStocksAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<StockDailyPriceEntity>> GetMarketDailyAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private static readonly DateTime Today = new(2026, 11, 8);
@@ -143,6 +144,7 @@ public class PriceSyncServiceTests : IDisposable
         public Task<List<InstitutionalDailyEntity>> GetInstitutionalTradingAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<InstitutionalDailyEntity>> GetForeignHoldingAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<StockNameEntity>> GetListedStocksAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<StockDailyPriceEntity>> GetMarketDailyAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private async Task<(PriceSyncService Service, FakeTwseByStock Twse, StockPriceRepository Repo)> InitManyAsync()

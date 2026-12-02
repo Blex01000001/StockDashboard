@@ -141,5 +141,24 @@ namespace StockDashboard.Repositories.Implements
                 ON CONFLICT(StockId) DO UPDATE SET HistoryReached = 1, UpdatedAt = excluded.UpdatedAt;",
                 new { StockId = stockId, Now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") });
         }
+
+        public async Task<Dictionary<string, (bool HasData, DateTime CheckedAt)>> GetMarketDailyCheckedAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            var rows = await connection.QueryAsync<(string TradeDate, long HasData, string CheckedAt)>(
+                "SELECT TradeDate, HasData, CheckedAt FROM DailyMarketSyncLog");
+            return rows.ToDictionary(
+                r => r.TradeDate,
+                r => (r.HasData == 1, DateTime.ParseExact(r.CheckedAt, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        public async Task LogMarketDailyCheckAsync(string tradeDate, bool hasData, DateTime checkedAt)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.ExecuteAsync(@"
+                INSERT INTO DailyMarketSyncLog (TradeDate, HasData, CheckedAt) VALUES (@TradeDate, @HasData, @CheckedAt)
+                ON CONFLICT(TradeDate) DO UPDATE SET HasData = excluded.HasData, CheckedAt = excluded.CheckedAt;",
+                new { TradeDate = tradeDate, HasData = hasData ? 1 : 0, CheckedAt = checkedAt.ToString("yyyy-MM-dd HH:mm:ss") });
+        }
     }
 }

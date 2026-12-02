@@ -155,6 +155,7 @@ public class InstitutionalSyncServiceTests : IDisposable
 
         public Task<List<StockDailyPriceEntity>> GetMonthlyPricesAsync(string stockId, DateTime month, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<StockNameEntity>> GetListedStocksAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<StockDailyPriceEntity>> GetMarketDailyAsync(DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private async Task<(InstitutionalRepository Repo, FakeTwse Twse)> InitAsync()

@@ -6,6 +6,7 @@
 接著在 appsettings.json 加入：
   "Twse": { "StockDayUrl":    "http://127.0.0.1:9999/exchangeReport/STOCK_DAY",
             "StockDayAllUrl": "http://127.0.0.1:9999/v1/exchangeReport/STOCK_DAY_ALL",
+            "MarketDailyUrl": "http://127.0.0.1:9999/exchangeReport/MI_INDEX",
             "T86Url":         "http://127.0.0.1:9999/fund/T86",
             "QfiisUrl":       "http://127.0.0.1:9999/fund/MI_QFIIS",
             "RequestDelayMs": "200" },
@@ -18,6 +19,10 @@ STOCK_DAY 的回應依 stockNo 決定：
   E403                → HTTP 403
   其他                → 「很抱歉，沒有符合條件的資料!」
 STOCK_DAY_ALL → tests/StockDashboard.Tests/Fixtures/stock_day_all.json
+MI_INDEX (逐日全市場收盤行情) 依 date 決定：
+  週一～週五 → mi_index_20250103.json (證交所實際回應，date 欄位改成請求的日期)
+  週末       → 「很抱歉，沒有符合條件的資料!」
+  20000101  → HTML 網頁 (模擬被封鎖)；E403 日期不存在，用 20000102 → HTTP 403
 T86 / MI_QFIIS (三大法人) 依 date 決定：
   週一～週五 → t86_20261030.json / mi_qfiis_20261030.json (證交所實際回應，日期欄改成請求的日期)
   週末       → t86_no_data.json (證交所實際的「沒有符合條件的資料」回應)
@@ -69,6 +74,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.finmind(query)
         if url.path.endswith("STOCK_DAY_ALL"):
             return self.reply(fixture("stock_day_all.json"))
+        if url.path.endswith("MI_INDEX"):
+            return self.market_daily(date)
         if url.path.endswith("T86") or url.path.endswith("MI_QFIIS"):
             return self.institutional(url.path, date)
         if stock == "E403":
@@ -78,6 +85,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if stock == "2330" and date == "20261001":
             return self.reply(fixture("stock_day_2330_202610.json"))
         return self.reply(NO_DATA)
+
+    def market_daily(self, date):
+        if date == "20000101":
+            return self.reply("<html><body>系統忙碌</body></html>", content_type="text/html")
+        if date == "20000102":
+            return self.reply("", status=403, content_type="text/plain")
+        try:
+            day = datetime.datetime.strptime(date, "%Y%m%d")
+        except ValueError:
+            return self.reply(NO_DATA)
+        if day.weekday() > 4:
+            return self.reply(NO_DATA)
+        body = json.loads(fixture("mi_index_20250103.json"))
+        body["date"] = date
+        return self.reply(json.dumps(body, ensure_ascii=False))
 
     def oilprice(self):
         auth = self.headers.get("Authorization", "")

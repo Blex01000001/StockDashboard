@@ -19,6 +19,9 @@ namespace StockDashboard.Services
 
         // 證交所網站「三大法人買賣超日報」與「外資及陸資投資持股統計」：一次回傳某一天的所有上市股票
         public const string DefaultT86Url = "https://www.twse.com.tw/fund/T86";
+
+        // 證交所網站「每日收盤行情」：一次回傳某一天所有上市證券 (type=ALLBUT0999 = 全部、不含權證)；2004-02 起有資料
+        public const string DefaultMarketDailyUrl = "https://www.twse.com.tw/exchangeReport/MI_INDEX";
         public const string DefaultQfiisUrl = "https://www.twse.com.tw/fund/MI_QFIIS";
 
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -26,6 +29,7 @@ namespace StockDashboard.Services
         private readonly HttpClient _http;
         private readonly string _stockDayUrl;
         private readonly string _stockDayAllUrl;
+        private readonly string _marketDailyUrl;
         private readonly string _t86Url;
         private readonly string _qfiisUrl;
 
@@ -35,6 +39,7 @@ namespace StockDashboard.Services
             _http = http;
             _stockDayUrl = configuration?["Twse:StockDayUrl"] ?? DefaultStockDayUrl;
             _stockDayAllUrl = configuration?["Twse:StockDayAllUrl"] ?? DefaultStockDayAllUrl;
+            _marketDailyUrl = configuration?["Twse:MarketDailyUrl"] ?? DefaultMarketDailyUrl;
             _t86Url = configuration?["Twse:T86Url"] ?? DefaultT86Url;
             _qfiisUrl = configuration?["Twse:QfiisUrl"] ?? DefaultQfiisUrl;
         }
@@ -54,6 +59,92 @@ namespace StockDashboard.Services
 
             return ParseRows(stockId, response.Data);
         }
+
+        public async Task<List<StockDailyPriceEntity>> GetMarketDailyAsync(DateTime date, CancellationToken cancellationToken = default)
+        {
+            string url = $"{_marketDailyUrl}?response=json&date={date:yyyyMMdd}&type=ALLBUT0999";
+            string body = await GetBodyAsync(url, cancellationToken);
+            return ParseMarketDaily(body);
+        }
+
+        /// <summary>
+        /// 解析 MI_INDEX 回應 {"stat":"OK","date":"20250103","tables":[{"title":"... 每日收盤行情(...)","fields":[...],"data":[[...]]}, ...]}。
+        /// 2004 ~ 2025 年的實際回應格式一致。依欄位名稱取值；stat 不是 OK (非交易日) 回傳空清單；
+        /// stat 是 OK 卻找不到「每日收盤行情」表格或必要欄位 → InvalidOperationException (格式改版，不可當成沒資料)。
+        /// 開高低收任一為 "--" (當天沒有成交) 的列略過；漲跌價差 = 「漲跌(+/-)」欄的正負號 × 價差，
+        /// 平盤為 0，「X」(除權息) 與看不懂的符號為 null (同 STOCK_DAY 的 "X0.00" 處理)。
+        /// </summary>
+        public static List<StockDailyPriceEntity> ParseMarketDaily(string body)
+        {
+            using var doc = ParseJson(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("證交所 MI_INDEX 回應格式不符 (不是 JSON 物件)");
+            if (!root.TryGetProperty("stat", out var stat) || stat.GetString() != "OK") return new List<StockDailyPriceEntity>();
+
+            string? date = root.TryGetProperty("date", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            if (date == null || date.Length != 8 || !DateTime.TryParseExact(date, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                throw new InvalidOperationException("證交所 MI_INDEX 回應缺少有效的 date 欄位");
+            string tradeDate = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+            if (!root.TryGetProperty("tables", out var tables) || tables.ValueKind != JsonValueKind.Array)
+                throw new InvalidOperationException("證交所 MI_INDEX 回應找不到 tables (格式可能已改版)");
+
+            foreach (var table in tables.EnumerateArray())
+            {
+                if (table.ValueKind != JsonValueKind.Object || !table.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.String
+                    || !title.GetString()!.Contains("每日收盤行情")) continue;
+
+                var fields = table.TryGetProperty("fields", out var f) && f.ValueKind == JsonValueKind.Array
+                    ? f.EnumerateArray().Select(x => string.Concat((x.GetString() ?? "").Where(c => !char.IsWhiteSpace(c)))).ToList()
+                    : new List<string>();
+                int Col(string name) => fields.IndexOf(name);
+                int code = Col("證券代號"), volume = Col("成交股數"), count = Col("成交筆數"), amount = Col("成交金額");
+                int open = Col("開盤價"), high = Col("最高價"), low = Col("最低價"), close = Col("收盤價"), sign = Col("漲跌(+/-)"), diff = Col("漲跌價差");
+                if (code < 0 || open < 0 || high < 0 || low < 0 || close < 0)
+                    throw new InvalidOperationException($"證交所 MI_INDEX 的「每日收盤行情」缺少必要欄位 (實際欄位：{string.Join("、", fields)})");
+
+                var byCode = new Dictionary<string, StockDailyPriceEntity>();
+                if (table.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var rowElement in data.EnumerateArray())
+                    {
+                        var row = rowElement.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : c.GetRawText()).ToList();
+                        string id = (code < row.Count ? row[code] : "").Trim();
+                        if (id.Length == 0) continue;
+                        double? o = D(row, open), h = D(row, high), l = D(row, low), c = D(row, close);
+                        if (o == null || h == null || l == null || c == null) continue;   // 當天沒有成交 ("--")
+
+                        byCode[id] = new StockDailyPriceEntity
+                        {
+                            StockId = id, TradeDate = tradeDate,
+                            Volume = L(row, volume), Amount = L(row, amount), TradeCount = I(row, count),
+                            OpenPrice = o, HighPrice = h, LowPrice = l, ClosePrice = c,
+                            PriceChange = SignedChange(sign < 0 || sign >= row.Count ? null : row[sign], D(row, diff))
+                        };
+                    }
+                }
+                return byCode.Values.ToList();
+            }
+            throw new InvalidOperationException("證交所 MI_INDEX 回應找不到「每日收盤行情」表格 (格式可能已改版)");
+        }
+
+        // 「漲跌(+/-)」欄是 HTML，例如 <p style= color:red>+</p>、<p style= color:green>-</p>、<p> </p> (平盤)、<p>X</p> (除權息)
+        private static double? SignedChange(string? signCell, double? value)
+        {
+            if (value == null) return null;
+            string sign = System.Text.RegularExpressions.Regex.Replace(signCell ?? "", "<[^>]*>", "").Trim();
+            return sign switch
+            {
+                "+" => value,
+                "-" => -value,
+                "" => value == 0 ? 0 : null,
+                _ => null
+            };
+        }
+
+        private static double? D(List<string> row, int i) => i >= 0 && i < row.Count ? ParseDouble(row[i]) : null;
+        private static long? L(List<string> row, int i) => i >= 0 && i < row.Count ? ParseLong(row[i]) : null;
+        private static int? I(List<string> row, int i) => i >= 0 && i < row.Count ? ParseInt(row[i]) : null;
 
         public async Task<List<StockNameEntity>> GetListedStocksAsync(CancellationToken cancellationToken = default)
         {
@@ -175,6 +266,20 @@ namespace StockDashboard.Services
         /// </summary>
         private async Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken)
         {
+            string body = await GetBodyAsync(url, cancellationToken);
+            try
+            {
+                return JsonSerializer.Deserialize<T>(body, JsonOptions);
+            }
+            catch (JsonException)
+            {
+                throw NotJson(body);
+            }
+        }
+
+        // 下載回應本文；HTTP 錯誤丟出看得懂的訊息 (403 / 429 多半是被封鎖)
+        private async Task<string> GetBodyAsync(string url, CancellationToken cancellationToken)
+        {
             using var response = await _http.GetAsync(url, cancellationToken);
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -184,18 +289,21 @@ namespace StockDashboard.Services
                     $"證交所回應 HTTP {(int)response.StatusCode} {response.StatusCode}" +
                     ((int)response.StatusCode is 403 or 429 ? "（可能因請求過於頻繁被暫時封鎖，請稍候再試）" : ""));
             }
+            return body;
+        }
 
-            try
-            {
-                return JsonSerializer.Deserialize<T>(body, JsonOptions);
-            }
-            catch (JsonException)
-            {
-                // 被封鎖或網址改版時，證交所常回傳 HTML 網頁而不是 JSON
-                string head = body.Length > 60 ? body[..60] : body;
-                throw new InvalidOperationException(
-                    $"證交所回傳的不是 JSON 資料（可能被暫時封鎖或網址已變更）。回應開頭：{head.ReplaceLineEndings(" ")}");
-            }
+        private static JsonDocument ParseJson(string body)
+        {
+            try { return JsonDocument.Parse(body); }
+            catch (JsonException) { throw NotJson(body); }
+        }
+
+        // 被封鎖或網址改版時，證交所常回傳 HTML 網頁而不是 JSON
+        private static InvalidOperationException NotJson(string body)
+        {
+            string head = body.Length > 60 ? body[..60] : body;
+            return new InvalidOperationException(
+                $"證交所回傳的不是 JSON 資料（可能被暫時封鎖或網址已變更）。回應開頭：{head.ReplaceLineEndings(" ")}");
         }
 
         /// <summary>

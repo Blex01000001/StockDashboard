@@ -73,6 +73,9 @@ builder.Services.AddScoped<IInstitutionalSyncService, InstitutionalSyncService>(
 builder.Services.AddScoped<IPriceSyncService, PriceSyncService>();
 builder.Services.AddScoped<IIndustryPriceSyncService, IndustryPriceSyncService>();
 builder.Services.AddSingleton<IIndustryPriceSyncRunner, IndustryPriceSyncRunner>();   // 單例：關閉頁面也繼續跑
+builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
+builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>();   // 單例：關閉頁面也繼續跑
+builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IOilPriceSyncService, OilPriceSyncService>();
 builder.Services.AddScoped<IMarketIndexSyncService, MarketIndexSyncService>();
