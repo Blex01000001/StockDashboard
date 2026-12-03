@@ -27,7 +27,7 @@ namespace StockDashboard.Services
     ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
     /// - 日線：從最後一個有資料的日期補到今天 (MarketDailySyncService.SyncRecentAsync)
     /// - 三大法人：從最後一個有資料的日期補到今天，最多往前補 30 天 (證交所逐日全市場只適合補最近；更早請用 FinMind)
-    /// - 指數：各一次請求取回 2020 年起的日線 (同日覆蓋)
+    /// - 指數：加權指數 (1997 年起)、費半 (2020 年起)；歷史還沒補齊時一次請求取回全部，之後只補最近 30 天 (同日覆蓋)
     /// </summary>
     public class DailyUpdateService : IDailyUpdateService
     {
@@ -112,14 +112,14 @@ namespace StockDashboard.Services
 
             await Step("加權指數", false, "", () => yahooFailed = true, async report =>
             {
-                report.Report("下載 2020 年起的加權指數日線...");
+                report.Report("更新加權指數日線 (歷史未補齊時一次下載 1997 年起)...");
                 var step = ToStep("加權指數", await _index.SyncTwiiAsync(cancellationToken));
                 return step;
             });
 
             await Step("費半", yahooFailed, "Yahoo 上一步出錯，略過 (同一個來源，請稍後再試)", () => yahooFailed = true, async report =>
             {
-                report.Report("下載 2020 年起的費半日線...");
+                report.Report("更新費半日線 (歷史未補齊時一次下載 2020 年起)...");
                 var step = ToStep("費半", await _index.SyncSoxAsync(cancellationToken));
                 return step;
             });

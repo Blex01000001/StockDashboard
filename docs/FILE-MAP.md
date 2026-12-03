@@ -39,6 +39,8 @@
 | `Services/MarketDailySyncService.cs` | **逐日全市場日線同步**（MI_INDEX，一個請求 = 一天所有上市證券）：由新到舊、週末略過、每天寫入 `StockDailyPrice` 並記錄到 `DailyMarketSyncLog`（規則同三大法人 `NeedsCheck`：查過有資料不再查、假日隔天再確認後不再查）；今天 15:00 前不查今天；遇錯立即停止；`BackfillAsync`（2004-02-11 起）、`SyncRecentAsync`（從最後有資料的日期補到今天）；間隔 `Twse:BatchRequestDelayMs` | |
 | `Services/MarketDailySyncRunner.cs` | 全市場日線「**回補**」的背景執行者（**Singleton**，不綁頁面／連線）；可暫停、之後續跑；`/stock-update` 訂閱 `Changed` | |
 | `Services/MarketDailyAutoUpdater.cs` | 開站自動補缺（`BackgroundService`）：啟動 20 秒後，若 `DailyMarketSyncLog` 已有資料（回補過）就背景執行**一鍵更新**；沒回補過不自動開始；`Twse:AutoUpdateMarketDaily = false` 關閉 | |
+| `Services/CommandLineMode.cs` | 命令列模式（不啟動網站、不開瀏覽器，跑完結束）：`--update` = 一鍵更新到今天（同網頁）、`--backfill` = 全市場日線回補（Ctrl+C 暫停、再跑續跑）；結束碼 0 成功／1 有步驟失敗／2 中斷；`Program.cs` 在資料表初始化後依參數進入，並把日誌降到警告以上 | |
+| `tools/update-data.bat`、`tools/backfill-daily.bat`、`tools/start-dashboard.bat` | 不開 Visual Studio 的啟動檔（需 .NET 8 SDK，工作目錄切到專案資料夾、讀同一份 `appsettings.json`／資料庫）：一鍵更新（`/silent` 結尾不等按鍵，可給 Windows 工作排程器）、全市場日線回補、啟動網站（自動開瀏覽器）；檔內文字用英文（避免中文亂碼），中文輸出由程式印 | |
 | `Services/DailyUpdateService.cs` | **一鍵更新到今天**：依序 ①全市場日線（`SyncRecentAsync`）②三大法人（從最後有資料的日期補到今天，最多 30 天）③加權指數 ④費半（Yahoo 各一次請求）；證交所兩步、Yahoo 兩步各自一組，組內出錯就略過同組後面的（不重試），另一組照常；取消後其餘步驟略過 | |
 | `Services/DailyUpdateRunner.cs` | 一鍵更新的背景執行者（**Singleton**，不綁頁面／連線） | |
 | `Services/TwseSyncGate.cs` | 證交所背景同步「一次只跑一個」的閘門（**Singleton**）：回補、一鍵更新、依產業別批次三個 Runner 都用它；別的在跑時 `/stock-update` 的開始按鈕停用並說明原因 | |
@@ -51,7 +53,7 @@
 | `Services/OilPriceSyncService.cs` | 原油同步：一次請求寫入 `OilPriceDaily`（同日覆蓋，舊資料不刪） | |
 | `Repositories/Implements/OilPriceRepository.cs` | `OilPriceDaily` 讀寫；`OilPriceRepositoryExtensions.GetAllOrEmptyAsync` 失敗回傳空清單 | |
 | `Services/MarketIndexApiClient.cs` | Yahoo Finance chart API（非官方、免金鑰）：指數日線 OHLC（費半 `^SOX`、加權指數 `^TWII`）；必須用 `period1/period2`（`range=max` 會降成月線）；日期取時間戳 UTC 日期，價格四捨五入到小數 2 位 | Yahoo 格式改變時 |
-| `Services/MarketIndexSyncService.cs` | 費半（`SyncSoxAsync`：2020-01-01 起，Yahoo `^SOX`）與加權指數（`SyncTwiiAsync`：2020-01-01 起，Yahoo `^TWII`，代號 `TWII`）同步：各一次請求寫入 `MarketIndexDaily`（同日覆蓋，舊資料不刪）；加權指數資料供「加權指數」附圖使用 | |
+| `Services/MarketIndexSyncService.cs` | 費半（`SyncSoxAsync`：2020-01-01 起，Yahoo `^SOX`）與加權指數（`SyncTwiiAsync`：**1997-07-02 起**，Yahoo `^TWII`，代號 `TWII`）同步：資料庫歷史還不夠早時一次請求取回全部，歷史完整後每次只補最後一筆往前 30 天；寫入 `MarketIndexDaily`（同日覆蓋，舊資料不刪）；加權指數資料供「加權指數」附圖使用 | |
 | `Repositories/Implements/MarketIndexRepository.cs` | `MarketIndexDaily` 讀寫；`MarketIndexRepositoryExtensions.GetAllOrEmptyAsync` 失敗回傳空清單 | |
 | `Services/LocalPathOpener.cs` | 在執行網站的電腦上開啟 `appsettings.json`（Windows 用記事本、Mac `open -t`、Linux `xdg-open`）或其資料夾；只開固定路徑，不接受使用者輸入（原油卡片的按鈕用） | |
 | `Services/StockPerformanceService.cs` | 滾動報酬率計算 | 報酬率公式（**先問使用者**） |

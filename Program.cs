@@ -7,6 +7,9 @@ using StockDashboard.Services.Patterns;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 命令列模式 (--update／--backfill) 只留警告以上的日誌，輸出才看得清楚
+if (CommandLineMode.GetMode(args) != null) builder.Logging.AddFilter(null, LogLevel.Warning);   // 預設規則；晚於設定檔加入，所以蓋過設定檔的 Information
+
 // 讓「直接執行 bin 資料夾中的 StockDashboard.exe」(非 Development 環境) 時，
 // 也能找到專案的 wwwroot 與 scoped CSS 打包檔；dotnet publish 後的正式部署不受影響
 builder.WebHost.UseStaticWebAssets();
@@ -103,6 +106,15 @@ var app = builder.Build();
 // 確保 SQLite 資料表存在 (只會建立缺少的表，不會動到既有資料)
 await DatabaseInitializer.InitializeAsync(app.Configuration, app.Logger);
 
+// 命令列模式 (給 BAT／工作排程器用，不啟動網站、不開瀏覽器，跑完就結束)：--update 一鍵更新到今天、--backfill 全市場日線回補 (見 CommandLineMode)
+if (CommandLineMode.GetMode(args) is { } commandLineMode)
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); Console.WriteLine("收到中斷，正在停止 (已完成的資料都已存入)..."); };
+    return await CommandLineMode.RunAsync(app.Services, commandLineMode, Console.Out, cts.Token);
+}
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
@@ -143,3 +155,4 @@ app.Lifetime.ApplicationStarted.Register(() =>
 #endregion
 
 app.Run();
+return 0;

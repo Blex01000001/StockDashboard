@@ -134,7 +134,7 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
     }
 
     [Fact]
-    public async Task 加權指數同步_從2020年起一次取回_寫入TWII_不影響費半()
+    public async Task 加權指數同步_沒有資料時從1997年起一次取回_寫入TWII_不影響費半()
     {
         var repo = await InitAsync();
         await repo.UpsertAsync(new[] { Bar("2026-11-04") });   // 費半的資料
@@ -144,7 +144,7 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
 
         Assert.Null(result.Error);
         Assert.Equal((2, "2020-01-02", "2026-11-27"), (result.RowsWritten, result.FirstDate, result.LastDate));
-        Assert.Equal(("TWII", "^TWII", new DateTime(2020, 1, 1), new DateTime(2026, 11, 30)), api.LastCall);
+        Assert.Equal(("TWII", "^TWII", new DateTime(1997, 7, 2), new DateTime(2026, 11, 30)), api.LastCall);
         Assert.Equal(("2020-01-02", "2026-11-27", 2), await repo.GetSummaryAsync("TWII"));
         Assert.Equal(("2026-11-04", "2026-11-04", 1), await repo.GetSummaryAsync("SOX"));
     }
@@ -520,5 +520,87 @@ public class TaiexAlignmentTests
 
         Assert.Null(data.Candles[0].TwiiClose);
         Assert.Equal(20050.0, data.Candles[1].TwiiClose);
+    }
+}
+
+public class MarketIndexIncrementalSyncTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    private static MarketIndexEntity Row(string code, string date) =>
+        new() { Code = code, TradeDate = date, Open = 1, High = 2, Low = 1, Close = 2 };
+
+    private sealed class RecordingApi : IMarketIndexApiClient
+    {
+        public (string Code, DateTime From, DateTime To)? LastCall { get; private set; }
+        public Task<List<MarketIndexEntity>> GetDailyAsync(string code, string symbol, DateTime from, DateTime to, CancellationToken ct = default)
+        {
+            LastCall = (code, from, to);
+            return Task.FromResult(new List<MarketIndexEntity> { Row(code, "2026-11-27") });
+        }
+    }
+
+    private async Task<(MarketIndexRepository Repo, RecordingApi Api, MarketIndexSyncService Service)> InitAsync()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var repo = new MarketIndexRepository(_db.Configuration);
+        var api = new RecordingApi();
+        return (repo, api, new MarketIndexSyncService(api, repo, () => new DateTime(2026, 11, 30, 10, 0, 0)));
+    }
+
+    [Fact]
+    public async Task 加權指數歷史起點是1997_07_02()
+    {
+        Assert.Equal(new DateTime(1997, 7, 2), MarketIndexSyncService.TwiiFirstDate);
+        var (_, api, service) = await InitAsync();
+
+        await service.SyncTwiiAsync(CancellationToken.None);
+
+        Assert.Equal(("TWII", new DateTime(1997, 7, 2), new DateTime(2026, 11, 30)), api.LastCall);   // 沒有資料：從頭全部下載
+    }
+
+    [Fact]
+    public async Task 只有2020年起的資料_歷史不夠早_再同步會補到1997年()
+    {
+        var (repo, api, service) = await InitAsync();
+        await repo.UpsertAsync(new[] { Row("TWII", "2020-01-02"), Row("TWII", "2026-11-20") });
+
+        await service.SyncTwiiAsync(CancellationToken.None);
+
+        Assert.Equal(new DateTime(1997, 7, 2), api.LastCall!.Value.From);   // 最早是 2020：補歷史
+    }
+
+    [Fact]
+    public async Task 歷史已完整_之後只補最後一筆往前30天()
+    {
+        var (repo, api, service) = await InitAsync();
+        await repo.UpsertAsync(new[] { Row("TWII", "1997-07-02"), Row("TWII", "2026-11-20") });
+
+        await service.SyncTwiiAsync(CancellationToken.None);
+
+        Assert.Equal(new DateTime(2026, 10, 21), api.LastCall!.Value.From);   // 11-20 往前 30 天
+    }
+
+    [Fact]
+    public async Task 費半同理_起點2020年第一個交易日在起點後10天內就視為完整()
+    {
+        var (repo, api, service) = await InitAsync();
+        await repo.UpsertAsync(new[] { Row("SOX", "2020-01-02"), Row("SOX", "2026-11-25") });
+
+        await service.SyncSoxAsync(CancellationToken.None);
+
+        Assert.Equal(("SOX", new DateTime(2026, 10, 26)), (api.LastCall!.Value.Code, api.LastCall.Value.From));
+    }
+
+    [Fact]
+    public async Task 最後一筆很舊_往前30天不會早於起點()
+    {
+        var (repo, api, service) = await InitAsync();
+        await repo.UpsertAsync(new[] { Row("TWII", "1997-07-02"), Row("TWII", "1997-07-10") });
+
+        await service.SyncTwiiAsync(CancellationToken.None);
+
+        Assert.Equal(new DateTime(1997, 7, 2), api.LastCall!.Value.From);
     }
 }

@@ -84,7 +84,7 @@ namespace StockDashboard.Components.UpdateSources
             }
         }
 
-        /// <summary>下載加權指數 2020 年起的全部日線 (一次請求)</summary>
+        /// <summary>下載加權指數日線：歷史未補齊時一次取回 1997 年起，之後只補最近 30 天</summary>
         public async Task SyncTwii()
         {
             if (IsSyncingTwii) return;
@@ -111,7 +111,7 @@ namespace StockDashboard.Components.UpdateSources
             }
         }
 
-        /// <summary>下載 2020 年起的費半日線 (一次請求)</summary>
+        /// <summary>下載費半日線：歷史未補齊時一次取回 2020 年起，之後只補最近 30 天</summary>
         public async Task SyncSox()
         {
             if (IsSyncingSox) return;

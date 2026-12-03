@@ -245,3 +245,83 @@ public class TwseSyncGateTests
         }
     }
 }
+
+public class CommandLineModeTests
+{
+    [Fact]
+    public void 命令列參數對應模式_沒指定回傳null()
+    {
+        Assert.Equal("update", CommandLineMode.GetMode(new[] { "--update" }));
+        Assert.Equal("backfill", CommandLineMode.GetMode(new[] { "--urls", "x", "--BACKFILL" }));
+        Assert.Null(CommandLineMode.GetMode(Array.Empty<string>()));
+        Assert.Null(CommandLineMode.GetMode(new[] { "--launch-profile", "http" }));
+    }
+
+    private sealed class FakeUpdate(DailyUpdateResult result) : IDailyUpdateService
+    {
+        public Task<DailyUpdateResult> RunAsync(IProgress<DailyUpdateProgress>? progress, CancellationToken ct)
+        {
+            progress?.Report(new DailyUpdateProgress("全市場日線", "下載中"));
+            progress?.Report(new DailyUpdateProgress("全市場日線", "下載中"));   // 重複訊息只印一次
+            return Task.FromResult(result);
+        }
+    }
+
+    private static DailyUpdateResult Result(bool cancelled, params DailyStepResult[] steps)
+    {
+        var r = new DailyUpdateResult { Cancelled = cancelled };
+        r.Steps.AddRange(steps);
+        return r;
+    }
+
+    [Fact]
+    public async Task 一鍵更新_全部成功_結束碼0_印出每一步結果()
+    {
+        var writer = new StringWriter();
+        var code = await CommandLineMode.UpdateAsync(new FakeUpdate(Result(false,
+            new DailyStepResult("全市場日線", DailyStepStatus.Done, "已是最新"), new DailyStepResult("費半", DailyStepStatus.Done, "寫入 5 筆"))), writer, CancellationToken.None);
+
+        Assert.Equal(CommandLineMode.Success, code);
+        var text = writer.ToString();
+        Assert.Contains("[完成] 全市場日線：已是最新", text);
+        Assert.Contains("更新完成", text);
+        Assert.Equal(1, text.Split("全市場日線：下載中").Length - 1);   // 相同的進度訊息不重複印
+    }
+
+    [Fact]
+    public async Task 一鍵更新_有步驟失敗結束碼1_被中斷結束碼2()
+    {
+        var failed = await CommandLineMode.UpdateAsync(new FakeUpdate(Result(false,
+            new DailyStepResult("全市場日線", DailyStepStatus.Failed, "中斷：403"), new DailyStepResult("三大法人", DailyStepStatus.Skipped, "略過"))), new StringWriter(), CancellationToken.None);
+        Assert.Equal(CommandLineMode.Failed, failed);
+
+        var cancelled = await CommandLineMode.UpdateAsync(new FakeUpdate(Result(true, new DailyStepResult("全市場日線", DailyStepStatus.Cancelled, "已停止"))), new StringWriter(), CancellationToken.None);
+        Assert.Equal(CommandLineMode.Cancelled, cancelled);
+    }
+
+    private sealed class FakeBackfill(MarketDailySyncResult result) : IMarketDailySyncService
+    {
+        public Task<MarketDailySyncResult> BackfillAsync(IProgress<MarketDailySyncProgress>? progress, CancellationToken ct)
+        {
+            progress?.Report(new MarketDailySyncProgress(20, 100, "2026-11-03", "x", 20, 25000));
+            progress?.Report(new MarketDailySyncProgress(21, 100, "2026-11-02", "x", 21, 26000));   // 不是 20 的倍數：不印
+            return Task.FromResult(result);
+        }
+        public Task<MarketDailySyncResult> SyncAsync(DateTime from, DateTime to, IProgress<MarketDailySyncProgress>? progress, CancellationToken ct) => throw new NotSupportedException();
+        public Task<MarketDailySyncResult> SyncRecentAsync(IProgress<MarketDailySyncProgress>? progress, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(false, null, 0)]
+    [InlineData(true, null, 2)]
+    [InlineData(false, "HTTP 403", 1)]
+    public async Task 回補_結束碼依結果_進度每20個平日印一行(bool cancelled, string? error, int expected)
+    {
+        var writer = new StringWriter();
+        var code = await CommandLineMode.BackfillAsync(new FakeBackfill(new MarketDailySyncResult { Cancelled = cancelled, Error = error, DaysTotal = 100 }), writer, CancellationToken.None);
+
+        Assert.Equal(expected, code);
+        Assert.Contains("20/100 個平日", writer.ToString());
+        Assert.DoesNotContain("21/100", writer.ToString());
+    }
+}
