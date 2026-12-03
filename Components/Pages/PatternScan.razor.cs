@@ -28,6 +28,13 @@ namespace StockDashboard.Components.Pages
         [Inject] protected PatternScanState State { get; set; } = default!;
 
         protected List<ICandlePattern> Patterns { get; private set; } = new();
+        // 「型態分類」(全部／多頭／空頭) 篩選後的型態清單；目前選的型態一定在裡面 (切換分類時會自動換成清單第一個)
+        protected IEnumerable<ICandlePattern> VisiblePatterns => State.PatternCategory switch
+        {
+            "bull" => Patterns.Where(p => p.Direction == PatternDirection.Bullish),
+            "bear" => Patterns.Where(p => p.Direction == PatternDirection.Bearish),
+            _ => Patterns
+        };
         protected ICandlePattern Pattern => Patterns.FirstOrDefault(p => p.Key == State.PatternKey) ?? Patterns[0];
         protected PatternParameterValues Values => State.ValuesFor(Pattern);
         protected List<PatternParameterGroup> ParameterLayout => PatternParameterLayout.Build(Pattern.Parameters);
@@ -76,6 +83,27 @@ namespace StockDashboard.Components.Pages
         protected static string Num(double value) => value.ToString(CultureInfo.InvariantCulture);
 
         // ── 參數 ──
+
+        // 型態分類：只列出該方向的型態；目前的型態不在清單裡就換成清單第一個 (沒有該方向的型態時維持原樣)
+        protected void OnCategoryChanged(ChangeEventArgs e)
+        {
+            State.PatternCategory = e.Value?.ToString() ?? "all";
+            var visible = VisiblePatterns.ToList();
+            if (visible.Count > 0 && visible.All(p => p.Key != State.PatternKey))
+            {
+                State.PatternKey = visible[0].Key;
+                _previewNeedsRender = true;
+            }
+        }
+
+        // 點型態快選的標籤：選那個型態 (分類跟著對齊，清單才找得到它)
+        protected void SelectPattern(string key)
+        {
+            State.PatternKey = key;
+            var pattern = Patterns.First(p => p.Key == key);
+            if (State.PatternCategory != "all" && State.PatternCategory != (pattern.Direction == PatternDirection.Bullish ? "bull" : "bear")) State.PatternCategory = "all";
+            _previewNeedsRender = true;
+        }
 
         protected void OnPatternChanged(ChangeEventArgs e)
         {
