@@ -179,6 +179,30 @@ public sealed class ChartEventRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task 修改事件_更新日期標題說明與股票代號_其他事件不受影響_不存在的Id回傳false()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var repo = new ChartEventRepository(_db.Configuration);
+        long id = await repo.AddAsync(new ChartEventEntity { EventDate = "2026-05-01", Title = "舊標題", Note = "舊說明", StockId = null });
+        long otherId = await repo.AddAsync(new ChartEventEntity { EventDate = "2026-05-02", Title = "別的事件" });
+
+        Assert.True(await repo.UpdateAsync(new ChartEventEntity { Id = id, EventDate = "2026-06-03", Title = "新標題", Note = null, StockId = "2330" }));
+
+        var all = (await repo.GetAllAsync()).ToDictionary(e => e.Id);
+        var edited = all[id];
+        Assert.Equal(("2026-06-03", "新標題", null, "2330"), (edited.EventDate, edited.Title, edited.Note, edited.StockId));
+        Assert.Equal(("2026-05-02", "別的事件"), (all[otherId].EventDate, all[otherId].Title));
+        Assert.False(await repo.UpdateAsync(new ChartEventEntity { Id = 99999, EventDate = "2026-01-01", Title = "不存在" }));
+    }
+
+    [Fact]
+    public void 加權指數頁預設勾選成交量附圖()
+    {
+        var state = new TaiexChartState();
+        Assert.Contains("volume", state.Display.SubCharts);
+    }
+
+    [Fact]
     public async Task 資料表不存在時_GetForStocksOrEmpty回傳空清單_不丟例外()
     {
         // 沒有呼叫 DatabaseInitializer：ChartEvent 表不存在 → 查詢失敗，圖表本身不該受影響

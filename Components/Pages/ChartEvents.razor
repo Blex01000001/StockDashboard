@@ -26,8 +26,17 @@
             <span class="field-label">說明（滑過圖表時顯示，可空白）</span>
             <input type="text" class="dark-input" maxlength="200" @bind="NewNote" @bind:event="oninput" />
         </label>
-        <button class="action-btn add-btn" @onclick="AddAsync" disabled="@IsBusy">新增事件</button>
+        <button class="action-btn add-btn" @onclick="SaveAsync" disabled="@IsBusy">@(_editingId == null ? "新增事件" : "儲存修改")</button>
+        @if (_editingId != null)
+        {
+            <button class="link-btn cancel-btn" @onclick="CancelEdit" disabled="@IsBusy">取消編輯</button>
+        }
     </div>
+
+    @if (_editingId != null)
+    {
+        <p class="editing-note">✏️ 正在修改下方清單中的一筆事件：改好後按「儲存修改」。</p>
+    }
 
     <p class="hint">事件日期不是交易日時，圖上會標在下一個交易日；早於圖表第一天、或晚於最後一個交易日的事件不會顯示。是否顯示由圖表頁的「顯示事件標記」勾選控制。</p>
 
@@ -53,12 +62,13 @@
             }
             @foreach (var e in Events)
             {
-                <tr>
+                <tr class="@(_editingId == e.Id ? "editing" : "")">
                     <td class="col-date">@e.EventDate</td>
                     <td class="col-title">@e.Title</td>
                     <td class="col-stock">@(string.IsNullOrWhiteSpace(e.StockId) ? "全部股票" : e.StockId)</td>
                     <td>@e.Note</td>
                     <td class="col-action">
+                        <button class="del-btn" @onclick="() => StartEdit(e)" disabled="@IsBusy">編輯</button>
                         @if (_confirmDeleteId == e.Id)
                         {
                             <button class="del-btn confirm" @onclick="() => DeleteAsync(e.Id)" disabled="@IsBusy">確定刪除？</button>

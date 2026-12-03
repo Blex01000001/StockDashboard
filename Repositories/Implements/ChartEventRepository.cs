@@ -41,6 +41,13 @@ namespace StockDashboard.Repositories.Implements
                 SELECT last_insert_rowid();", entity);
         }
 
+        public async Task<bool> UpdateAsync(ChartEventEntity entity)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.ExecuteAsync(
+                "UPDATE ChartEvent SET EventDate = @EventDate, Title = @Title, Note = @Note, StockId = @StockId WHERE Id = @Id", entity) > 0;
+        }
+
         public async Task<bool> DeleteAsync(long id)
         {
             using var connection = new SqliteConnection(_connectionString);

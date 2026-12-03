@@ -33,9 +33,5 @@ namespace StockDashboard.Services
         // 加權指數頁不適用的附圖勾選 (個股的三大法人，以及重複的加權指數附圖)
         public static readonly string[] HiddenSubCharts = { "inst", "foreign", "trust", "dealer", "twii" };
 
-        public TaiexChartState()
-        {
-            Display.SubCharts.Remove("volume");   // Yahoo 的指數成交量單位不明，預設不畫；需要再自己勾
-        }
     }
 }

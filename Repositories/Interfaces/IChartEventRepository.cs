@@ -13,6 +13,9 @@ namespace StockDashboard.Repositories.Interfaces
         // 新增，回傳新事件的 Id
         Task<long> AddAsync(ChartEventEntity entity);
 
+        // 修改 (依 Id 更新日期、標題、說明、股票代號)，回傳是否有改到
+        Task<bool> UpdateAsync(ChartEventEntity entity);
+
         // 刪除，回傳是否有刪到
         Task<bool> DeleteAsync(long id);
     }
