@@ -180,7 +180,9 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     dom.style.height = stackedHeight(LAYOUT, subs) + 'px';
     dom.style.backgroundImage = 'none';
     dom.style.position = 'relative';
-    renderSubBands(dom, subs);   // 各附圖列的淡底色 (圓角)
+    // 各附圖列的淡底色 (圓角)：看盤終端版面 (有 view 參數的兩個圖表頁，使用者要求) 不要底色，附圖之間靠格線區分
+    if (view) dom.querySelectorAll('.sub-bg-layer').forEach(el => el.remove());
+    else renderSubBands(dom, subs);
 
     // ECharts 由 App.razor 的 <script> 全域載入；重繪時沿用同一個圖表實例，並保留使用者目前的縮放範圍
     // 換股票、換顯示筆數或標示日期時，縮放範圍回到預設；只換附圖 / 參數時保留目前縮放
