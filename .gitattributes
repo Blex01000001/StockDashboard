@@ -61,3 +61,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+# Windows 批次檔必須是 CRLF (換行用 LF 時 cmd 可能解析錯誤)
+*.bat text eol=crlf
+*.cmd text eol=crlf
