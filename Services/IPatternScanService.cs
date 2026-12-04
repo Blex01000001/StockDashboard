@@ -11,11 +11,12 @@ namespace StockDashboard.Services
         /// adjusted：true 時用還原股價 (依 StockExRightEvent 的除權息事件)；預設原始價。
         /// minVolumeLots：成交量範圍下限 (張，1 張 = 1,000 股)，依型態成立當天的成交量；null = 不限，被排除的筆數記在結果的 ExcludedByVolume。
         /// dateFrom / dateTo：型態成立日的範圍 (含頭尾，yyyy-MM-dd)；null = 不限 (成立日之前的資料仍會用來判斷型態)。
+        /// recentDays：只留每檔股票最近 N 個交易日內成立的型態 (近 20／60／120 日)；null = 不限，可與日期範圍併用。
         /// </summary>
         Task<PatternScanResult> ScanAsync(
             IEnumerable<string> stockIds, ICandlePattern pattern, PatternParameterValues values,
             int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
-            string? dateFrom = null, string? dateTo = null);
+            string? dateFrom = null, string? dateTo = null, int? recentDays = null);
 
         /// <summary>
         /// 一次掃描多個型態 (全部型態)：每個型態用自己的參數；結果合併成一份，每筆結果標明是哪個型態與多空方向。其餘參數同 ScanAsync。
@@ -23,6 +24,6 @@ namespace StockDashboard.Services
         Task<PatternScanResult> ScanManyAsync(
             IEnumerable<string> stockIds, IReadOnlyList<(ICandlePattern Pattern, PatternParameterValues Values)> patterns,
             int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
-            string? dateFrom = null, string? dateTo = null);
+            string? dateFrom = null, string? dateTo = null, int? recentDays = null);
     }
 }

@@ -15,12 +15,17 @@ namespace StockDashboard.Services
         public string IndustryCode { get; set; } = string.Empty;
 
         // 自訂範圍 (使用者指定是「日期」)：只列型態成立日在這個範圍內的結果；yyyy-MM-dd，空白 = 該端不限
+        // RangePreset：空 = 不限、"20"/"60"/"120" = 每檔最近 N 個交易日、"custom" = 用 DateFrom／DateTo
+        public string RangePreset { get; set; } = string.Empty;
         public string DateFrom { get; set; } = string.Empty;
         public string DateTo { get; set; } = string.Empty;
 
         // 型態：PatternKeyAll = 全部型態 (每個型態各用自己的參數一起掃)，其他為單一型態的代號
         public const string PatternKeyAll = "all";
         public string PatternKey { get; set; } = PatternKeyAll;
+
+        // 型態參數區塊是否展開 (預設收折)
+        public bool ParamsOpen { get; set; }
 
         // 結果小卡篩選：all (全部)／bull (多頭型態)／bear (空頭型態)；只影響顯示與勝率，不重新掃描
         public string ResultFilter { get; set; } = "all";

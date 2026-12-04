@@ -335,6 +335,19 @@ public class AllPatternsAndDateRangeTests
         Assert.Equal(("2026-01-05", (string?)null), (result.DateFrom, result.DateTo));
     }
 
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData(40, 2)]
+    [InlineData(19, 1)]    // 最近 19 根 = index 21..39：只剩 index 21
+    [InlineData(5, 0)]
+    public void 近N日_只留最後N個交易日內成立的型態(int? recentDays, int expected)
+    {
+        var matches = PatternScanService.FindMatches("A", FakeRepos.Series(40, 11, 21), Engulfing, K.NoTrend(Engulfing), 5, 20, recentDays: recentDays);
+
+        Assert.Equal(expected, matches.Count);
+        if (recentDays == 19) Assert.Equal("2026-01-22", matches[0].SignalDate);
+    }
+
     [Fact]
     public async Task 掃描全部型態_多個型態合併_每筆記錄自己的型態與方向()
     {

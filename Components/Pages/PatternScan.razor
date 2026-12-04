@@ -77,14 +77,30 @@
                     <input type="text" @bind="State.StockIdsInput" placeholder="以逗號分隔，如: 2330, 0050" class="dark-input stock-list-input" />
                 </label>
             }
-            <div class="set-row" title="型態成立日的範圍 (含頭尾)；兩端都留白 = 不限。成立日之前的資料仍會用來判斷型態">
+            <div class="set-row" title="只列型態成立日在範圍內的結果：近 N 日 = 每檔股票最近 N 個交易日；自訂 = 指定日期範圍 (含頭尾，留白 = 該端不限)。成立日之前的資料仍會用來判斷型態">
                 <span class="set-label">自訂範圍</span>
-                <span class="range-box">
-                    <input type="date" class="dark-input" value="@State.DateFrom" @onchange="e => State.DateFrom = e.Value?.ToString() ?? string.Empty" />
-                    <span>~</span>
-                    <input type="date" class="dark-input" value="@State.DateTo" @onchange="e => State.DateTo = e.Value?.ToString() ?? string.Empty" />
+                <span class="volume-box">
+                    <select class="dark-input range-select" @bind="State.RangePreset">
+                        <option value="">不限</option>
+                        @foreach (var d in RecentDaysPresets)
+                        {
+                            <option value="@d">近 @d 日</option>
+                        }
+                        <option value="custom">自訂日期…</option>
+                    </select>
                 </span>
             </div>
+            @if (State.RangePreset == "custom")
+            {
+                <div class="set-row">
+                    <span class="set-label"></span>
+                    <span class="range-box">
+                        <input type="date" class="dark-input" value="@State.DateFrom" @onchange="e => State.DateFrom = e.Value?.ToString() ?? string.Empty" />
+                        <span>~</span>
+                        <input type="date" class="dark-input" value="@State.DateTo" @onchange="e => State.DateTo = e.Value?.ToString() ?? string.Empty" />
+                    </span>
+                </div>
+            }
             <div class="set-row" title="型態成立當天的成交量 (張，1 張 = 1,000 股) 達到下限才算符合；不限 = 不篩選。掃描後生效">
                 <span class="set-label">成交量範圍</span>
                 <span class="volume-box">
@@ -161,9 +177,16 @@
         <div class="param-row">
             <div class="ctl-box">
                 <div class="ctl-title">
-                    @Pattern.Name 參數
-                    <button class="link-btn" @onclick="ResetValues">恢復預設</button>
+                    <button type="button" class="fold-btn" title="收折／展開參數設定" @onclick="ToggleParams">
+                        <span class="fold-arrow">@(State.ParamsOpen ? "▼" : "▶")</span> @Pattern.Name 參數設定
+                    </button>
+                    @if (State.ParamsOpen)
+                    {
+                        <button class="link-btn" @onclick="ResetValues">恢復預設</button>
+                    }
                 </div>
+                @if (State.ParamsOpen)
+                {
                 <div class="param-grid">
                     @foreach (var item in ParameterLayout)
                     {
@@ -195,6 +218,7 @@
                         }
                     }
                 </div>
+                }
             </div>
 
             <div class="ctl-box preview-box" title="@Pattern.Description">
@@ -240,45 +264,36 @@
                     </span>
                 }
                 <span class="summary-tile">
-                    @if (!State.Result.IsAllPatterns)
-                    {
-                        <span class="dir-tag @(State.Result.IsBullish ? "bull" : "bear")">@(State.Result.IsBullish ? "多頭" : "空頭")</span>
-                    }
                     <span>
                         <span class="summary-label">型態</span>
                         <span class="summary-main">@State.Result.PatternName@(State.Result.Adjusted ? "（還原股價）" : "")</span>
                     </span>
                 </span>
-                @if (FilteredMatches.Count > 0)
+                @* 多頭／空頭型態：筆數與各觀察日勝率 (看多漲算勝、看空跌算勝；之後天數不足的不計入) *@
+                @foreach (var (isBull, rates) in new[] { (true, BullRates), (false, BearRates) })
                 {
-                    <span class="win-rates" title="之後第 N 日的報酬方向符合型態即算勝；之後天數不足的不計入；只算目前篩選顯示的小卡">
-                        勝率（@WinRateRule）
-                        @foreach (var w in WinRates)
-                        {
-                            <span class="win-rate wr-level-@w.HighlightLevel">
-                                @(w.Days)日
-                                @if (w.Rate == null)
+                    int count = isBull ? BullCount : BearCount;
+                    <span class="summary-tile dir-tile @(isBull ? "bull" : "bear")" title="@(isBull ? "多頭型態：之後上漲算勝" : "空頭型態：之後下跌算勝")；之後天數不足的不計入">
+                        <span class="dir-arrow">@(isBull ? "▲" : "▼")</span>
+                        <span>
+                            <span class="summary-label">@(isBull ? "多頭型態" : "空頭型態") 勝率</span>
+                            <span class="summary-main"><b class="dir-count">@count.ToString("N0")</b> 筆
+                                @if (count > 0)
                                 {
-                                    <span class="ret-na">-</span>
-                                }
-                                else
-                                {
-                                    <b>@w.Rate.Value.ToString("0.0")%</b>
-                                    <span class="win-count">(@w.Wins/@w.Total)</span>
+                                    foreach (var w in rates)
+                                    {
+                                        <span class="win-rate wr-level-@w.HighlightLevel">
+                                            @(w.Days)日
+                                            @if (w.Rate == null) { <span class="ret-na">-</span> }
+                                            else { <b>@w.Rate.Value.ToString("0.0")%</b> }
+                                        </span>
+                                    }
                                 }
                             </span>
-                        }
+                        </span>
                     </span>
                 }
             </div>
-            @if (TotalPages > 1)
-            {
-                <div class="pager">
-                    <button class="link-btn" @onclick="() => GoToPage(State.PageIndex - 1)" disabled="@(State.PageIndex == 0)">‹ 上一頁</button>
-                    <span>第 @(State.PageIndex + 1) / @TotalPages 頁</span>
-                    <button class="link-btn" @onclick="() => GoToPage(State.PageIndex + 1)" disabled="@(State.PageIndex >= TotalPages - 1)">下一頁 ›</button>
-                </div>
-            }
         </div>
 
         @* 小卡篩選：全部／多頭型態／空頭型態 (只影響顯示，不重新掃描) *@
@@ -286,6 +301,15 @@
             <button type="button" class="filter-chip @(State.ResultFilter == "all" ? "active" : "")" @onclick='() => SetResultFilter("all")'>全部 (@State.Result.Matches.Count)</button>
             <button type="button" class="filter-chip bull @(State.ResultFilter == "bull" ? "active" : "")" @onclick='() => SetResultFilter("bull")'>多頭型態 (@BullCount)</button>
             <button type="button" class="filter-chip bear @(State.ResultFilter == "bear" ? "active" : "")" @onclick='() => SetResultFilter("bear")'>空頭型態 (@BearCount)</button>
+            @if (TotalPages > 1)
+            {
+                @* 上一頁／下一頁貼齊小卡頂部 *@
+                <div class="pager">
+                    <button class="link-btn" @onclick="() => GoToPage(State.PageIndex - 1)" disabled="@(State.PageIndex == 0)">‹ 上一頁</button>
+                    <span>第 @(State.PageIndex + 1) / @TotalPages 頁</span>
+                    <button class="link-btn" @onclick="() => GoToPage(State.PageIndex + 1)" disabled="@(State.PageIndex >= TotalPages - 1)">下一頁 ›</button>
+                </div>
+            }
         </div>
 
         @if (State.Result.Matches.Count == 0)

@@ -78,13 +78,13 @@ namespace StockDashboard.Services
         public Task<PatternScanResult> ScanAsync(
             IEnumerable<string> stockIds, ICandlePattern pattern, PatternParameterValues values,
             int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
-            string? dateFrom = null, string? dateTo = null) =>
-            ScanManyAsync(stockIds, new[] { (pattern, values) }, daysBefore, daysAfter, horizons, indicators, adjusted, minVolumeLots, dateFrom, dateTo);
+            string? dateFrom = null, string? dateTo = null, int? recentDays = null) =>
+            ScanManyAsync(stockIds, new[] { (pattern, values) }, daysBefore, daysAfter, horizons, indicators, adjusted, minVolumeLots, dateFrom, dateTo, recentDays);
 
         public async Task<PatternScanResult> ScanManyAsync(
             IEnumerable<string> stockIds, IReadOnlyList<(ICandlePattern Pattern, PatternParameterValues Values)> patterns,
             int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
-            string? dateFrom = null, string? dateTo = null)
+            string? dateFrom = null, string? dateTo = null, int? recentDays = null)
         {
             if (patterns.Count == 0) throw new ArgumentException("至少要指定一個型態", nameof(patterns));
             var ids = stockIds.Distinct().ToList();
@@ -123,7 +123,7 @@ namespace StockDashboard.Services
                 // 每個型態各找一次，合併成這檔股票的結果 (同一天符合多個型態會有多張小卡)
                 var matches = new List<PatternMatch>();
                 foreach (var (pattern, values) in patterns)
-                    matches.AddRange(FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n, result.DateFrom, result.DateTo));
+                    matches.AddRange(FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n, result.DateFrom, result.DateTo, recentDays));
                 if (matches.Count > 0) result.FullCandles[stockId] = candles;
                 names.TryGetValue(stockId, out var name);
                 matches.ForEach(m => m.StockName = name);
@@ -297,14 +297,15 @@ namespace StockDashboard.Services
         public static List<PatternMatch> FindMatches(
             string stockId, IReadOnlyList<StockDataPoint> candles, ICandlePattern pattern, PatternParameterValues values,
             int daysBefore, int daysAfter, IReadOnlyList<int>? horizons = null, IndicatorSettings? indicators = null,
-            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null, string? dateFrom = null, string? dateTo = null)
+            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null, string? dateFrom = null, string? dateTo = null, int? recentDays = null)
         {
             horizons ??= DefaultHorizons;
             var matches = new List<PatternMatch>();
             if (candles.Count < pattern.BarCount) return matches;
 
             int excluded = 0;
-            for (int i = pattern.BarCount - 1; i < candles.Count; i++)
+            int firstIndex = recentDays is int n ? Math.Max(0, candles.Count - n) : 0;   // 近 N 個交易日：只看最後 N 根的型態成立日
+            for (int i = Math.Max(pattern.BarCount - 1, firstIndex); i < candles.Count; i++)
             {
                 if (!InDateRange(candles[i].Date, dateFrom, dateTo)) continue;   // 自訂範圍：型態成立日不在範圍內
                 if (!pattern.IsMatch(candles, i, values)) continue;

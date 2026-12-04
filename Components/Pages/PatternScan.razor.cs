@@ -20,6 +20,8 @@ namespace StockDashboard.Components.Pages
         protected static readonly int[] PageSizeOptions = { 5, 10, 20, 50 };
 
         // 成交量範圍下限的預設選項 (張)
+        // 自訂範圍的「近 N 日」選項
+        protected static readonly int[] RecentDaysPresets = { 20, 60, 120 };
         protected static readonly int[] VolumePresets = { 500, 1000, 3000, 5000, 10000 };
 
         [Inject] private IPatternScanService PatternScanService { get; set; } = default!;
@@ -46,20 +48,15 @@ namespace StockDashboard.Components.Pages
 
         // 結果小卡篩選 (全部／多頭／空頭) 後的清單與勝率：快取起來，掃描或篩選改變時才清掉重算
         private List<PatternMatch>? _filtered;
-        private List<PatternWinRate>? _winRates;
+        private List<PatternWinRate>? _bullRates, _bearRates;
         protected List<PatternMatch> FilteredMatches => _filtered ??= (State.Result?.Matches ?? new List<PatternMatch>())
             .Where(m => State.ResultFilter switch { "bull" => m.IsBullish, "bear" => !m.IsBullish, _ => true }).ToList();
-        // 勝率只算目前顯示的小卡，每筆依自己的方向判斷
-        protected List<PatternWinRate> WinRates => _winRates ??= ScanService.ComputeWinRatesPerMatch(FilteredMatches, State.Result?.Horizons);
+        // 多頭／空頭型態各自的勝率 (用全部結果，不受小卡篩選影響)
+        protected List<PatternWinRate> BullRates => _bullRates ??= ScanService.ComputeWinRatesPerMatch(State.Result?.Matches.Where(m => m.IsBullish).ToList() ?? new(), State.Result?.Horizons);
+        protected List<PatternWinRate> BearRates => _bearRates ??= ScanService.ComputeWinRatesPerMatch(State.Result?.Matches.Where(m => !m.IsBullish).ToList() ?? new(), State.Result?.Horizons);
         protected int BullCount => State.Result?.Matches.Count(m => m.IsBullish) ?? 0;
         protected int BearCount => State.Result?.Matches.Count(m => !m.IsBullish) ?? 0;
-        protected string WinRateRule => State.ResultFilter switch
-        {
-            "bull" => "多頭：上漲算勝",
-            "bear" => "空頭：下跌算勝",
-            _ => State.Result != null && State.Result.IsAllPatterns ? "多頭上漲、空頭下跌算勝" : (State.Result?.IsBullish ?? true ? "上漲算勝" : "下跌算勝")
-        };
-        private void InvalidateFilter() { _filtered = null; _winRates = null; }
+        private void InvalidateFilter() { _filtered = null; _bullRates = null; _bearRates = null; }
 
         protected void SetResultFilter(string filter)
         {
@@ -76,6 +73,7 @@ namespace StockDashboard.Components.Pages
         private bool _settingsOpen;
         protected void ToggleSettings() => _settingsOpen = !_settingsOpen;
         protected void CloseSettings() => _settingsOpen = false;
+        protected void ToggleParams() => State.ParamsOpen = !State.ParamsOpen;
 
         private IJSObjectReference? _jsModule;
         private bool _cardsNeedRender;
@@ -121,6 +119,7 @@ namespace StockDashboard.Components.Pages
         protected void OnPatternChanged(ChangeEventArgs e)
         {
             State.PatternKey = e.Value?.ToString() ?? PatternScanState.PatternKeyAll;
+            if (!IsAllPatterns) State.ResetValues(Pattern);   // 選型態時先帶入預設參數 (使用者指定)
             _previewNeedsRender = !IsAllPatterns;
         }
 
@@ -162,7 +161,7 @@ namespace StockDashboard.Components.Pages
         // 自訂範圍 (型態成立日)：起日不能晚於迄日
         private bool ValidateDateRange()
         {
-            if (State.DateFrom.Length > 0 && State.DateTo.Length > 0 && string.CompareOrdinal(State.DateFrom, State.DateTo) > 0)
+            if (State.RangePreset == "custom" && State.DateFrom.Length > 0 && State.DateTo.Length > 0 && string.CompareOrdinal(State.DateFrom, State.DateTo) > 0)
             {
                 State.Message = "自訂範圍的起日不能晚於迄日。";
                 return false;
@@ -202,13 +201,15 @@ namespace StockDashboard.Components.Pages
             try
             {
                 var horizons = Horizons;
+                bool custom = State.RangePreset == "custom";
                 // 全部型態：每個型態用自己目前的參數 (在「型態」選單選單一型態調整過的值會保留)
                 var specs = IsAllPatterns
                     ? Patterns.Select(p => (p, State.ValuesFor(p).Clone())).ToList()
                     : new List<(ICandlePattern, PatternParameterValues)> { (Pattern, Values.Clone()) };
                 var result = await PatternScanService.ScanManyAsync(stockIds, specs, DaysBefore,
                     ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots,
-                    State.DateFrom, State.DateTo);
+                    custom ? State.DateFrom : null, custom ? State.DateTo : null,
+                    int.TryParse(State.RangePreset, out int recent) ? recent : null);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);
