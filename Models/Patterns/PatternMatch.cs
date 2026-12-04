@@ -131,6 +131,10 @@ namespace StockDashboard.Models.Patterns
         // true：這次掃描用還原股價 (顯示用，技術圖表連結也會帶入)
         public bool Adjusted { get; set; }
 
+        // 成交量範圍下限 (張；null = 不限) 與因此被排除的筆數 (型態成立但當天成交量不足)
+        public long? MinVolumeLots { get; set; }
+        public int ExcludedByVolume { get; set; }
+
         // 小卡顯示型態成立日前 / 後幾天
         public int DaysBefore { get; set; }
         public int DaysAfter { get; set; }

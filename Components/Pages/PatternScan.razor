@@ -34,10 +34,23 @@
                 <span class="set-label">自訂範圍</span>
                 <input type="text" @bind="State.StockIdsInput" placeholder="股票代號，以逗號分隔，如: 2330, 0050" class="dark-input stock-list-input" />
             </label>
-            <label class="set-row soon" title="尚未提供">
+            <div class="set-row" title="型態成立當天的成交量 (張，1 張 = 1,000 股) 達到下限才算符合；不限 = 不篩選。掃描後生效">
                 <span class="set-label">成交量範圍</span>
-                <select class="dark-input" disabled><option>≥ 1,000 張（即將推出）</option></select>
-            </label>
+                <span class="volume-box">
+                    <select class="dark-input volume-select" @bind="State.VolumeMinPreset">
+                        <option value="">不限</option>
+                        @foreach (var lots in VolumePresets)
+                        {
+                            <option value="@lots">≥ @lots.ToString("N0") 張</option>
+                        }
+                        <option value="custom">自訂下限…</option>
+                    </select>
+                    @if (State.VolumeMinPreset == "custom")
+                    {
+                        <input type="number" min="1" step="1" class="dark-input volume-custom" placeholder="下限 (張)" @bind="State.VolumeMinCustom" />
+                    }
+                </span>
+            </div>
         </div>
 
         <div class="ctl-box">
@@ -208,6 +221,16 @@
                         <span class="summary-main"><b class="result-count">@State.Result.Matches.Count</b> 筆符合</span>
                     </span>
                 </span>
+                @if (State.Result.MinVolumeLots != null)
+                {
+                    <span class="summary-tile" title="型態成立當天的成交量低於下限的結果已被排除，勝率只算留下來的">
+                        <span class="summary-icon">📊</span>
+                        <span>
+                            <span class="summary-label">成交量 ≥ @State.Result.MinVolumeLots.Value.ToString("N0") 張</span>
+                            <span class="summary-main">排除 <b>@State.Result.ExcludedByVolume</b> 筆</span>
+                        </span>
+                    </span>
+                }
                 <span class="summary-tile">
                     <span class="dir-tag @(State.Result.IsBullish ? "bull" : "bear")">@(State.Result.IsBullish ? "多頭" : "空頭")</span>
                     <span>
@@ -249,7 +272,7 @@
 
         @if (State.Result.Matches.Count == 0)
         {
-            <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻) 後再掃描。</div>
+            <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")) 後再掃描。</div>
         }
 
         <div class="card-grid">

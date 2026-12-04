@@ -239,3 +239,63 @@ public class StockChartServiceLoadTests
         Assert.Empty(data.Institutional);
     }
 }
+
+public class VolumeRangeFilterTests
+{
+    private static readonly BullishEngulfingPattern Pattern = new();
+    private static PatternParameterValues Values() => K.NoTrend(Pattern);
+
+    // 兩個型態成立日：index 11 (當天成交 2,000 張) 與 index 21 (500 張)；其餘每天 1 張
+    private static List<StockDataPoint> TwoSignals()
+    {
+        var list = FakeRepos.Series(40, 11, 21);
+        list[11].Volume = 2_000_000;
+        list[21].Volume = 500_000;
+        return list;
+    }
+
+    [Fact]
+    public void 成交量判斷_單位是張_1張等於1000股_下限含等於_不限為null()
+    {
+        var candle = new StockDataPoint { Volume = 1_000_000 };   // 1,000 張
+
+        Assert.True(PatternScanService.PassesVolume(candle, null));
+        Assert.True(PatternScanService.PassesVolume(candle, 1000));    // 剛好等於下限：算符合
+        Assert.False(PatternScanService.PassesVolume(candle, 1001));
+        Assert.False(PatternScanService.PassesVolume(new StockDataPoint { Volume = 0 }, 1));
+    }
+
+    [Theory]
+    [InlineData(null, 2, 0)]     // 不限：兩個都留
+    [InlineData(500L, 2, 0)]     // 500 張：剛好等於，兩個都留
+    [InlineData(1000L, 1, 1)]    // 1,000 張：只剩當天 2,000 張的
+    [InlineData(2000L, 1, 1)]
+    [InlineData(2001L, 0, 2)]
+    public void 找型態_只留當天成交量達下限的_並回報排除筆數(long? minLots, int expectedMatches, int expectedExcluded)
+    {
+        int excluded = -1;
+
+        var matches = PatternScanService.FindMatches("A", TwoSignals(), Pattern, Values(), 5, 20, minVolumeLots: minLots, onExcludedByVolume: n => excluded = n);
+
+        Assert.Equal(expectedMatches, matches.Count);
+        Assert.Equal(expectedExcluded, excluded);
+        if (expectedMatches == 1) Assert.Equal("2026-01-12", matches[0].SignalDate);   // index 11 = 2026-01-12
+    }
+
+    [Fact]
+    public async Task 掃描_排除筆數跨股票加總_勝率只算留下來的_結果記錄下限()
+    {
+        var prices = new Dictionary<string, List<StockDataPoint>> { ["A"] = TwoSignals(), ["B"] = TwoSignals(), ["C"] = FakeRepos.Series(40, 11) };
+        var service = new PatternScanService(new FakeRepos.Price(prices), new FakeRepos.Name(new()), new FakeRepos.Inst(), new FakeRepos.Oil(), new FakeRepos.Market(), new FakeRepos.Actions());
+
+        var unlimited = await service.ScanAsync(new[] { "A", "B", "C" }, Pattern, Values());
+        var limited = await service.ScanAsync(new[] { "A", "B", "C" }, Pattern, Values(), minVolumeLots: 1000);
+
+        Assert.Equal((5, 0, (long?)null), (unlimited.Matches.Count, unlimited.ExcludedByVolume, unlimited.MinVolumeLots));   // A、B 各 2 筆 + C 1 筆
+        // A、B 各剩 1 筆 (另 1 筆 500 張被排除)；C 的型態成立日只有 1 張 → 整筆排除
+        Assert.Equal(2, limited.Matches.Count);
+        Assert.Equal((3, 1000L), (limited.ExcludedByVolume, limited.MinVolumeLots));
+        Assert.All(limited.Matches, m => Assert.Equal("2026-01-12", m.SignalDate));
+        Assert.Equal(limited.Matches.Count, limited.WinRates[0].Total + limited.Matches.Count(m => m.ReturnAfter(limited.WinRates[0].Days) == null));   // 勝率分母 = 留下來的筆數 (扣掉資料不足的)
+    }
+}

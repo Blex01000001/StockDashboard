@@ -519,3 +519,20 @@
 
 .pattern-chip.bull.active { background-color: rgba(239, 83, 80, 0.18); border-color: rgba(239, 83, 80, 0.85); }
 .pattern-chip.bear.active { background-color: rgba(38, 166, 154, 0.18); border-color: rgba(38, 166, 154, 0.85); }
+
+/* 成交量範圍：下拉選單，選「自訂下限」時旁邊出現數字欄 */
+.volume-box {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+}
+
+.volume-box .volume-select {
+    flex: 1;
+    min-width: 0;
+}
+
+.volume-box .volume-custom {
+    width: 110px;
+    flex-shrink: 0;
+}

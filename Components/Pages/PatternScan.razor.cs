@@ -19,6 +19,9 @@ namespace StockDashboard.Components.Pages
         private const int MinLoadingMs = 400;
         protected static readonly int[] PageSizeOptions = { 5, 10, 20, 50 };
 
+        // 成交量範圍下限的預設選項 (張)
+        protected static readonly int[] VolumePresets = { 500, 1000, 3000, 5000, 10000 };
+
         [Inject] private IPatternScanService PatternScanService { get; set; } = default!;
         [Inject] private IEnumerable<ICandlePattern> PatternRegistrations { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
@@ -131,6 +134,21 @@ namespace StockDashboard.Components.Pages
 
         // ── 掃描與分頁 ──
 
+        // 成交量範圍下限 (張)：不限 = null；自訂要填大於 0 的整數，否則回傳 false (並設定錯誤訊息)
+        private bool TryGetMinVolumeLots(out long? lots)
+        {
+            lots = null;
+            if (State.VolumeMinPreset == string.Empty) return true;
+            if (State.VolumeMinPreset != "custom") { lots = long.Parse(State.VolumeMinPreset, CultureInfo.InvariantCulture); return true; }
+            if (long.TryParse(State.VolumeMinCustom.Replace(",", "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) && v > 0)
+            {
+                lots = v;
+                return true;
+            }
+            State.Message = "成交量下限請輸入大於 0 的整數 (單位：張)；不想限制請選「不限」。";
+            return false;
+        }
+
         protected async Task ScanAsync()
         {
             // 允許逗號、空白、頓號分隔
@@ -146,6 +164,8 @@ namespace StockDashboard.Components.Pages
                 return;
             }
 
+            if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
+
             // 先清掉舊的小卡 (含 ECharts 圖表)，顯示「掃描中」過場，再開始查詢
             IsScanning = true;
             State.Message = string.Empty;
@@ -159,7 +179,7 @@ namespace StockDashboard.Components.Pages
             {
                 var horizons = Horizons;
                 var result = await PatternScanService.ScanAsync(stockIds, Pattern, Values.Clone(), DaysBefore,
-                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted);
+                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);
