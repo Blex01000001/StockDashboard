@@ -13,6 +13,11 @@ namespace StockDashboard.Services
         public string StockIdsInput { get; set; } = "2330,0050,006208";
         public string IndustryCode { get; set; } = string.Empty;   // 產業別下拉選單目前的選擇 (空 = 手動輸入)
         public string PatternKey { get; set; } = string.Empty;
+        public string PatternCategory { get; set; } = "all";
+
+        // 成交量範圍下限 (使用者指定：依型態成立當天的成交量、只設下限、預設不限)：預設值 "" = 不限、"custom" = 自訂 (數值在 VolumeMinCustom)，其他為張數
+        public string VolumeMinPreset { get; set; } = string.Empty;
+        public string VolumeMinCustom { get; set; } = string.Empty;   // 型態分類：all／bull (多頭型態)／bear (空頭型態)
         public int PageSize { get; set; } = 10;
 
         // 用還原股價掃描 (預設原始價；下次掃描生效)

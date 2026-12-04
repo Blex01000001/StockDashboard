@@ -21,6 +21,14 @@ namespace StockDashboard.Services
         // 小卡至少顯示型態成立後幾天
         public const int MinDaysAfter = 20;
 
+        // 成交量範圍的單位：1 張 = 1,000 股 (資料庫存的是成交股數)
+        public const int SharesPerLot = 1000;
+
+        /// <summary>
+        /// 成交量範圍 (使用者指定：依「型態成立當天」的成交量，只設下限)：當天成交量 ≥ minLots 張才算符合；minLots 為 null = 不限。
+        /// </summary>
+        public static bool PassesVolume(StockDataPoint candle, long? minLots) => minLots == null || candle.Volume >= minLots.Value * SharesPerLot;
+
         /// <summary>
         /// 小卡要顯示型態成立後幾天：至少 20 天；有更長的觀察天數時延長到最長的那一個，
         /// 讓使用者在小卡上看得到 60 日、120 日後的走勢。
@@ -62,7 +70,7 @@ namespace StockDashboard.Services
 
         public async Task<PatternScanResult> ScanAsync(
             IEnumerable<string> stockIds, ICandlePattern pattern, PatternParameterValues values,
-            int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false)
+            int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null)
         {
             var ids = stockIds.Distinct().ToList();
             var days = (horizons ?? DefaultHorizons).Where(d => d > 0).Distinct().OrderBy(d => d).ToList();
@@ -71,6 +79,7 @@ namespace StockDashboard.Services
                 PatternName = pattern.Name,
                 IsBullish = pattern.Direction == PatternDirection.Bullish,
                 Adjusted = adjusted,
+                MinVolumeLots = minVolumeLots,
                 Horizons = days,
                 DaysBefore = daysBefore,
                 DaysAfter = daysAfter
@@ -92,7 +101,7 @@ namespace StockDashboard.Services
                     continue;
                 }
 
-                var matches = FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators);
+                var matches = FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n);
                 if (matches.Count > 0) result.FullCandles[stockId] = candles;
                 names.TryGetValue(stockId, out var name);
                 matches.ForEach(m => m.StockName = name);
@@ -263,15 +272,18 @@ namespace StockDashboard.Services
         /// </summary>
         public static List<PatternMatch> FindMatches(
             string stockId, IReadOnlyList<StockDataPoint> candles, ICandlePattern pattern, PatternParameterValues values,
-            int daysBefore, int daysAfter, IReadOnlyList<int>? horizons = null, IndicatorSettings? indicators = null)
+            int daysBefore, int daysAfter, IReadOnlyList<int>? horizons = null, IndicatorSettings? indicators = null,
+            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null)
         {
             horizons ??= DefaultHorizons;
             var matches = new List<PatternMatch>();
             if (candles.Count < pattern.BarCount) return matches;
 
+            int excluded = 0;
             for (int i = pattern.BarCount - 1; i < candles.Count; i++)
             {
                 if (!pattern.IsMatch(candles, i, values)) continue;
+                if (!PassesVolume(candles[i], minVolumeLots)) { excluded++; continue; }   // 型態成立，但成交量不在範圍內
 
                 int start = Math.Max(0, i - daysBefore);
                 int end = Math.Min(candles.Count - 1, i + daysAfter);
@@ -296,6 +308,7 @@ namespace StockDashboard.Services
                 });
             }
 
+            onExcludedByVolume?.Invoke(excluded);
             ApplyIndicators(matches, candles, indicators ?? new IndicatorSettings());
             return matches;
         }

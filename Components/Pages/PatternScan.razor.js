@@ -27,11 +27,24 @@ export function cardHeight(subs) {
 let cardCharts = [];
 let previewChart = null;
 
+// 小卡與預覽的寬度跟著容器 (視窗寬度、欄數改變) 自動調整；每個圖表各一個 ResizeObserver，釋放圖表時一併取消
+const observers = new Map();
+function observeResize(chart, dom) {
+    const observer = new ResizeObserver(() => chart.resize());
+    observer.observe(dom);
+    observers.set(chart, observer);
+}
+function release(chart) {
+    observers.get(chart)?.disconnect();
+    observers.delete(chart);
+    chart.dispose();
+}
+
 // 離開頁面時釋放所有圖表
 export function disposeAll() {
-    cardCharts.forEach(c => c.dispose());
+    cardCharts.forEach(release);
     cardCharts = [];
-    if (previewChart) { previewChart.dispose(); previewChart = null; }
+    if (previewChart) { release(previewChart); previewChart = null; }
 }
 
 // 換頁或重新掃描時，先釋放上一批小卡圖表，避免記憶體累積
@@ -40,7 +53,7 @@ export function disposeAll() {
 // subCharts：要疊在 K 線下方的附圖，依序排列，例如 ['volume', 'macd']
 // settings：指標參數 (RSI 的圖例名稱會用到)
 export function renderPatternCards(cards, visibleMas, horizons, subCharts, settings) {
-    cardCharts.forEach(c => c.dispose());
+    cardCharts.forEach(release);
     cardCharts = [];
     const subs = (subCharts || []).filter(s => SUB_CHARTS[s]);
     const selected = Object.fromEntries(MA_LINES.map(m => [m.name, (visibleMas || []).includes(m.name)]));
@@ -53,6 +66,7 @@ export function renderPatternCards(cards, visibleMas, horizons, subCharts, setti
         const option = buildCardOption(card.candles, card.signalIndex, card.barCount, horizons || [], subs, settings || {});
         option.legend[0].selected = selected;
         chart.setOption(option);
+        observeResize(chart, dom);
         cardCharts.push(chart);
     }
 }
@@ -62,8 +76,9 @@ export function renderPreview(containerId, candles, signalIndex, barCount) {
     const dom = document.getElementById(containerId);
     if (!dom) return;
     if (!previewChart || previewChart.getDom() !== dom) {
-        if (previewChart) previewChart.dispose();
+        if (previewChart) release(previewChart);
         previewChart = echarts.init(dom);
+        observeResize(previewChart, dom);
     }
     previewChart.setOption(buildPreviewOption(candles, signalIndex, barCount), true);
 }

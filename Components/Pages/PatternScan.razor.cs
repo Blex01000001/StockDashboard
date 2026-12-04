@@ -19,6 +19,9 @@ namespace StockDashboard.Components.Pages
         private const int MinLoadingMs = 400;
         protected static readonly int[] PageSizeOptions = { 5, 10, 20, 50 };
 
+        // 成交量範圍下限的預設選項 (張)
+        protected static readonly int[] VolumePresets = { 500, 1000, 3000, 5000, 10000 };
+
         [Inject] private IPatternScanService PatternScanService { get; set; } = default!;
         [Inject] private IEnumerable<ICandlePattern> PatternRegistrations { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
@@ -28,6 +31,13 @@ namespace StockDashboard.Components.Pages
         [Inject] protected PatternScanState State { get; set; } = default!;
 
         protected List<ICandlePattern> Patterns { get; private set; } = new();
+        // 「型態分類」(全部／多頭／空頭) 篩選後的型態清單；目前選的型態一定在裡面 (切換分類時會自動換成清單第一個)
+        protected IEnumerable<ICandlePattern> VisiblePatterns => State.PatternCategory switch
+        {
+            "bull" => Patterns.Where(p => p.Direction == PatternDirection.Bullish),
+            "bear" => Patterns.Where(p => p.Direction == PatternDirection.Bearish),
+            _ => Patterns
+        };
         protected ICandlePattern Pattern => Patterns.FirstOrDefault(p => p.Key == State.PatternKey) ?? Patterns[0];
         protected PatternParameterValues Values => State.ValuesFor(Pattern);
         protected List<PatternParameterGroup> ParameterLayout => PatternParameterLayout.Build(Pattern.Parameters);
@@ -77,6 +87,27 @@ namespace StockDashboard.Components.Pages
 
         // ── 參數 ──
 
+        // 型態分類：只列出該方向的型態；目前的型態不在清單裡就換成清單第一個 (沒有該方向的型態時維持原樣)
+        protected void OnCategoryChanged(ChangeEventArgs e)
+        {
+            State.PatternCategory = e.Value?.ToString() ?? "all";
+            var visible = VisiblePatterns.ToList();
+            if (visible.Count > 0 && visible.All(p => p.Key != State.PatternKey))
+            {
+                State.PatternKey = visible[0].Key;
+                _previewNeedsRender = true;
+            }
+        }
+
+        // 點型態快選的標籤：選那個型態 (分類跟著對齊，清單才找得到它)
+        protected void SelectPattern(string key)
+        {
+            State.PatternKey = key;
+            var pattern = Patterns.First(p => p.Key == key);
+            if (State.PatternCategory != "all" && State.PatternCategory != (pattern.Direction == PatternDirection.Bullish ? "bull" : "bear")) State.PatternCategory = "all";
+            _previewNeedsRender = true;
+        }
+
         protected void OnPatternChanged(ChangeEventArgs e)
         {
             State.PatternKey = e.Value?.ToString() ?? Patterns[0].Key;
@@ -103,6 +134,21 @@ namespace StockDashboard.Components.Pages
 
         // ── 掃描與分頁 ──
 
+        // 成交量範圍下限 (張)：不限 = null；自訂要填大於 0 的整數，否則回傳 false (並設定錯誤訊息)
+        private bool TryGetMinVolumeLots(out long? lots)
+        {
+            lots = null;
+            if (State.VolumeMinPreset == string.Empty) return true;
+            if (State.VolumeMinPreset != "custom") { lots = long.Parse(State.VolumeMinPreset, CultureInfo.InvariantCulture); return true; }
+            if (long.TryParse(State.VolumeMinCustom.Replace(",", "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) && v > 0)
+            {
+                lots = v;
+                return true;
+            }
+            State.Message = "成交量下限請輸入大於 0 的整數 (單位：張)；不想限制請選「不限」。";
+            return false;
+        }
+
         protected async Task ScanAsync()
         {
             // 允許逗號、空白、頓號分隔
@@ -118,6 +164,8 @@ namespace StockDashboard.Components.Pages
                 return;
             }
 
+            if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
+
             // 先清掉舊的小卡 (含 ECharts 圖表)，顯示「掃描中」過場，再開始查詢
             IsScanning = true;
             State.Message = string.Empty;
@@ -131,7 +179,7 @@ namespace StockDashboard.Components.Pages
             {
                 var horizons = Horizons;
                 var result = await PatternScanService.ScanAsync(stockIds, Pattern, Values.Clone(), DaysBefore,
-                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted);
+                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);
