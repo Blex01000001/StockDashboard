@@ -6,34 +6,85 @@
     <div class="panel-header pattern-header">
         <h2 class="panel-title">🕯️ K線型態掃描</h2>
         <span class="panel-subtitle">多維度篩選，從本機資料庫找出符合型態的日子，顯示前 @DaysBefore 天與後 @DaysAfter 天的走勢</span>
+        <div class="header-actions">
+            <button @onclick="ScanAsync" class="action-btn scan-btn" disabled="@IsScanning">🔍 @(IsScanning ? "掃描中..." : "開始掃描")</button>
+            @* 右上角設定：附圖設定與掃描選項 (跳窗)，點旁邊的空白處收起 *@
+            <span class="settings-anchor">
+                <button type="button" class="link-btn settings-btn @(_settingsOpen ? "open" : "")" title="附圖設定、掃描選項" @onclick="ToggleSettings">⚙ 設定</button>
+                @if (_settingsOpen)
+                {
+                    <div class="pop-backdrop" @onclick="CloseSettings"></div>
+                    <div class="settings-pop">
+                        <div class="pop-section">
+                            <div class="pop-heading">掃描選項</div>
+                            <div class="scan-options">
+                                <label class="set-row" title="每頁顯示幾張小卡">
+                                    <span class="set-label">每頁筆數</span>
+                                    <select class="dark-input page-size-select" value="@State.PageSize" @onchange="OnPageSizeChanged">
+                                        @foreach (var size in PageSizeOptions)
+                                        {
+                                            <option value="@size">@size</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="set-row" title="除了 5 / 10 / 20 日之外，再計算這些天數的報酬與勝率；多組以逗號分隔，1 ~ 250 天（掃描後生效）">
+                                    <span class="set-label">額外觀察天數</span>
+                                    <input type="text" placeholder="例如 60,120" class="dark-input extra-horizon-input" @bind="State.ExtraHorizonsInput" />
+                                </label>
+                                <label class="adj-toggle" title="依除權息資料還原價格後再判斷型態與計算報酬；需先到「API 資料更新」同步除權除息（掃描後生效）">
+                                    <input type="checkbox" @bind="State.Adjusted" />
+                                    <span>還原股價</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="pop-section">
+                            <div class="pop-heading">附圖設定</div>
+                            <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" />
+                        </div>
+                    </div>
+                }
+            </span>
+        </div>
     </div>
 
-    @* ── 第一排：市場設定｜型態設定｜技術條件 (版面依使用者提供的「K線型態掃描」參考圖；沒有對應功能的欄位先放著但停用) ── *@
+    @* ── 設定卡片列 (版面依使用者提供的「K線型態掃描」參考圖，緊湊版；沒有對應功能的欄位先放著但停用) ── *@
     <div class="settings-row">
         <div class="ctl-box">
             <div class="ctl-title">市場設定</div>
-            <div class="set-row">
+            <label class="set-row" title="目前只支援上市 (TWSE)">
                 <span class="set-label">市場別</span>
-                @* 只做按鈕，暫不做功能 (使用者指定)：目前只有上市 *@
-                <div class="pill-group">
-                    <button type="button" class="pill active" title="目前只支援上市 (TWSE)">臺灣證券市場</button>
-                    <button type="button" class="pill" disabled title="尚未支援">上櫃</button>
-                </div>
-            </div>
-            <label class="set-row" title="選擇產業別後，股票清單會自動帶入該產業的全部股票（讀自 StockList 的產業別；沒有日線的股票會列在『無資料』）">
+                @* 只做選單，暫不做功能 (使用者指定)：目前只有上市 *@
+                <select class="dark-input">
+                    <option>臺灣證券市場</option>
+                    <option disabled>上櫃（尚未支援）</option>
+                </select>
+            </label>
+            <label class="set-row" title="全部產業 = StockList 的全部股票與 ETF；選了產業別就掃描該產業的全部股票；自訂股票代號則用下面的輸入 (沒有日線的股票會列在『無資料』)">
                 <span class="set-label">產業分類</span>
-                <select class="dark-input pattern-select" value="@State.IndustryCode" @onchange="OnIndustryChanged">
-                    <option value="">（手動輸入股票清單）</option>
+                <select class="dark-input industry-select" value="@State.IndustryCode" @onchange="OnIndustryChanged">
+                    <option value="all">全部產業@(Industries.Count > 0 ? $"（{Industries.Sum(i => i.Count):N0} 檔）" : "")</option>
+                    <option value="">自訂股票代號</option>
                     @foreach (var industry in Industries)
                     {
                         <option value="@industry.Code">@industry.Label</option>
                     }
                 </select>
             </label>
-            <label class="set-row">
+            @if (State.IndustryCode.Length == 0)
+            {
+                <label class="set-row">
+                    <span class="set-label">股票代號</span>
+                    <input type="text" @bind="State.StockIdsInput" placeholder="以逗號分隔，如: 2330, 0050" class="dark-input stock-list-input" />
+                </label>
+            }
+            <div class="set-row" title="型態成立日的範圍 (含頭尾)；兩端都留白 = 不限。成立日之前的資料仍會用來判斷型態">
                 <span class="set-label">自訂範圍</span>
-                <input type="text" @bind="State.StockIdsInput" placeholder="股票代號，以逗號分隔，如: 2330, 0050" class="dark-input stock-list-input" />
-            </label>
+                <span class="range-box">
+                    <input type="date" class="dark-input" value="@State.DateFrom" @onchange="e => State.DateFrom = e.Value?.ToString() ?? string.Empty" />
+                    <span>~</span>
+                    <input type="date" class="dark-input" value="@State.DateTo" @onchange="e => State.DateTo = e.Value?.ToString() ?? string.Empty" />
+                </span>
+            </div>
             <div class="set-row" title="型態成立當天的成交量 (張，1 張 = 1,000 股) 達到下限才算符合；不限 = 不篩選。掃描後生效">
                 <span class="set-label">成交量範圍</span>
                 <span class="volume-box">
@@ -56,19 +107,12 @@
         <div class="ctl-box">
             <div class="ctl-title">型態設定</div>
             <label class="set-row">
-                <span class="set-label">型態分類</span>
-                <select class="dark-input category-select" value="@State.PatternCategory" @onchange="OnCategoryChanged">
-                    <option value="all">全部</option>
-                    <option value="bull">多頭型態</option>
-                    <option value="bear">空頭型態</option>
-                </select>
-            </label>
-            <label class="set-row">
                 <span class="set-label">型態</span>
-                <select class="dark-input pattern-select" value="@Pattern.Key" @onchange="OnPatternChanged">
-                    @foreach (var p in VisiblePatterns)
+                <select class="dark-input pattern-select" value="@State.PatternKey" @onchange="OnPatternChanged">
+                    <option value="@AllPatternsKey">全部型態</option>
+                    @foreach (var p in Patterns)
                     {
-                        <option value="@p.Key">@p.Name</option>
+                        <option value="@p.Key">@p.Name（@(p.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "多頭" : "空頭")）</option>
                     }
                 </select>
             </label>
@@ -107,95 +151,59 @@
         </div>
     </div>
 
-    @* ── 第二排：型態參數｜型態範例｜掃描選項 ── *@
-    <div class="settings-row">
-        @* 型態參數 (依型態的參數定義自動產生) *@
-        <div class="ctl-box">
-            <div class="ctl-title">
-                @Pattern.Name 參數
-                <button class="link-btn" @onclick="ResetValues">恢復預設</button>
-            </div>
-            <div class="param-grid">
-                @foreach (var item in ParameterLayout)
-                {
-                    if (item.IsGroup)
+    @if (IsAllPatterns)
+    {
+        <div class="all-hint">全部型態：每個型態各用自己的參數一起掃描（結果小卡標題會註明型態與多空）。要調整參數、看型態範例，請在「型態」選單選單一型態。</div>
+    }
+    else
+    {
+        @* 型態參數 (依型態的參數定義自動產生) 與型態範例 (依目前參數即時產生) *@
+        <div class="param-row">
+            <div class="ctl-box">
+                <div class="ctl-title">
+                    @Pattern.Name 參數
+                    <button class="link-btn" @onclick="ResetValues">恢復預設</button>
+                </div>
+                <div class="param-grid">
+                    @foreach (var item in ParameterLayout)
                     {
-                        @* 勾選參數與它控制的數值放在同一個框內，表示是一組設定 *@
-                        bool on = Values.GetBool(item.Head.Key);
-                        <div class="param-group @(on ? "on" : "off")">
-                            <label class="param toggle group-head">
-                                <input type="checkbox" checked="@on" @onchange="e => OnToggle(item.Head, e)" />
+                        if (item.IsGroup)
+                        {
+                            @* 勾選參數與它控制的數值放在同一個框內，表示是一組設定 *@
+                            bool on = Values.GetBool(item.Head.Key);
+                            <div class="param-group @(on ? "on" : "off")">
+                                <label class="param toggle group-head">
+                                    <input type="checkbox" checked="@on" @onchange="e => OnToggle(item.Head, e)" />
+                                    <span>@item.Head.Label</span>
+                                </label>
+                                @foreach (var child in item.Children)
+                                {
+                                    @NumberParam(child, on)
+                                }
+                            </div>
+                        }
+                        else if (item.Head.Kind == Models.Patterns.PatternParameterKind.Toggle)
+                        {
+                            <label class="param toggle">
+                                <input type="checkbox" checked="@Values.GetBool(item.Head.Key)" @onchange="e => OnToggle(item.Head, e)" />
                                 <span>@item.Head.Label</span>
                             </label>
-                            @foreach (var child in item.Children)
-                            {
-                                @NumberParam(child, on)
-                            }
-                        </div>
+                        }
+                        else
+                        {
+                            @NumberParam(item.Head, true)
+                        }
                     }
-                    else if (item.Head.Kind == Models.Patterns.PatternParameterKind.Toggle)
-                    {
-                        <label class="param toggle">
-                            <input type="checkbox" checked="@Values.GetBool(item.Head.Key)" @onchange="e => OnToggle(item.Head, e)" />
-                            <span>@item.Head.Label</span>
-                        </label>
-                    }
-                    else
-                    {
-                        @NumberParam(item.Head, true)
-                    }
-                }
+                </div>
+            </div>
+
+            <div class="ctl-box preview-box" title="@Pattern.Description">
+                <div class="ctl-title">型態範例</div>
+                <div id="pattern-preview" class="preview-chart"></div>
+                <div class="preview-desc">@Pattern.Description</div>
             </div>
         </div>
-
-        @* 型態範例：依目前參數即時產生 *@
-        <div class="ctl-box preview-box">
-            <div class="ctl-title">型態範例</div>
-            <div id="pattern-preview" class="preview-chart"></div>
-            <div class="preview-desc">@Pattern.Description</div>
-        </div>
-
-        <div class="ctl-box">
-            <div class="ctl-title">掃描選項</div>
-            <label class="set-row">
-                <span class="set-label">每頁筆數</span>
-                <select class="dark-input page-size-select" value="@State.PageSize" @onchange="OnPageSizeChanged">
-                    @foreach (var size in PageSizeOptions)
-                    {
-                        <option value="@size">@size</option>
-                    }
-                </select>
-            </label>
-            <label class="set-row" title="除了 5 / 10 / 20 日之外，再計算這些天數的報酬與勝率；多組以逗號分隔，1 ~ 250 天（掃描後生效）">
-                <span class="set-label">額外觀察天數</span>
-                <input type="text" placeholder="例如 60,120" class="dark-input extra-horizon-input" @bind="State.ExtraHorizonsInput" />
-            </label>
-            <label class="adj-toggle" title="依除權息資料還原價格後再判斷型態與計算報酬；需先到「API 資料更新」同步除權除息（掃描後生效）">
-                <input type="checkbox" @bind="State.Adjusted" />
-                <span>還原股價</span>
-            </label>
-            <div class="scan-row">
-                <button @onclick="ScanAsync" class="action-btn scan-btn" disabled="@IsScanning">🔍 @(IsScanning ? "掃描中..." : "開始掃描")</button>
-            </div>
-        </div>
-    </div>
-
-    @* 型態快選 (參考圖的「常見型態」標籤)：點一下選擇要掃描的型態 *@
-    <div class="chip-row">
-        <span class="chip-label">型態：</span>
-        @foreach (var p in Patterns)
-        {
-            var key = p.Key;
-            <button type="button" class="pattern-chip @(Pattern.Key == key ? "active" : "") @(p.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "bull" : "bear")" @onclick="() => SelectPattern(key)">
-                @p.Name
-            </button>
-        }
-    </div>
-
-    @* 附圖／均線／指標參數：膠囊面板很寬，放在整列 *@
-    <div class="chart-options-row">
-        <ChartDisplayOptions Settings="State.Display" OnChanged="OnDisplayChanged" />
-    </div>
+    }
 
     @if (!string.IsNullOrEmpty(State.Message))
     {
@@ -232,17 +240,20 @@
                     </span>
                 }
                 <span class="summary-tile">
-                    <span class="dir-tag @(State.Result.IsBullish ? "bull" : "bear")">@(State.Result.IsBullish ? "多頭" : "空頭")</span>
+                    @if (!State.Result.IsAllPatterns)
+                    {
+                        <span class="dir-tag @(State.Result.IsBullish ? "bull" : "bear")">@(State.Result.IsBullish ? "多頭" : "空頭")</span>
+                    }
                     <span>
                         <span class="summary-label">型態</span>
                         <span class="summary-main">@State.Result.PatternName@(State.Result.Adjusted ? "（還原股價）" : "")</span>
                     </span>
                 </span>
-                @if (State.Result.Matches.Count > 0)
+                @if (FilteredMatches.Count > 0)
                 {
-                    <span class="win-rates" title="之後第 N 日的報酬方向符合型態即算勝；之後天數不足的不計入">
-                        勝率（@(State.Result.IsBullish ? "上漲" : "下跌")算勝）
-                        @foreach (var w in State.Result.WinRates)
+                    <span class="win-rates" title="之後第 N 日的報酬方向符合型態即算勝；之後天數不足的不計入；只算目前篩選顯示的小卡">
+                        勝率（@WinRateRule）
+                        @foreach (var w in WinRates)
                         {
                             <span class="win-rate wr-level-@w.HighlightLevel">
                                 @(w.Days)日
@@ -270,6 +281,13 @@
             }
         </div>
 
+        @* 小卡篩選：全部／多頭型態／空頭型態 (只影響顯示，不重新掃描) *@
+        <div class="filter-row">
+            <button type="button" class="filter-chip @(State.ResultFilter == "all" ? "active" : "")" @onclick='() => SetResultFilter("all")'>全部 (@State.Result.Matches.Count)</button>
+            <button type="button" class="filter-chip bull @(State.ResultFilter == "bull" ? "active" : "")" @onclick='() => SetResultFilter("bull")'>多頭型態 (@BullCount)</button>
+            <button type="button" class="filter-chip bear @(State.ResultFilter == "bear" ? "active" : "")" @onclick='() => SetResultFilter("bear")'>空頭型態 (@BearCount)</button>
+        </div>
+
         @if (State.Result.Matches.Count == 0)
         {
             <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")) 後再掃描。</div>
@@ -284,7 +302,8 @@
                         <span class="card-title-group">
                             <span class="rank-badge">#@(State.PageIndex * State.PageSize + i + 1)</span>
                             <span class="card-stock">@match.StockId @match.StockName</span>
-                            <span class="dir-tag @(State.Result.IsBullish ? "bull" : "bear")">@(State.Result.IsBullish ? "多頭" : "空頭")</span>
+                            <span class="card-pattern">@match.PatternName</span>
+                            <span class="dir-tag @(match.IsBullish ? "bull" : "bear")">@(match.IsBullish ? "多頭" : "空頭")</span>
                         </span>
                         <span class="card-head-right">
                             <span class="card-date">@match.SignalDate</span>

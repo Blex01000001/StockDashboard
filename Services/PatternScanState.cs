@@ -11,13 +11,23 @@ namespace StockDashboard.Services
     public class PatternScanState
     {
         public string StockIdsInput { get; set; } = "2330,0050,006208";
-        public string IndustryCode { get; set; } = string.Empty;   // 產業別下拉選單目前的選擇 (空 = 手動輸入)
-        public string PatternKey { get; set; } = string.Empty;
-        public string PatternCategory { get; set; } = "all";
+        // 產業分類下拉選單目前的選擇：空 = 自訂股票代號 (用上面的輸入)；"all" = 全部產業 (StockList 全部股票與 ETF)；其他為產業別代碼
+        public string IndustryCode { get; set; } = string.Empty;
+
+        // 自訂範圍 (使用者指定是「日期」)：只列型態成立日在這個範圍內的結果；yyyy-MM-dd，空白 = 該端不限
+        public string DateFrom { get; set; } = string.Empty;
+        public string DateTo { get; set; } = string.Empty;
+
+        // 型態：PatternKeyAll = 全部型態 (每個型態各用自己的參數一起掃)，其他為單一型態的代號
+        public const string PatternKeyAll = "all";
+        public string PatternKey { get; set; } = PatternKeyAll;
+
+        // 結果小卡篩選：all (全部)／bull (多頭型態)／bear (空頭型態)；只影響顯示與勝率，不重新掃描
+        public string ResultFilter { get; set; } = "all";
 
         // 成交量範圍下限 (使用者指定：依型態成立當天的成交量、只設下限、預設不限)：預設值 "" = 不限、"custom" = 自訂 (數值在 VolumeMinCustom)，其他為張數
         public string VolumeMinPreset { get; set; } = string.Empty;
-        public string VolumeMinCustom { get; set; } = string.Empty;   // 型態分類：all／bull (多頭型態)／bear (空頭型態)
+        public string VolumeMinCustom { get; set; } = string.Empty;
         public int PageSize { get; set; } = 10;
 
         // 用還原股價掃描 (預設原始價；下次掃描生效)

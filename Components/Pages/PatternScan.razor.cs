@@ -31,13 +31,10 @@ namespace StockDashboard.Components.Pages
         [Inject] protected PatternScanState State { get; set; } = default!;
 
         protected List<ICandlePattern> Patterns { get; private set; } = new();
-        // 「型態分類」(全部／多頭／空頭) 篩選後的型態清單；目前選的型態一定在裡面 (切換分類時會自動換成清單第一個)
-        protected IEnumerable<ICandlePattern> VisiblePatterns => State.PatternCategory switch
-        {
-            "bull" => Patterns.Where(p => p.Direction == PatternDirection.Bullish),
-            "bear" => Patterns.Where(p => p.Direction == PatternDirection.Bearish),
-            _ => Patterns
-        };
+        // 選的是「全部型態」：每個型態各用自己的參數一起掃，不顯示單一型態的參數與範例
+        protected const string AllPatternsKey = PatternScanState.PatternKeyAll;
+        protected bool IsAllPatterns => State.PatternKey == PatternScanState.PatternKeyAll;
+        // 目前選的單一型態 (全部型態時只在參數／範例區塊以外用不到；退而取第一個)
         protected ICandlePattern Pattern => Patterns.FirstOrDefault(p => p.Key == State.PatternKey) ?? Patterns[0];
         protected PatternParameterValues Values => State.ValuesFor(Pattern);
         protected List<PatternParameterGroup> ParameterLayout => PatternParameterLayout.Build(Pattern.Parameters);
@@ -47,9 +44,38 @@ namespace StockDashboard.Components.Pages
         protected List<int> Horizons => ScanService.DefaultHorizons.Concat(ScanService.ParseHorizons(State.ExtraHorizonsInput)).Distinct().OrderBy(d => d).ToList();
         protected int DaysAfter => ScanService.CardDaysAfter(Horizons);
 
-        protected int TotalPages => State.Result == null ? 0 : (State.Result.Matches.Count + State.PageSize - 1) / State.PageSize;
-        protected List<PatternMatch> PagedMatches =>
-            State.Result?.Matches.Skip(State.PageIndex * State.PageSize).Take(State.PageSize).ToList() ?? new List<PatternMatch>();
+        // 結果小卡篩選 (全部／多頭／空頭) 後的清單與勝率：快取起來，掃描或篩選改變時才清掉重算
+        private List<PatternMatch>? _filtered;
+        private List<PatternWinRate>? _winRates;
+        protected List<PatternMatch> FilteredMatches => _filtered ??= (State.Result?.Matches ?? new List<PatternMatch>())
+            .Where(m => State.ResultFilter switch { "bull" => m.IsBullish, "bear" => !m.IsBullish, _ => true }).ToList();
+        // 勝率只算目前顯示的小卡，每筆依自己的方向判斷
+        protected List<PatternWinRate> WinRates => _winRates ??= ScanService.ComputeWinRatesPerMatch(FilteredMatches, State.Result?.Horizons);
+        protected int BullCount => State.Result?.Matches.Count(m => m.IsBullish) ?? 0;
+        protected int BearCount => State.Result?.Matches.Count(m => !m.IsBullish) ?? 0;
+        protected string WinRateRule => State.ResultFilter switch
+        {
+            "bull" => "多頭：上漲算勝",
+            "bear" => "空頭：下跌算勝",
+            _ => State.Result != null && State.Result.IsAllPatterns ? "多頭上漲、空頭下跌算勝" : (State.Result?.IsBullish ?? true ? "上漲算勝" : "下跌算勝")
+        };
+        private void InvalidateFilter() { _filtered = null; _winRates = null; }
+
+        protected void SetResultFilter(string filter)
+        {
+            State.ResultFilter = filter;
+            State.PageIndex = 0;
+            InvalidateFilter();
+            _cardsNeedRender = true;
+        }
+
+        protected int TotalPages => (FilteredMatches.Count + State.PageSize - 1) / State.PageSize;
+        protected List<PatternMatch> PagedMatches => FilteredMatches.Skip(State.PageIndex * State.PageSize).Take(State.PageSize).ToList();
+
+        // 右上角設定跳窗 (附圖設定、掃描選項)
+        private bool _settingsOpen;
+        protected void ToggleSettings() => _settingsOpen = !_settingsOpen;
+        protected void CloseSettings() => _settingsOpen = false;
 
         private IJSObjectReference? _jsModule;
         private bool _cardsNeedRender;
@@ -60,58 +86,42 @@ namespace StockDashboard.Components.Pages
         protected override async Task OnInitializedAsync()
         {
             Patterns = PatternRegistrations.ToList();
-            if (Patterns.All(p => p.Key != State.PatternKey)) State.PatternKey = Patterns[0].Key;
+            if (!IsAllPatterns && Patterns.All(p => p.Key != State.PatternKey)) State.PatternKey = PatternScanState.PatternKeyAll;
 
             try { Industries = await IndustryRepository.GetIndustriesAsync(); }
             catch (Exception) { Industries = new(); }
         }
 
-        // 選產業別：把該產業的全部股票代號帶入「股票清單」(之後仍可手動修改)；選回「手動輸入」不動清單
-        protected async Task OnIndustryChanged(ChangeEventArgs e)
+        // 選產業分類：記下選擇，掃描時才取該產業 (或全部產業) 的股票代號；自訂股票代號則用輸入框的清單
+        protected void OnIndustryChanged(ChangeEventArgs e) => State.IndustryCode = e.Value?.ToString() ?? string.Empty;
+
+        // 掃描要用的股票代號：自訂 = 輸入框 (允許逗號、空白、頓號分隔)；全部產業 = 每個產業別 (含 ETF) 的聯集；其他 = 該產業別
+        private async Task<List<string>> ResolveStockIdsAsync()
         {
-            State.IndustryCode = e.Value?.ToString() ?? string.Empty;
-            if (State.IndustryCode.Length == 0) return;
-            try
+            if (State.IndustryCode.Length == 0)
             {
-                var ids = await IndustryRepository.GetStockIdsByIndustryAsync(State.IndustryCode);
-                if (ids.Count > 0) State.StockIdsInput = string.Join(",", ids);
-                else State.Message = $"StockList 找不到產業別 {State.IndustryCode} 的股票";
+                return State.StockIdsInput
+                    .Split(new[] { ',', '，', '、', ' ', ';', '；' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim().ToUpperInvariant())
+                    .Distinct()
+                    .ToList();
             }
-            catch (Exception ex)
-            {
-                State.Message = $"讀取產業別失敗: {ex.Message}";
-            }
+
+            var codes = State.IndustryCode == "all" ? Industries.Select(i => i.Code).ToList() : new List<string> { State.IndustryCode };
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var code in codes)
+                foreach (var id in await IndustryRepository.GetStockIdsByIndustryAsync(code)) ids.Add(id);
+            return ids.OrderBy(i => i, StringComparer.Ordinal).ToList();
         }
 
         protected static string Num(double value) => value.ToString(CultureInfo.InvariantCulture);
 
         // ── 參數 ──
 
-        // 型態分類：只列出該方向的型態；目前的型態不在清單裡就換成清單第一個 (沒有該方向的型態時維持原樣)
-        protected void OnCategoryChanged(ChangeEventArgs e)
-        {
-            State.PatternCategory = e.Value?.ToString() ?? "all";
-            var visible = VisiblePatterns.ToList();
-            if (visible.Count > 0 && visible.All(p => p.Key != State.PatternKey))
-            {
-                State.PatternKey = visible[0].Key;
-                _previewNeedsRender = true;
-            }
-        }
-
-        // 點型態快選的標籤：選那個型態 (分類跟著對齊，清單才找得到它)
-        protected void SelectPattern(string key)
-        {
-            State.PatternKey = key;
-            var pattern = Patterns.First(p => p.Key == key);
-            if (State.PatternCategory != "all" && State.PatternCategory != (pattern.Direction == PatternDirection.Bullish ? "bull" : "bear")) State.PatternCategory = "all";
-            _previewNeedsRender = true;
-        }
-
         protected void OnPatternChanged(ChangeEventArgs e)
         {
-            State.PatternKey = e.Value?.ToString() ?? Patterns[0].Key;
-            _previewNeedsRender = true;
+            State.PatternKey = e.Value?.ToString() ?? PatternScanState.PatternKeyAll;
+            _previewNeedsRender = !IsAllPatterns;
         }
 
         protected void OnNumberInput(PatternParameter parameter, ChangeEventArgs e)
@@ -149,27 +159,41 @@ namespace StockDashboard.Components.Pages
             return false;
         }
 
+        // 自訂範圍 (型態成立日)：起日不能晚於迄日
+        private bool ValidateDateRange()
+        {
+            if (State.DateFrom.Length > 0 && State.DateTo.Length > 0 && string.CompareOrdinal(State.DateFrom, State.DateTo) > 0)
+            {
+                State.Message = "自訂範圍的起日不能晚於迄日。";
+                return false;
+            }
+            return true;
+        }
+
         protected async Task ScanAsync()
         {
-            // 允許逗號、空白、頓號分隔
-            var stockIds = State.StockIdsInput
-                .Split(new[] { ',', '，', '、', ' ', ';', '；' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim().ToUpperInvariant())
-                .Distinct()
-                .ToList();
+            if (!ValidateDateRange()) return;
+            if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
 
-            if (stockIds.Count == 0)
+            List<string> stockIds;
+            try { stockIds = await ResolveStockIdsAsync(); }
+            catch (Exception ex)
             {
-                State.Message = "請輸入至少一檔股票代號！";
+                State.Message = $"讀取產業別失敗: {ex.Message}";
                 return;
             }
 
-            if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
+            if (stockIds.Count == 0)
+            {
+                State.Message = State.IndustryCode.Length == 0 ? "請輸入至少一檔股票代號！" : "StockList 找不到這個產業分類的股票 (請先匯入 StockList 或到「API 資料更新」更新股票清單)";
+                return;
+            }
 
             // 先清掉舊的小卡 (含 ECharts 圖表)，顯示「掃描中」過場，再開始查詢
             IsScanning = true;
             State.Message = string.Empty;
             State.Result = null;
+            InvalidateFilter();
             await ClearCardChartsAsync();
             StateHasChanged();
             await Task.Delay(30);   // SQLite 查詢實際上是同步完成的，先讓出執行緒讓畫面更新
@@ -178,14 +202,20 @@ namespace StockDashboard.Components.Pages
             try
             {
                 var horizons = Horizons;
-                var result = await PatternScanService.ScanAsync(stockIds, Pattern, Values.Clone(), DaysBefore,
-                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots);
+                // 全部型態：每個型態用自己目前的參數 (在「型態」選單選單一型態調整過的值會保留)
+                var specs = IsAllPatterns
+                    ? Patterns.Select(p => (p, State.ValuesFor(p).Clone())).ToList()
+                    : new List<(ICandlePattern, PatternParameterValues)> { (Pattern, Values.Clone()) };
+                var result = await PatternScanService.ScanManyAsync(stockIds, specs, DaysBefore,
+                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots,
+                    State.DateFrom, State.DateTo);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);
 
                 State.Result = result;
                 State.PageIndex = 0;
+                InvalidateFilter();
                 _cardsNeedRender = true;
 
                 if (State.Result.StocksWithoutData.Count > 0)
@@ -196,6 +226,7 @@ namespace StockDashboard.Components.Pages
             catch (Exception ex)
             {
                 State.Result = null;
+                InvalidateFilter();
                 State.Message = $"掃描失敗: {ex.Message}";
             }
             finally
@@ -262,8 +293,11 @@ namespace StockDashboard.Components.Pages
                 if (_previewNeedsRender)
                 {
                     _previewNeedsRender = false;
-                    var example = Pattern.BuildExample(Values);
-                    await _jsModule.InvokeVoidAsync("renderPreview", "pattern-preview", example.Candles, example.SignalIndex, Pattern.BarCount);
+                    if (!IsAllPatterns)   // 全部型態沒有型態範例區塊
+                    {
+                        var example = Pattern.BuildExample(Values);
+                        await _jsModule.InvokeVoidAsync("renderPreview", "pattern-preview", example.Candles, example.SignalIndex, Pattern.BarCount);
+                    }
                 }
 
                 if (_cardsNeedRender)

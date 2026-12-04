@@ -299,3 +299,88 @@ public class VolumeRangeFilterTests
         Assert.Equal(limited.Matches.Count, limited.WinRates[0].Total + limited.Matches.Count(m => m.ReturnAfter(limited.WinRates[0].Days) == null));   // 勝率分母 = 留下來的筆數 (扣掉資料不足的)
     }
 }
+
+/// <summary>自訂範圍 (型態成立日的日期範圍) 與掃描全部型態 (多個型態合併、勝率依每筆方向)</summary>
+public class AllPatternsAndDateRangeTests
+{
+    private static readonly BullishEngulfingPattern Engulfing = new();
+    private static readonly ThreeBlackCrowsPattern Crows = new();
+
+    private static PatternScanService Create(Dictionary<string, List<StockDataPoint>> prices) =>
+        new(new FakeRepos.Price(prices), new FakeRepos.Name(new()), new FakeRepos.Inst(), new FakeRepos.Oil(), new FakeRepos.Market(), new FakeRepos.Actions());
+
+    [Theory]
+    [InlineData(null, null, true, true)]
+    [InlineData("2026-01-12", "2026-01-22", true, true)]     // 含頭尾
+    [InlineData("2026-01-13", null, false, true)]
+    [InlineData(null, "2026-01-21", true, false)]
+    [InlineData("", "", true, true)]                          // 空白 = 不限
+    [InlineData("2026-02-01", null, false, false)]
+    public void 自訂範圍_型態成立日含頭尾_空白為不限(string? from, string? to, bool first, bool second)
+    {
+        var matches = PatternScanService.FindMatches("A", FakeRepos.Series(40, 11, 21), Engulfing, K.NoTrend(Engulfing), 5, 20, dateFrom: from, dateTo: to);
+
+        Assert.Equal(first, matches.Any(m => m.SignalDate == "2026-01-12"));   // index 11
+        Assert.Equal(second, matches.Any(m => m.SignalDate == "2026-01-22"));  // index 21
+    }
+
+    [Fact]
+    public async Task 掃描_自訂範圍只留成立日在範圍內的_範圍之前的資料仍用來判斷型態_結果記錄範圍()
+    {
+        var service = Create(new() { ["A"] = FakeRepos.Series(40, 1, 11) });
+
+        var result = await service.ScanAsync(new[] { "A" }, Engulfing, K.NoTrend(Engulfing), dateFrom: "2026-01-05");
+
+        Assert.Equal(new[] { "2026-01-12" }, result.Matches.Select(m => m.SignalDate));
+        Assert.Equal(("2026-01-05", (string?)null), (result.DateFrom, result.DateTo));
+    }
+
+    [Fact]
+    public async Task 掃描全部型態_多個型態合併_每筆記錄自己的型態與方向()
+    {
+        var crows = Crows.BuildExample(PatternParameterValues.FromDefaults(Crows.Parameters));
+        var prices = new Dictionary<string, List<StockDataPoint>> { ["A"] = FakeRepos.Series(40, 11), ["B"] = crows.Candles.ToList() };
+        var service = Create(prices);
+
+        var result = await service.ScanManyAsync(new[] { "A", "B" },
+            new (ICandlePattern, PatternParameterValues)[] { (Engulfing, K.NoTrend(Engulfing)), (Crows, PatternParameterValues.FromDefaults(Crows.Parameters)) });
+
+        Assert.True(result.IsAllPatterns);
+        Assert.Equal("全部型態", result.PatternName);
+        var bull = Assert.Single(result.Matches, m => m.IsBullish);
+        Assert.Equal(("A", Engulfing.Key, Engulfing.Name), (bull.StockId, bull.PatternKey, bull.PatternName));
+        Assert.Contains(result.Matches, m => !m.IsBullish && m.StockId == "B" && m.PatternKey == Crows.Key && m.PatternName == "黑三兵");
+    }
+
+    [Fact]
+    public async Task 掃描單一型態_不算全部型態_每筆也帶型態資訊()
+    {
+        var result = await Create(new() { ["A"] = FakeRepos.Series(40, 11) }).ScanAsync(new[] { "A" }, Engulfing, K.NoTrend(Engulfing));
+
+        Assert.False(result.IsAllPatterns);
+        Assert.Equal(Engulfing.Name, result.PatternName);
+        var m = Assert.Single(result.Matches);
+        Assert.Equal((Engulfing.Key, true), (m.PatternKey, m.IsBullish));
+    }
+
+    [Fact]
+    public void 多空混合的勝率_每筆依自己的方向判斷_看多漲算勝_看空跌算勝()
+    {
+        PatternMatch M(bool bull, double r) => new() { IsBullish = bull, Returns = new() { [5] = r } };
+        // 多頭 +1 勝、多頭 -2 輸、空頭 -3 勝、空頭 +4 輸、空頭 0 輸 (剛好 0 算輸)
+        var rates = PatternScanService.ComputeWinRatesPerMatch(new[] { M(true, 1), M(true, -2), M(false, -3), M(false, 4), M(false, 0) }, new[] { 5 });
+
+        var rate = Assert.Single(rates);
+        Assert.Equal((5, 2, 5), (rate.Days, rate.Wins, rate.Total));
+    }
+
+    [Fact]
+    public void 多空混合的勝率_資料不足的不計入分母()
+    {
+        var matches = new[] { new PatternMatch { IsBullish = true, Returns = new() { [5] = null } }, new PatternMatch { IsBullish = false, Returns = new() { [5] = -1 } } };
+
+        var rate = Assert.Single(PatternScanService.ComputeWinRatesPerMatch(matches, new[] { 5 }));
+
+        Assert.Equal((1, 1), (rate.Wins, rate.Total));
+    }
+}
