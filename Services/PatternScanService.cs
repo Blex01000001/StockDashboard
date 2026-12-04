@@ -30,6 +30,13 @@ namespace StockDashboard.Services
         public static bool PassesVolume(StockDataPoint candle, long? minLots) => minLots == null || candle.Volume >= minLots.Value * SharesPerLot;
 
         /// <summary>
+        /// 自訂範圍 (型態成立日)：含頭尾，null 或空白 = 該端不限；日期為 yyyy-MM-dd，可直接用字串比較。
+        /// </summary>
+        public static bool InDateRange(string date, string? from, string? to) =>
+            (string.IsNullOrWhiteSpace(from) || string.CompareOrdinal(date, from) >= 0) &&
+            (string.IsNullOrWhiteSpace(to) || string.CompareOrdinal(date, to) <= 0);
+
+        /// <summary>
         /// 小卡要顯示型態成立後幾天：至少 20 天；有更長的觀察天數時延長到最長的那一個，
         /// 讓使用者在小卡上看得到 60 日、120 日後的走勢。
         /// </summary>
@@ -68,18 +75,30 @@ namespace StockDashboard.Services
             _oilPriceRepository = oilPriceRepository;
         }
 
-        public async Task<PatternScanResult> ScanAsync(
+        public Task<PatternScanResult> ScanAsync(
             IEnumerable<string> stockIds, ICandlePattern pattern, PatternParameterValues values,
-            int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null)
+            int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
+            string? dateFrom = null, string? dateTo = null) =>
+            ScanManyAsync(stockIds, new[] { (pattern, values) }, daysBefore, daysAfter, horizons, indicators, adjusted, minVolumeLots, dateFrom, dateTo);
+
+        public async Task<PatternScanResult> ScanManyAsync(
+            IEnumerable<string> stockIds, IReadOnlyList<(ICandlePattern Pattern, PatternParameterValues Values)> patterns,
+            int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
+            string? dateFrom = null, string? dateTo = null)
         {
+            if (patterns.Count == 0) throw new ArgumentException("至少要指定一個型態", nameof(patterns));
             var ids = stockIds.Distinct().ToList();
             var days = (horizons ?? DefaultHorizons).Where(d => d > 0).Distinct().OrderBy(d => d).ToList();
+            bool many = patterns.Count > 1;
             var result = new PatternScanResult
             {
-                PatternName = pattern.Name,
-                IsBullish = pattern.Direction == PatternDirection.Bullish,
+                PatternName = many ? "全部型態" : patterns[0].Pattern.Name,
+                IsAllPatterns = many,
+                IsBullish = patterns[0].Pattern.Direction == PatternDirection.Bullish,
                 Adjusted = adjusted,
                 MinVolumeLots = minVolumeLots,
+                DateFrom = string.IsNullOrWhiteSpace(dateFrom) ? null : dateFrom,
+                DateTo = string.IsNullOrWhiteSpace(dateTo) ? null : dateTo,
                 Horizons = days,
                 DaysBefore = daysBefore,
                 DaysAfter = daysAfter
@@ -101,7 +120,10 @@ namespace StockDashboard.Services
                     continue;
                 }
 
-                var matches = FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n);
+                // 每個型態各找一次，合併成這檔股票的結果 (同一天符合多個型態會有多張小卡)
+                var matches = new List<PatternMatch>();
+                foreach (var (pattern, values) in patterns)
+                    matches.AddRange(FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n, result.DateFrom, result.DateTo));
                 if (matches.Count > 0) result.FullCandles[stockId] = candles;
                 names.TryGetValue(stockId, out var name);
                 matches.ForEach(m => m.StockName = name);
@@ -116,12 +138,14 @@ namespace StockDashboard.Services
                 result.Matches.AddRange(matches);
             }
 
-            // 新的日期在前；同一天依代號排序
+            // 新的日期在前；同一天依代號排序，同一檔同一天再依型態順序 (OrderBy 是穩定排序，保留加入時的型態順序)
             result.Matches = result.Matches
                 .OrderByDescending(m => m.SignalDate, StringComparer.Ordinal)
                 .ThenBy(m => m.StockId, StringComparer.Ordinal)
                 .ToList();
-            result.WinRates = ComputeWinRates(result.Matches, pattern.Direction, days);
+            result.WinRates = many
+                ? ComputeWinRatesPerMatch(result.Matches, days)
+                : ComputeWinRates(result.Matches, patterns[0].Pattern.Direction, days);
             return result;
         }
 
@@ -273,7 +297,7 @@ namespace StockDashboard.Services
         public static List<PatternMatch> FindMatches(
             string stockId, IReadOnlyList<StockDataPoint> candles, ICandlePattern pattern, PatternParameterValues values,
             int daysBefore, int daysAfter, IReadOnlyList<int>? horizons = null, IndicatorSettings? indicators = null,
-            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null)
+            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null, string? dateFrom = null, string? dateTo = null)
         {
             horizons ??= DefaultHorizons;
             var matches = new List<PatternMatch>();
@@ -282,6 +306,7 @@ namespace StockDashboard.Services
             int excluded = 0;
             for (int i = pattern.BarCount - 1; i < candles.Count; i++)
             {
+                if (!InDateRange(candles[i].Date, dateFrom, dateTo)) continue;   // 自訂範圍：型態成立日不在範圍內
                 if (!pattern.IsMatch(candles, i, values)) continue;
                 if (!PassesVolume(candles[i], minVolumeLots)) { excluded++; continue; }   // 型態成立，但成交量不在範圍內
 
@@ -298,6 +323,9 @@ namespace StockDashboard.Services
                 matches.Add(new PatternMatch
                 {
                     StockId = stockId,
+                    PatternKey = pattern.Key,
+                    PatternName = pattern.Name,
+                    IsBullish = pattern.Direction == PatternDirection.Bullish,
                     SignalDate = candles[i].Date,
                     SignalIndex = i - start,
                     PatternBarCount = pattern.BarCount,
@@ -383,6 +411,22 @@ namespace StockDashboard.Services
                 return new PatternWinRate { Days = days, Total = returns.Count, Wins = returns.Count(r => sign * r > 0) };
             }).ToList();
         }
+
+        /// <summary>
+        /// 同 <see cref="ComputeWinRates"/>，但每筆依自己的方向判斷 (掃描全部型態、多空混在一起時用)。
+        /// </summary>
+        public static List<PatternWinRate> ComputeWinRatesPerMatch(IReadOnlyList<PatternMatch> matches, IEnumerable<int>? horizons = null) =>
+            (horizons ?? DefaultHorizons).Select(days =>
+            {
+                int total = 0, wins = 0;
+                foreach (var m in matches)
+                {
+                    if (m.ReturnAfter(days) is not double r) continue;
+                    total++;
+                    if ((m.IsBullish ? 1 : -1) * r > 0) wins++;
+                }
+                return new PatternWinRate { Days = days, Total = total, Wins = wins };
+            }).ToList();
 
         // 第 index 天收盤到第 index + days 天收盤的報酬 %，四捨五入到小數兩位；資料不足為 null
         private static double? ReturnAfter(IReadOnlyList<StockDataPoint> candles, int index, int days)

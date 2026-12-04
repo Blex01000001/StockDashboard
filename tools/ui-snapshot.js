@@ -31,6 +31,10 @@ const option = (name, fallback) => {
 };
 
 // ── 要擷取的畫面狀態：[名稱, 動作] ──
+// 型態掃描頁右上角「設定」跳窗 (附圖設定、掃描選項)：還沒開才點
+async function closeSettings(p) { if (await p.locator('.pop-backdrop').count()) await p.click('.pop-backdrop', { position: { x: 5, y: 5 } }); await p.waitForTimeout(300); }
+async function openSettings(p) { if (!(await p.locator('.settings-pop').count())) await p.click('.settings-btn'); await p.waitForTimeout(300); }
+
 const STATES = [
   // 側邊欄狀態 (原本借用 /stock-query 頁面，該頁已刪除，改用 /stock-update)
   ['n_init', async p => { await go(p, 'stock-update'); }],
@@ -53,10 +57,11 @@ const STATES = [
   ['m_focus', async p => { await p.focus('.dashboard-panel select'); }],
   ['e_init', async p => { await go(p, 'chart-events'); }],
   ['u_init', async p => { await go(p, 'stock-update'); }],
-  ['u_error', async p => { const c = p.locator('.card-box').nth(0); await c.locator('input').fill(''); await c.locator('button').click(); await p.waitForTimeout(600); }],
+  ['u_error', async p => { const c = p.locator('.card-box:has(input[type=text])').first(); await c.locator('input[type=text]').first().fill(''); await c.locator('button').click(); await p.waitForTimeout(600); }],
   ['u_finmind_error', async p => { const c = p.locator('.card-box', { hasText: '三大法人（個股' }); await c.locator('input[type=text]').fill(''); await c.locator('button').first().click(); await p.waitForTimeout(600); }],
   ['p_init', async p => { await go(p, 'pattern-scan'); }],
-  ['p_param', async p => { await p.locator('label.param:has-text("當天實體") input').fill('3'); await p.waitForTimeout(500); }],
+  // 型態預設是「全部型態」(沒有參數區塊)：先選單一型態再調參數
+  ['p_param', async p => { await p.selectOption('.pattern-select', 'bullish-engulfing'); await p.waitForTimeout(500); await p.locator('label.param:has-text("當天實體") input').fill('3'); await p.waitForTimeout(500); }],
   ['p_result', async p => { await p.locator('label.param:has-text("當天實體") input').fill('1'); await p.fill('.stock-list-input', '2330,0050'); await p.click('.scan-btn'); await p.waitForTimeout(2000); }],
   ['p_page2', async p => { const next = p.locator('.pager button').last(); if (await next.count()) { await next.click(); await p.waitForTimeout(1500); } }],
   // 用側邊欄切換 (不可用 page.goto：整頁重新載入會建立新連線，畫面狀態本來就會重置)
@@ -64,19 +69,21 @@ const STATES = [
   ['p_star', async p => { await p.selectOption('.pattern-select', 'morning-star'); await p.waitForTimeout(800); }],
   ['p_soldiers', async p => { await p.selectOption('.pattern-select', 'three-white-soldiers'); await p.waitForTimeout(500); await p.click('.scan-btn'); await p.waitForTimeout(2000); }],
   ['p_crows', async p => { await p.selectOption('.pattern-select', 'three-black-crows'); await p.waitForTimeout(500); await p.click('.scan-btn'); await p.waitForTimeout(2000); }],
-  ['p_horizon', async p => { await p.selectOption('.pattern-select', 'bullish-engulfing'); await p.fill('.extra-horizon-input', '60,120'); await p.locator('.extra-horizon-input').blur(); await p.click('.scan-btn'); await p.waitForTimeout(2000); }],
-  ['p_ma', async p => { await p.uncheck('.ma-toggle:has-text("60") input'); await p.check('.ma-toggle:has-text("120") input'); await p.waitForTimeout(800); }],
-  ['p_macd', async p => { await p.locator('.sub-toggle', { hasText: 'MACD' }).locator('input').check(); await p.waitForTimeout(1000); }],
-  ['p_kd', async p => { await p.locator('.sub-toggle', { hasText: 'KD' }).locator('input').check(); await p.waitForTimeout(1000); }],
-  ['p_rsi', async p => { await p.locator('.sub-toggle', { hasText: 'RSI' }).locator('input').check(); await p.waitForTimeout(1000); }],
+  ['p_horizon', async p => { await p.selectOption('.pattern-select', 'bullish-engulfing'); await openSettings(p); await p.fill('.extra-horizon-input', '60,120'); await p.locator('.extra-horizon-input').blur(); await closeSettings(p); await p.click('.scan-btn'); await p.waitForTimeout(2000); }],
+  // 附圖／均線設定在右上角「設定」跳窗 (開著不關；要點結果小卡前由 p_link 關掉)
+  ['p_ma', async p => { await openSettings(p); await p.uncheck('.ma-toggle:has-text("60") input'); await p.check('.ma-toggle:has-text("120") input'); await p.waitForTimeout(800); }],
+  ['p_macd', async p => { await openSettings(p); await p.locator('.sub-toggle', { hasText: 'MACD' }).locator('input').check(); await p.waitForTimeout(1000); }],
+  ['p_kd', async p => { await openSettings(p); await p.locator('.sub-toggle', { hasText: 'KD' }).locator('input').check(); await p.waitForTimeout(1000); }],
+  ['p_rsi', async p => { await openSettings(p); await p.locator('.sub-toggle', { hasText: 'RSI' }).locator('input').check(); await p.waitForTimeout(1000); }],
   // 三大法人附圖：2330 有資料、0050 沒有 (顯示提示)；先關掉 MACD/KD/RSI 讓小卡不會太高
   ['p_inst', async p => {
+    await openSettings(p);
     for (const name of ['MACD', 'KD', 'RSI']) await p.locator('.sub-toggle', { hasText: name }).locator('input').uncheck();
     for (const name of ['三大法人', '外資', '投信', '自營商']) await p.locator('.sub-toggle', { hasText: name }).locator('input').check();
     await p.waitForTimeout(1200);
   }],
   // 小卡的「技術圖表」連結：開啟技術圖表並標示型態成立日
-  ['p_link', async p => { await p.locator('.chart-link').first().click(); await p.waitForTimeout(2000); }],
+  ['p_link', async p => { await closeSettings(p); await p.locator('.chart-link').first().click(); await p.waitForTimeout(2000); }],
   ['x_404', async p => { await go(p, 'not-exist-page'); }],
 ];
 

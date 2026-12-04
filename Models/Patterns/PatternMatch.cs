@@ -7,6 +7,11 @@ namespace StockDashboard.Models.Patterns
     {
         public string StockId { get; set; } = string.Empty;
 
+        // 符合的型態 (掃描「全部型態」時，同一張結果清單會有不同型態)：代號、中文名稱、方向 (true = 多頭)
+        public string PatternKey { get; set; } = string.Empty;
+        public string PatternName { get; set; } = string.Empty;
+        public bool IsBullish { get; set; } = true;
+
         // 圖卡標題用的名稱；查無時為 null
         public string? StockName { get; set; }
 
@@ -122,11 +127,18 @@ namespace StockDashboard.Models.Patterns
     /// </summary>
     public class PatternScanResult
     {
-        // 掃描的型態名稱 (顯示用)
+        // 掃描的型態名稱 (顯示用；掃描全部型態時為「全部型態」)
         public string PatternName { get; set; } = string.Empty;
 
-        // true：看多型態 (之後上漲算勝)；false：看空型態 (之後下跌算勝)
+        // true：這次掃描了多個型態 (全部型態)，多空混在同一份結果，勝率依每筆自己的方向算
+        public bool IsAllPatterns { get; set; }
+
+        // true：看多型態 (之後上漲算勝)；false：看空型態 (之後下跌算勝)；掃描全部型態時以每筆的 IsBullish 為準
         public bool IsBullish { get; set; } = true;
+
+        // 型態成立日的範圍 (含頭尾；yyyy-MM-dd，null = 不限)
+        public string? DateFrom { get; set; }
+        public string? DateTo { get; set; }
 
         // true：這次掃描用還原股價 (顯示用，技術圖表連結也會帶入)
         public bool Adjusted { get; set; }
