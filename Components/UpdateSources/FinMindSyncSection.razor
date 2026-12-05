@@ -1,4 +1,4 @@
-@* FinMind：個股多年三大法人、除權除息 *@
+@* FinMind：個股多年三大法人、上櫃日線補資料、除權除息 *@
 <section class="source-group">
     <div class="source-header">
         <span class="source-name">📦 FinMind</span>
@@ -58,6 +58,39 @@
             {
                 <div class="status-box @(FinMindIsError ? "error" : "success")">
                     @FinMindStatusMessage
+                </div>
+            }
+        </div>
+
+        <div class="card-box card-wide">
+            <h3 class="card-title">📈 上櫃日線補資料</h3>
+            <div class="api-url">
+                <code>api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice</code>
+            </div>
+            <p class="description">
+                證交所查不到上櫃股票（或已轉上櫃的股票）時用。每檔 1 個請求，只補資料庫「最後一天之後」的日線（不覆蓋既有資料）；
+                資料庫沒有該檔時從 1994-10-01 抓到今天。價格為原始價（未還原），寫入 <code class="code-tag">StockDailyPrice</code>。
+            </p>
+
+            <div class="form-group">
+                <label>股票代號（可多檔，以逗號分隔）</label>
+                <div class="search-box-container">
+                    <input type="text" @bind="PriceStockIds" placeholder="例如: 6423" class="dark-input" disabled="@IsSyncingPrice" />
+                    @if (IsSyncingPrice)
+                    {
+                        <button @onclick="StopPriceSync" class="action-btn stop-btn">⏹ 停止</button>
+                    }
+                    else
+                    {
+                        <button @onclick="SyncPrices" class="action-btn">🔄 補上櫃日線</button>
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(PriceStatusMessage))
+            {
+                <div class="status-box @(PriceIsError ? "error" : "success")">
+                    @PriceStatusMessage
                 </div>
             }
         </div>

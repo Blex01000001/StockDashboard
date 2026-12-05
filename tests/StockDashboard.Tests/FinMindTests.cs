@@ -203,3 +203,107 @@ public class FinMindSyncServiceTests : IDisposable
         public void Report(FinMindSyncProgress value) => onReport(value);
     }
 }
+
+public class FinMindPriceTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+    private static readonly DateTime Today = new(2026, 2, 6);
+
+    [Fact]
+    public async Task 上櫃日線_欄位對應_跨轉櫃日連續()
+    {
+        var handler = FakeHttpHandler.Always(Fixtures.Read("finmind_price_6423.json"));
+        var rows = await new FinMindPriceApiClient(new HttpClient(handler)).GetDailyPricesAsync("6423", new DateTime(2026, 1, 15), new DateTime(2026, 2, 5));
+
+        Assert.Equal(16, rows.Count);
+        Assert.Equal("2026-01-15", rows[0].TradeDate);
+        Assert.Equal("2026-02-05", rows[^1].TradeDate);
+        Assert.Contains(rows, r => r.TradeDate == "2026-01-21");
+        Assert.Contains(rows, r => r.TradeDate == "2026-01-22");   // 轉上櫃日
+
+        var first = rows[0];
+        Assert.Equal(("6423", 60637L, 5100356L), (first.StockId, first.Volume!.Value, first.Amount!.Value));
+        Assert.Equal((83.6, 84.9, 82.6, 84.5), (first.OpenPrice!.Value, first.HighPrice!.Value, first.LowPrice!.Value, first.ClosePrice!.Value));
+        Assert.Equal((0.5, 83), (first.PriceChange!.Value, first.TradeCount!.Value));
+        Assert.Equal(-1.3, rows[1].PriceChange);   // 漲跌價差有正負
+
+        var url = handler.Requests.Single().ToString();
+        Assert.Contains("dataset=TaiwanStockPrice", url);
+        Assert.Contains("data_id=6423", url);
+    }
+
+    [Fact]
+    public void 沒有成交的日子略過_價格0視為沒有資料()
+    {
+        var json = """
+            [{"date":"2026-01-02","stock_id":"1","Trading_Volume":0,"Trading_money":0,"open":0,"max":0,"min":0,"close":0,"spread":0,"Trading_turnover":0},
+             {"date":"2026-01-03","stock_id":"1","Trading_Volume":10,"Trading_money":100,"open":0,"max":10.5,"min":9.5,"close":10,"spread":0,"Trading_turnover":1}]
+            """;
+        var rows = FinMindPriceApiClient.Parse("1", JsonDocument.Parse(json).RootElement.EnumerateArray().ToList());
+        var row = Assert.Single(rows);
+        Assert.Equal("2026-01-03", row.TradeDate);
+        Assert.Null(row.OpenPrice);
+        Assert.Equal(10, row.ClosePrice);
+    }
+
+    private sealed class FakePriceApi : IFinMindPriceApiClient
+    {
+        public List<string> Calls { get; } = new();
+        public string? BanOn { get; set; }
+
+        public Task<List<StockDailyPriceEntity>> GetDailyPricesAsync(string stockId, DateTime from, DateTime to, CancellationToken ct = default)
+        {
+            Calls.Add($"{stockId} {from:yyyy-MM-dd}~{to:yyyy-MM-dd}");
+            if (BanOn == stockId) throw new FinMindBlockedException("FinMind 已封鎖此 IP（ip banned）");
+            return Task.FromResult(new List<StockDailyPriceEntity>
+            {
+                new() { StockId = stockId, TradeDate = "2026-02-05", Volume = 1, ClosePrice = 83, OpenPrice = 83, HighPrice = 83, LowPrice = 83 }
+            });
+        }
+    }
+
+    private async Task<(StockPriceRepository, FakePriceApi)> InitAsync()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        return (new StockPriceRepository(_db.Configuration), new FakePriceApi());
+    }
+
+    private static FinMindPriceSyncService Service(FakePriceApi api, StockPriceRepository repo) => new(api, repo, repo, 0, () => Today);
+
+    [Fact]
+    public void 起始日()
+    {
+        Assert.Equal(new DateTime(1994, 10, 1), FinMindPriceSyncService.StartDate(null));
+        Assert.Equal(new DateTime(2026, 1, 22), FinMindPriceSyncService.StartDate("2026-01-21"));
+    }
+
+    [Fact]
+    public async Task 只補資料庫最後一天之後_已是最新不發請求()
+    {
+        var (repo, api) = await InitAsync();
+        await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "6423", TradeDate = "2026-01-21", Volume = 1, ClosePrice = 85.9 } });
+        await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "2330", TradeDate = "2026-02-06", Volume = 1, ClosePrice = 1000 } });
+
+        var result = await Service(api, repo).SyncAsync(new[] { "6423", "2330", "7777" }, null, default);
+
+        Assert.Equal(new[] { "6423 2026-01-22~2026-02-06", "7777 1994-10-01~2026-02-06" }, api.Calls);
+        Assert.Equal((3, 1, 2, 2), (result.StocksDone, result.StocksUpToDate, result.Requests, result.RowsWritten));
+        Assert.Null(result.Error);
+        Assert.Equal(2, (await repo.GetHistoricalPricesAsync("6423", "2026-01-01", "2026-12-31")).Count());
+    }
+
+    [Fact]
+    public async Task 被封鎖立即停止()
+    {
+        var (repo, api) = await InitAsync();
+        api.BanOn = "6423";
+
+        var result = await Service(api, repo).SyncAsync(new[] { "6423", "7777" }, null, default);
+
+        Assert.True(result.Blocked);
+        Assert.NotNull(result.Error);
+        Assert.Single(api.Calls);
+        Assert.Equal(0, result.StocksDone);
+    }
+}

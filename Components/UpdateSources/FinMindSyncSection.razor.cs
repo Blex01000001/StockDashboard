@@ -13,6 +13,7 @@ namespace StockDashboard.Components.UpdateSources
     {
         [Inject] private IInstitutionalRepository InstitutionalRepository { get; set; } = default!;
         [Inject] private IFinMindSyncService FinMindSync { get; set; } = default!;
+        [Inject] private IFinMindPriceSyncService PriceSync { get; set; } = default!;
         [Inject] private IStockCorporateActionSyncService ActionSync { get; set; } = default!;
         [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
         [Inject] private IIndustryRepository IndustryRepository { get; set; } = default!;
@@ -30,6 +31,13 @@ namespace StockDashboard.Components.UpdateSources
         public bool FinMindIsError { get; set; } = false;
         private CancellationTokenSource? _finMindCts;
         private CancellationTokenSource? _actionCts;
+        private CancellationTokenSource? _priceCts;
+
+        // ── FinMind 上櫃日線補資料 ──
+        public string PriceStockIds { get; set; } = string.Empty;
+        public bool IsSyncingPrice { get; set; } = false;
+        public string PriceStatusMessage { get; set; } = string.Empty;
+        public bool PriceIsError { get; set; } = false;
 
         // ── FinMind 除權除息 (還原股價用) ──
         public string ActionStockIds { get; set; } = string.Empty;
@@ -51,6 +59,7 @@ namespace StockDashboard.Components.UpdateSources
             // 離開頁面時停止同步 (同步中的頁面元件已銷毀，進度無處顯示)
             _finMindCts?.Cancel();
             _actionCts?.Cancel();
+            _priceCts?.Cancel();
         }
 
         private Task<bool> ConfirmStopAsync(string what, string note) => SyncUi.ConfirmStopAsync(JS, what, note);
@@ -75,6 +84,72 @@ namespace StockDashboard.Components.UpdateSources
         {
             try { ActionSummary = await ActionRepository.GetSummaryAsync(); }
             catch (Exception) { ActionSummary = null; }
+        }
+
+        /// <summary>用 FinMind 逐檔補日線 (上櫃股票證交所查不到時用)；IP 被封鎖或達上限時立即停止</summary>
+        public async Task SyncPrices()
+        {
+            if (IsSyncingPrice) return;
+
+            var stockIds = StockIdParser.Parse(PriceStockIds);
+            if (stockIds.Count == 0)
+            {
+                SetPriceStatus("請輸入至少一檔股票代號！", true);
+                return;
+            }
+
+            IsSyncingPrice = true;
+            _priceCts = new CancellationTokenSource();
+            SetPriceStatus($"準備同步 {stockIds.Count} 檔...", false);
+            var progress = new SyncUi.Progress<FinMindPriceSyncProgress>(p => SetPriceStatus($"[{p.Done}/{p.Total}] {p.Message}", false));
+
+            try
+            {
+                var result = await PriceSync.SyncAsync(stockIds, progress, _priceCts.Token);
+
+                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔、寫入 {result.RowsWritten} 筆，向 FinMind 請求 {result.Requests} 次"
+                    + (result.StocksUpToDate > 0 ? $"（{result.StocksUpToDate} 檔已是最新）" : "")
+                    + (result.StocksWithoutData > 0 ? $"（{result.StocksWithoutData} 檔 FinMind 沒有新資料，請確認代號）" : "")
+                    + "。";
+                if (result.Error != null)
+                {
+                    string retry = result.Blocked ? "" : "已完成的股票都已存入，稍後再按一次同步即可。";
+                    SetPriceStatus($"同步中斷：{result.Error}。{retry}{summary}", true);
+                }
+                else if (result.Cancelled)
+                {
+                    SetPriceStatus($"已停止。{summary}", false);
+                }
+                else
+                {
+                    SetPriceStatus($"上櫃日線補資料完成。{summary}", result.StocksWithoutData == stockIds.Count);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetPriceStatus($"上櫃日線同步失敗: {ex.Message}", true);
+            }
+            finally
+            {
+                IsSyncingPrice = false;
+                _priceCts.Dispose();
+                _priceCts = null;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+        public async Task StopPriceSync()
+        {
+            if (!await ConfirmStopAsync("上櫃日線同步", "再按一次同步即可接著跑")) return;
+            _priceCts?.Cancel();
+            SetPriceStatus("正在停止...", false);
+        }
+
+        private void SetPriceStatus(string msg, bool isError)
+        {
+            PriceStatusMessage = msg;
+            PriceIsError = isError;
+            InvokeAsync(StateHasChanged);
         }
 
         /// <summary>用 FinMind 逐檔下載除權除息結果表 (還原股價用)；IP 被封鎖或達上限時立即停止</summary>

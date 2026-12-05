@@ -48,6 +48,7 @@
 | `Services/InstitutionalSyncService.cs` | 三大法人逐日同步（T86 買賣超＋MI_QFIIS 外資持股），寫入 `InstitutionalDaily`、記錄 `InstitutionalSyncLog` | |
 | `Services/FinMindApiClient.cs` | FinMind API（匿名、無 Token）：個股三大法人買賣超（每日多列合併）、外資持股；`ip banned`／402 丟 `FinMindBlockedException` | FinMind 格式改變時 |
 | `Services/FinMindSyncService.cs` | FinMind 逐檔同步，寫入 `InstitutionalDaily`、記錄 `FinMindSyncLog` | |
+| `Services/FinMindPriceApiClient.cs`／`FinMindPriceSyncService.cs` | FinMind `TaiwanStockPrice` 日線（含上櫃）：欄位對應 `StockDailyPrice`；同步只補資料庫最後一天之後，每檔 1 個請求 | FinMind 格式改變、上櫃補資料行為 |
 | `Services/OilPriceApiClient.cs` | oilpriceapi.com：Brent `past_year`（每天一筆當日均價 `daily_average`）；API Key 來自 `OilPrice:ApiKey`（錯誤訊息不可含 Key） | oilpriceapi 格式改變時 |
 | `Services/YahooOilSyncService.cs` | Yahoo Brent 期貨 `BZ=F` 同步（暫時的比較用）：借用 `IMarketIndexApiClient` 一次取回 2007-07-30 起的日線，只存**收盤價**到 `OilPriceDaily`（代號 `BRENT_YAHOO_BZF`，與 oilpriceapi 的 `BRENT_CRUDE_USD` 分開） | |
 | `Services/OilPriceSyncService.cs` | 原油同步：一次請求寫入 `OilPriceDaily`（同日覆蓋，舊資料不刪） | |

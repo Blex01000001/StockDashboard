@@ -35,6 +35,13 @@ builder.Services.AddHttpClient<IFinMindApiClient, FinMindApiClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(60);   // 一次回傳十幾年資料，給長一點
 });
 
+// ── 外部 API：FinMind 個股日線 (上櫃股票證交所查不到時補用；匿名使用) ──
+builder.Services.AddHttpClient<IFinMindPriceApiClient, FinMindPriceApiClient>(client =>
+{
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+
 // ── 外部 API：FinMind 除權除息結果表 (還原股價用；匿名使用) ──
 builder.Services.AddHttpClient<IStockCorporateActionApiClient, FinMindCorporateActionApiClient>(client =>
 {
@@ -83,6 +90,7 @@ builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();         
 builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>();   // 單例：關閉頁面也繼續跑
 builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
+builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IOilPriceSyncService, OilPriceSyncService>();
 builder.Services.AddScoped<IMarketIndexSyncService, MarketIndexSyncService>();
 builder.Services.AddScoped<IYahooOilSyncService, YahooOilSyncService>();

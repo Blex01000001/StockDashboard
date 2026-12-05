@@ -379,7 +379,7 @@ namespace StockDashboard.Components.UpdateSources
                     }
                     else
                     {
-                        alertMsg = $"證交所沒有 {stockId} 在這段期間的交易資料。請確認代號正確，且為上市股票 / ETF（上櫃股票目前查不到）。";
+                        alertMsg = $"證交所沒有 {stockId} 在這段期間的交易資料。請確認代號正確。若是上櫃股票（或已轉上櫃），證交所查不到，請改用 FinMind 區塊的「上櫃日線補資料」。";
                     }
                     SetStatus(alertMsg, true);
                     return;
@@ -388,7 +388,7 @@ namespace StockDashboard.Components.UpdateSources
                 string finalStatus = $"全部更新程序結束。成功撈取 {result.SuccessMonths} 個月份，共更新 {result.RowsWritten} 筆 K 線資料至 SQLite。";
                 if (result.Broken)
                 {
-                    finalStatus += $" (註: 因連續 {PriceSyncService.MaxConsecutiveEmpty} 次無資料，已提前終止歷史追溯)";
+                    finalStatus += $" (註: 因連續 {PriceSyncService.MaxConsecutiveEmpty} 次無資料，已提前終止歷史追溯；若這檔已轉上櫃或下市，較新的資料請用 FinMind 區塊的「上櫃日線補資料」)";
                 }
                 if (result.LastError != null)
                 {
