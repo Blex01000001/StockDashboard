@@ -78,13 +78,13 @@ namespace StockDashboard.Services
         public Task<PatternScanResult> ScanAsync(
             IEnumerable<string> stockIds, ICandlePattern pattern, PatternParameterValues values,
             int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
-            string? dateFrom = null, string? dateTo = null, int? recentDays = null) =>
-            ScanManyAsync(stockIds, new[] { (pattern, values) }, daysBefore, daysAfter, horizons, indicators, adjusted, minVolumeLots, dateFrom, dateTo, recentDays);
+            string? dateFrom = null, string? dateTo = null, int? recentDays = null, TechnicalConditions? technical = null) =>
+            ScanManyAsync(stockIds, new[] { (pattern, values) }, daysBefore, daysAfter, horizons, indicators, adjusted, minVolumeLots, dateFrom, dateTo, recentDays, technical);
 
         public async Task<PatternScanResult> ScanManyAsync(
             IEnumerable<string> stockIds, IReadOnlyList<(ICandlePattern Pattern, PatternParameterValues Values)> patterns,
             int daysBefore = 10, int daysAfter = 20, IEnumerable<int>? horizons = null, IndicatorSettings? indicators = null, bool adjusted = false, long? minVolumeLots = null,
-            string? dateFrom = null, string? dateTo = null, int? recentDays = null)
+            string? dateFrom = null, string? dateTo = null, int? recentDays = null, TechnicalConditions? technical = null)
         {
             if (patterns.Count == 0) throw new ArgumentException("至少要指定一個型態", nameof(patterns));
             var ids = stockIds.Distinct().ToList();
@@ -97,6 +97,7 @@ namespace StockDashboard.Services
                 IsBullish = patterns[0].Pattern.Direction == PatternDirection.Bullish,
                 Adjusted = adjusted,
                 MinVolumeLots = minVolumeLots,
+                TechnicalText = technical?.Describe() ?? string.Empty,
                 DateFrom = string.IsNullOrWhiteSpace(dateFrom) ? null : dateFrom,
                 DateTo = string.IsNullOrWhiteSpace(dateTo) ? null : dateTo,
                 Horizons = days,
@@ -120,10 +121,12 @@ namespace StockDashboard.Services
                     continue;
                 }
 
+                // 技術條件：整檔股票只算一次指標，每個型態共用
+                var technicalFilter = technical?.BuildFilter(candles, indicators ?? new IndicatorSettings());
                 // 每個型態各找一次，合併成這檔股票的結果 (同一天符合多個型態會有多張小卡)
                 var matches = new List<PatternMatch>();
                 foreach (var (pattern, values) in patterns)
-                    matches.AddRange(FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n, result.DateFrom, result.DateTo, recentDays));
+                    matches.AddRange(FindMatches(stockId, candles, pattern, values, daysBefore, daysAfter, days, indicators, minVolumeLots, n => result.ExcludedByVolume += n, result.DateFrom, result.DateTo, recentDays, technicalFilter, n => result.ExcludedByTechnical += n));
                 if (matches.Count > 0) result.FullCandles[stockId] = candles;
                 names.TryGetValue(stockId, out var name);
                 matches.ForEach(m => m.StockName = name);
@@ -297,22 +300,25 @@ namespace StockDashboard.Services
         public static List<PatternMatch> FindMatches(
             string stockId, IReadOnlyList<StockDataPoint> candles, ICandlePattern pattern, PatternParameterValues values,
             int daysBefore, int daysAfter, IReadOnlyList<int>? horizons = null, IndicatorSettings? indicators = null,
-            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null, string? dateFrom = null, string? dateTo = null, int? recentDays = null)
+            long? minVolumeLots = null, Action<int>? onExcludedByVolume = null, string? dateFrom = null, string? dateTo = null, int? recentDays = null,
+            Func<int, bool>? technicalFilter = null, Action<int>? onExcludedByTechnical = null)
         {
             horizons ??= DefaultHorizons;
             var matches = new List<PatternMatch>();
             if (candles.Count < pattern.BarCount) return matches;
 
-            int excluded = 0;
+            int excluded = 0, excludedTechnical = 0;
             int firstIndex = recentDays is int n ? Math.Max(0, candles.Count - n) : 0;   // 近 N 個交易日：只看最後 N 根的型態成立日
             for (int i = Math.Max(pattern.BarCount - 1, firstIndex); i < candles.Count; i++)
             {
                 if (!InDateRange(candles[i].Date, dateFrom, dateTo)) continue;   // 自訂範圍：型態成立日不在範圍內
                 if (!pattern.IsMatch(candles, i, values)) continue;
                 if (!PassesVolume(candles[i], minVolumeLots)) { excluded++; continue; }   // 型態成立，但成交量不在範圍內
+                if (technicalFilter != null && !technicalFilter(i)) { excludedTechnical++; continue; }   // 型態成立，但技術條件不符
 
-                int start = Math.Max(0, i - daysBefore);
+                // 小卡固定 daysBefore + 1 + daysAfter 根：型態成立在最近幾天、之後的 K 棒不夠時，往前多補 (往前也沒資料就算了)
                 int end = Math.Min(candles.Count - 1, i + daysAfter);
+                int start = Math.Max(0, Math.Min(i - daysBefore, end - (daysBefore + daysAfter)));
 
                 var window = new List<PatternCandle>();
                 for (int k = start; k <= end; k++)
@@ -338,6 +344,7 @@ namespace StockDashboard.Services
             }
 
             onExcludedByVolume?.Invoke(excluded);
+            onExcludedByTechnical?.Invoke(excludedTechnical);
             ApplyIndicators(matches, candles, indicators ?? new IndicatorSettings());
             return matches;
         }

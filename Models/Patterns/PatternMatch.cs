@@ -147,6 +147,10 @@ namespace StockDashboard.Models.Patterns
         public long? MinVolumeLots { get; set; }
         public int ExcludedByVolume { get; set; }
 
+        // 技術條件摘要 (空字串 = 沒有條件) 與因此被排除的筆數 (型態成立 (且成交量達標) 但指標條件不符)
+        public string TechnicalText { get; set; } = string.Empty;
+        public int ExcludedByTechnical { get; set; }
+
         // 小卡顯示型態成立日前 / 後幾天
         public int DaysBefore { get; set; }
         public int DaysAfter { get; set; }

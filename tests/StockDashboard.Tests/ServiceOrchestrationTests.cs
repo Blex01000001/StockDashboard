@@ -397,3 +397,151 @@ public class AllPatternsAndDateRangeTests
         Assert.Equal((1, 1), (rate.Wins, rate.Total));
     }
 }
+
+/// <summary>技術條件 (均線多頭排列、RSI 範圍、MACD 柱狀圖、KD 黃金交叉)：依型態成立當天的指標值過濾</summary>
+public class TechnicalConditionsTests
+{
+    private static List<StockDataPoint> Candles(IEnumerable<double> closes) =>
+        closes.Select((c, i) => new StockDataPoint
+        {
+            Date = new DateTime(2026, 1, 1).AddDays(i).ToString("yyyy-MM-dd"), Open = c, High = c + 1, Low = c - 1, Close = c, Volume = 1000
+        }).ToList();
+
+    private static IEnumerable<double> Rising(int n) => Enumerable.Range(0, n).Select(i => 100.0 + i);
+    private static IEnumerable<double> Falling(int n) => Enumerable.Range(0, n).Select(i => 300.0 - i);
+    // 先跌後漲再跌：會出現 MACD 由負轉正與 KD 黃金交叉
+    private static IEnumerable<double> Wave() =>
+        Enumerable.Range(0, 60).Select(i => 200.0 - i).Concat(Enumerable.Range(0, 60).Select(i => 141.0 + i)).Concat(Enumerable.Range(0, 40).Select(i => 200.0 - i));
+
+    private static readonly IndicatorSettings Settings = new();
+
+    [Fact]
+    public void 沒有條件時不過濾()
+    {
+        var c = new TechnicalConditions();
+
+        Assert.True(c.IsEmpty);
+        Assert.Null(c.BuildFilter(Candles(Rising(100)), Settings));
+        Assert.Equal(string.Empty, c.Describe());
+        Assert.True(new TechnicalConditions { MaOrder = new[] { 5 } }.IsEmpty);   // 只有一條均線無法排列
+    }
+
+    [Fact]
+    public void 均線多頭排列_短均線嚴格大於長均線_暖機期不足視為不符合()
+    {
+        var up = new TechnicalConditions { MaOrder = new[] { 5, 20, 60 } }.BuildFilter(Candles(Rising(100)), Settings)!;
+        var down = new TechnicalConditions { MaOrder = new[] { 5, 20, 60 } }.BuildFilter(Candles(Falling(100)), Settings)!;
+
+        Assert.True(up(99));
+        Assert.False(up(30));      // MA60 還沒有值
+        Assert.False(down(99));
+        Assert.False(new TechnicalConditions { MaOrder = new[] { 5, 20 } }.BuildFilter(Candles(Enumerable.Repeat(100.0, 50)), Settings)!(49));   // 持平：不是嚴格大於
+    }
+
+    [Theory]
+    [InlineData(30.0, 70.0)]
+    [InlineData(70.0, null)]
+    [InlineData(null, 30.0)]
+    public void RSI範圍_含邊界_沒有值不符合(double? min, double? max)
+    {
+        var candles = Candles(Wave());
+        var rsi = TechnicalIndicators.Rsi(candles.Select(c => c.Close).ToList(), Settings.RsiSlow);
+        var filter = new TechnicalConditions { RsiMin = min, RsiMax = max }.BuildFilter(candles, Settings)!;
+
+        for (int i = 0; i < candles.Count; i++)
+            Assert.Equal(rsi[i] is double v && (min == null || v >= min) && (max == null || v <= max), filter(i));
+        Assert.Contains(Enumerable.Range(0, candles.Count), i => filter(i));
+    }
+
+    [Fact]
+    public void RSI範圍_剛好等於邊界算符合()
+    {
+        var candles = Candles(Wave());
+        var rsi = TechnicalIndicators.Rsi(candles.Select(c => c.Close).ToList(), Settings.RsiSlow);
+        int i = Array.FindIndex(rsi, v => v != null);
+
+        Assert.True(new TechnicalConditions { RsiMin = rsi[i], RsiMax = rsi[i] }.BuildFilter(candles, Settings)!(i));
+    }
+
+    [Fact]
+    public void MACD柱狀圖_正值負值由負轉正()
+    {
+        var candles = Candles(Wave());
+        var osc = TechnicalIndicators.Macd(candles.Select(c => c.Close).ToList(), 12, 26, 9).Histogram;
+        var pos = new TechnicalConditions { Macd = MacdCondition.Positive }.BuildFilter(candles, Settings)!;
+        var neg = new TechnicalConditions { Macd = MacdCondition.Negative }.BuildFilter(candles, Settings)!;
+        var cross = new TechnicalConditions { Macd = MacdCondition.CrossUp }.BuildFilter(candles, Settings)!;
+
+        for (int i = 0; i < candles.Count; i++)
+        {
+            Assert.Equal(osc[i] is double a && a > 0, pos(i));
+            Assert.Equal(osc[i] is double b && b < 0, neg(i));
+            Assert.Equal(i > 0 && osc[i] is double n && osc[i - 1] is double p && p <= 0 && n > 0, cross(i));
+        }
+        Assert.Contains(Enumerable.Range(0, candles.Count), i => cross(i));   // 這組資料真的有由負轉正
+        Assert.Contains(Enumerable.Range(0, candles.Count), i => pos(i));
+        Assert.Contains(Enumerable.Range(0, candles.Count), i => neg(i));
+    }
+
+    [Fact]
+    public void KD黃金交叉_近N天內含當天發生過_1天只看當天()
+    {
+        var candles = Candles(Wave());
+        var (k, d) = TechnicalIndicators.Kd(candles.Select(c => c.High).ToList(), candles.Select(c => c.Low).ToList(), candles.Select(c => c.Close).ToList(), 9, 3, 3);
+        bool Cross(int t) => t > 0 && k[t] is double kn && d[t] is double dn && k[t - 1] is double kp && d[t - 1] is double dp && kp <= dp && kn > dn;
+        var today = new TechnicalConditions { KdCrossDays = 1 }.BuildFilter(candles, Settings)!;
+        var recent3 = new TechnicalConditions { KdCrossDays = 3 }.BuildFilter(candles, Settings)!;
+        var recent5 = new TechnicalConditions { KdCrossDays = 5 }.BuildFilter(candles, Settings)!;
+
+        for (int i = 0; i < candles.Count; i++)
+        {
+            Assert.Equal(Cross(i), today(i));
+            Assert.Equal(Enumerable.Range(Math.Max(1, i - 2), i - Math.Max(1, i - 2) + 1).Any(Cross), recent3(i));
+            Assert.Equal(Enumerable.Range(Math.Max(1, i - 4), i - Math.Max(1, i - 4) + 1).Any(Cross), recent5(i));
+        }
+        int cross = Enumerable.Range(1, candles.Count - 1).First(Cross);
+        Assert.False(today(cross + 1));
+        Assert.True(recent3(cross + 2));    // 前 2 天交叉：近 3 天內
+        Assert.False(recent3(cross + 3));
+        Assert.True(recent5(cross + 4));
+    }
+
+    [Fact]
+    public void 多個條件要同時符合_並產生摘要文字()
+    {
+        var c = new TechnicalConditions { MaOrder = new[] { 5, 20, 60 }, RsiMin = 30, RsiMax = 70, Macd = MacdCondition.Positive, KdCrossDays = 3 };
+
+        Assert.Equal("均線 5>20>60、RSI 30~70、MACD 正值、KD 近 3 天黃金交叉", c.Describe());
+        // 一路上漲 RSI 超過 70 → 不符合
+        Assert.False(c.BuildFilter(Candles(Rising(100)), Settings)!(99));
+    }
+
+    [Fact]
+    public void 找型態_技術條件不符的被排除_並回報筆數()
+    {
+        var pattern = new BullishEngulfingPattern();
+        var candles = FakeRepos.Series(40, 11, 21);
+        int excluded = -1;
+
+        var matches = PatternScanService.FindMatches("A", candles, pattern, K.NoTrend(pattern), 5, 20,
+            technicalFilter: i => i == 21, onExcludedByTechnical: n => excluded = n);
+
+        Assert.Equal("2026-01-22", Assert.Single(matches).SignalDate);
+        Assert.Equal(1, excluded);
+    }
+
+    [Fact]
+    public async Task 掃描_技術條件過濾後結果記錄摘要與排除筆數()
+    {
+        var pattern = new BullishEngulfingPattern();
+        var prices = new Dictionary<string, List<StockDataPoint>> { ["A"] = FakeRepos.Series(40, 11, 21) };
+        var service = new PatternScanService(new FakeRepos.Price(prices), new FakeRepos.Name(new()), new FakeRepos.Inst(), new FakeRepos.Oil(), new FakeRepos.Market(), new FakeRepos.Actions());
+
+        var plain = await service.ScanAsync(new[] { "A" }, pattern, K.NoTrend(pattern));
+        var filtered = await service.ScanAsync(new[] { "A" }, pattern, K.NoTrend(pattern), technical: new TechnicalConditions { Macd = MacdCondition.Positive });
+
+        Assert.Equal((2, 0, ""), (plain.Matches.Count, plain.ExcludedByTechnical, plain.TechnicalText));
+        Assert.Equal("MACD 正值", filtered.TechnicalText);
+        Assert.Equal(2, filtered.Matches.Count + filtered.ExcludedByTechnical);   // 每個型態成立日不是留下就是被排除
+    }
+}

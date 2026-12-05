@@ -22,6 +22,18 @@ namespace StockDashboard.Components.Pages
         // 成交量範圍下限的預設選項 (張)
         // 自訂範圍的「近 N 日」選項
         protected static readonly int[] RecentDaysPresets = { 20, 60, 120 };
+        // 技術條件的下拉選項 (value, 顯示文字)：均線多頭排列 (短 > 長)、RSI 範圍 (含邊界)、KD 黃金交叉的近 N 天
+        protected static readonly (string Value, string Label)[] MaOrderOptions =
+        {
+            ("5-10-20", "5 / 10 / 20"), ("5-20-60", "5 / 20 / 60"), ("10-20-60", "10 / 20 / 60"),
+            ("20-60-120", "20 / 60 / 120"), ("5-10-20-60", "5 / 10 / 20 / 60"), ("5-20", "5 / 20"), ("20-60", "20 / 60")
+        };
+        protected static readonly (string Value, string Label)[] RsiOptions =
+        {
+            ("0-30", "0 ~ 30（超賣）"), ("30-50", "30 ~ 50"), ("50-70", "50 ~ 70"), ("30-70", "30 ~ 70"), ("70-100", "70 ~ 100（超買）")
+        };
+        protected static readonly int[] KdCrossOptions = { 1, 3, 4, 5 };
+
         protected static readonly int[] VolumePresets = { 500, 1000, 3000, 5000, 10000 };
 
         [Inject] private IPatternScanService PatternScanService { get; set; } = default!;
@@ -218,10 +230,47 @@ namespace StockDashboard.Components.Pages
             return true;
         }
 
+        // 技術條件：把下拉選單的選擇轉成 TechnicalConditions (預設都不限)；自訂 RSI 範圍填錯回傳 false (並設定錯誤訊息)
+        private bool TryGetTechnical(out TechnicalConditions conditions)
+        {
+            conditions = new TechnicalConditions
+            {
+                MaOrder = State.MaOrderPreset.Length == 0 ? Array.Empty<int>() : State.MaOrderPreset.Split('-').Select(int.Parse).ToArray(),
+                Macd = State.MacdMode switch { "pos" => MacdCondition.Positive, "neg" => MacdCondition.Negative, "cross" => MacdCondition.CrossUp, _ => MacdCondition.None },
+                KdCrossDays = int.TryParse(State.KdCrossDays, out int days) ? days : 0
+            };
+            if (State.RsiPreset == "custom")
+            {
+                double? Parse(string text, out bool bad)
+                {
+                    bad = false;
+                    if (string.IsNullOrWhiteSpace(text)) return null;
+                    if (double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v >= 0 && v <= 100) return v;
+                    bad = true;
+                    return null;
+                }
+                conditions.RsiMin = Parse(State.RsiMinCustom, out bool badMin);
+                conditions.RsiMax = Parse(State.RsiMaxCustom, out bool badMax);
+                if (badMin || badMax || (conditions.RsiMin > conditions.RsiMax))
+                {
+                    State.Message = "RSI 範圍請輸入 0 ~ 100 的數字，且下限不能大於上限 (留白 = 該端不限)。";
+                    return false;
+                }
+            }
+            else if (State.RsiPreset.Length > 0)
+            {
+                var parts = State.RsiPreset.Split('-');
+                conditions.RsiMin = double.Parse(parts[0], CultureInfo.InvariantCulture);
+                conditions.RsiMax = double.Parse(parts[1], CultureInfo.InvariantCulture);
+            }
+            return true;
+        }
+
         protected async Task ScanAsync()
         {
             if (!ValidateDateRange()) return;
             if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
+            if (!TryGetTechnical(out var technical)) return;
 
             List<string> stockIds;
             try { stockIds = await ResolveStockIdsAsync(); }
@@ -258,7 +307,7 @@ namespace StockDashboard.Components.Pages
                 var result = await PatternScanService.ScanManyAsync(stockIds, specs, DaysBefore,
                     ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots,
                     custom ? State.DateFrom : null, custom ? State.DateTo : null,
-                    int.TryParse(State.RangePreset, out int recent) ? recent : null);
+                    int.TryParse(State.RangePreset, out int recent) ? recent : null, technical);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);

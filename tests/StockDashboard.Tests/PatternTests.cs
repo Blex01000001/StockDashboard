@@ -447,7 +447,7 @@ public class PatternScanServiceTests
     }
 
     [Fact]
-    public void 靠近資料開頭與結尾時小卡較短_之後報酬為Null()
+    public void 靠近資料開頭小卡較短_靠近結尾時往前補滿_之後報酬為Null()
     {
         var candles = Series(40, 3, 35);
         var matches = Find(candles);
@@ -457,7 +457,11 @@ public class PatternScanServiceTests
         Assert.Equal(24, early.Candles.Count);       // 前 3 + 當天 + 後 20
 
         var late = matches.Single(m => m.SignalDate == candles[35].Date);
-        Assert.Equal(15, late.Candles.Count);        // 前 10 + 當天 + 後 4
+        // 之後只有 4 根：往前多補，維持 10 + 1 + 20 = 31 根 (index 9 ~ 39)，型態日在第 26 根
+        Assert.Equal(31, late.Candles.Count);
+        Assert.Equal(26, late.SignalIndex);
+        Assert.Equal(candles[9].Date, late.Candles[0].Date);
+        Assert.Equal(9, late.WindowStart);
         Assert.Null(late.ReturnAfter(5));
         Assert.Null(late.ReturnAfter(20));
     }

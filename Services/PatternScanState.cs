@@ -24,6 +24,15 @@ namespace StockDashboard.Services
         public const string PatternKeyAll = "all";
         public string PatternKey { get; set; } = PatternKeyAll;
 
+        // 技術條件 (使用者指定，預設都不限)：均線多頭排列 ("" 不限／"5-20-60" 等)、RSI 範圍 ("" 不限／"30-70" 等／"custom")、
+        // MACD 柱狀圖 ("" 不限／pos／neg／cross)、KD 黃金交叉 ("" 不限／"1"當天／"3"／"4"／"5" 近 N 天)
+        public string MaOrderPreset { get; set; } = string.Empty;
+        public string RsiPreset { get; set; } = string.Empty;
+        public string RsiMinCustom { get; set; } = string.Empty;
+        public string RsiMaxCustom { get; set; } = string.Empty;
+        public string MacdMode { get; set; } = string.Empty;
+        public string KdCrossDays { get; set; } = string.Empty;
+
         // 型態參數區塊是否展開 (預設收折)
         public bool ParamsOpen { get; set; }
 

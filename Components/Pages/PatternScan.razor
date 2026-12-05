@@ -148,22 +148,58 @@
         </div>
 
         <div class="ctl-box">
-            <div class="ctl-title">技術條件<span class="soon-tag">即將推出</span></div>
-            <label class="set-row soon" title="尚未提供">
+            <div class="ctl-title">技術條件</div>
+            @* 技術條件 (使用者指定)：依「型態成立當天」的指標值過濾結果，預設都不限；指標參數用設定裡的 MACD／KD／RSI 參數 *@
+            <label class="set-row" title="短均線依序大於長均線 (例如 5 / 20 / 60 = MA5 > MA20 > MA60)；均線資料不足的不符合">
                 <span class="set-label">均線多頭排列</span>
-                <select class="dark-input" disabled><option>5 / 20 / 60</option></select>
+                <select class="dark-input" @bind="State.MaOrderPreset">
+                    <option value="">不限</option>
+                    @foreach (var (value, label) in MaOrderOptions)
+                    {
+                        <option value="@value">@label</option>
+                    }
+                </select>
             </label>
-            <div class="set-row soon" title="尚未提供">
+            <div class="set-row" title="RSI 長週期 (預設 12) 的範圍，含邊界；不限 = 不篩選">
                 <span class="set-label">RSI 範圍</span>
-                <span class="range-box"><input type="number" class="dark-input" value="30" disabled /><span>~</span><input type="number" class="dark-input" value="70" disabled /></span>
+                <select class="dark-input" @bind="State.RsiPreset">
+                    <option value="">不限</option>
+                    @foreach (var (value, label) in RsiOptions)
+                    {
+                        <option value="@value">@label</option>
+                    }
+                    <option value="custom">自訂範圍…</option>
+                </select>
             </div>
-            <label class="set-row soon" title="尚未提供">
+            @if (State.RsiPreset == "custom")
+            {
+                <div class="set-row">
+                    <span class="set-label"></span>
+                    <span class="range-box">
+                        <input type="number" min="0" max="100" class="dark-input" placeholder="下限" @bind="State.RsiMinCustom" />
+                        <span>~</span>
+                        <input type="number" min="0" max="100" class="dark-input" placeholder="上限" @bind="State.RsiMaxCustom" />
+                    </span>
+                </div>
+            }
+            <label class="set-row" title="MACD 柱狀圖 (OSC = DIF − MACD)：正值 / 負值 / 由負轉正 (前一天 ≤ 0、當天 > 0)">
                 <span class="set-label">MACD 柱狀圖</span>
-                <select class="dark-input" disabled><option>正值</option></select>
+                <select class="dark-input" @bind="State.MacdMode">
+                    <option value="">不限</option>
+                    <option value="pos">正值</option>
+                    <option value="neg">負值</option>
+                    <option value="cross">由負轉正</option>
+                </select>
             </label>
-            <label class="set-row soon" title="尚未提供">
+            <label class="set-row" title="K 由下往上穿過 D：型態成立當天或近 N 天內 (含當天) 發生過">
                 <span class="set-label">KD 黃金交叉</span>
-                <select class="dark-input" disabled><option>是</option></select>
+                <select class="dark-input" @bind="State.KdCrossDays">
+                    <option value="">不限</option>
+                    @foreach (var d in KdCrossOptions)
+                    {
+                        <option value="@d">@(d == 1 ? "當天" : $"近 {d} 天")</option>
+                    }
+                </select>
             </label>
         </div>
     </div>
@@ -263,6 +299,16 @@
                         </span>
                     </span>
                 }
+                @if (State.Result.TechnicalText.Length > 0)
+                {
+                    <span class="summary-tile" title="型態成立當天的指標不符技術條件的結果已被排除，統計只算留下來的">
+                        <span class="summary-icon">📐</span>
+                        <span>
+                            <span class="summary-label">@State.Result.TechnicalText</span>
+                            <span class="summary-main">排除 <b>@State.Result.ExcludedByTechnical</b> 筆</span>
+                        </span>
+                    </span>
+                }
                 <span class="summary-tile">
                     <span>
                         <span class="summary-label">型態</span>
@@ -321,7 +367,7 @@
 
         @if (State.Result.Matches.Count == 0)
         {
-            <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")) 後再掃描。</div>
+            <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")@(State.Result.ExcludedByTechnical > 0 ? $"、放寬技術條件，有 {State.Result.ExcludedByTechnical} 筆因技術條件不符被排除" : "")) 後再掃描。</div>
         }
 
         <div class="card-grid @(State.ViewMode == "split" ? "split" : "")">
