@@ -126,6 +126,19 @@ namespace StockDashboard.Repositories.Implements
             return rows.ToDictionary(r => r.Month, r => r.LastDate);
         }
 
+        public async Task<List<string>> GetStalledStockIdsAsync(int windowDays, int max)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            string? newest = await connection.ExecuteScalarAsync<string?>("SELECT MAX(TradeDate) FROM StockDailyPrice");
+            if (newest == null || !DateTime.TryParse(newest, out var newestDate)) return new List<string>();
+            var rows = await connection.QueryAsync<string>(
+                @"SELECT StockId FROM StockDailyPrice GROUP BY StockId
+                  HAVING MAX(TradeDate) < @Newest AND MAX(TradeDate) >= @Earliest
+                  ORDER BY MAX(TradeDate) DESC, StockId LIMIT @Max",
+                new { Newest = newest, Earliest = newestDate.AddDays(-windowDays).ToString("yyyy-MM-dd"), Max = max });
+            return rows.ToList();
+        }
+
         public async Task<bool> IsHistoryReachedAsync(string stockId)
         {
             using var connection = new SqliteConnection(_connectionString);

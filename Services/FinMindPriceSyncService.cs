@@ -19,6 +19,9 @@ namespace StockDashboard.Services
     public interface IFinMindPriceSyncService
     {
         Task<FinMindPriceSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<FinMindPriceSyncProgress>? progress, CancellationToken cancellationToken);
+
+        // 一鍵更新用：自動找「最近停止更新」的股票 (多半是上櫃) 補到今天；找不到就不發請求
+        Task<FinMindPriceSyncResult> SyncStalledAsync(IProgress<FinMindPriceSyncProgress>? progress, CancellationToken cancellationToken);
     }
 
     /// <summary>
@@ -29,6 +32,10 @@ namespace StockDashboard.Services
     public class FinMindPriceSyncService : IFinMindPriceSyncService
     {
         private readonly IFinMindPriceApiClient _api;
+        // 一鍵更新：落後在最新日期往前幾天內的才補、一次最多幾檔 (避免已下市很久的股票每天白跑)
+        public const int StalledWindowDays = 60;
+        public const int StalledMaxStocks = 30;
+
         private readonly IStockPriceRepository _prices;
         private readonly IPriceCoverageRepository _coverage;
         private readonly int _delayMs;
@@ -45,6 +52,12 @@ namespace StockDashboard.Services
             _coverage = coverage;
             _delayMs = delayMs;
             _today = today;
+        }
+
+        public async Task<FinMindPriceSyncResult> SyncStalledAsync(IProgress<FinMindPriceSyncProgress>? progress, CancellationToken cancellationToken)
+        {
+            var ids = await _coverage.GetStalledStockIdsAsync(StalledWindowDays, StalledMaxStocks);
+            return ids.Count == 0 ? new FinMindPriceSyncResult() : await SyncAsync(ids, progress, cancellationToken);
         }
 
         /// <summary>這次要從哪一天開始抓：資料庫最後一天的隔天；沒有資料則為 FinMind 最早日期</summary>

@@ -325,3 +325,87 @@ public class CommandLineModeTests
         Assert.DoesNotContain("21/100", writer.ToString());
     }
 }
+
+public sealed class DailyUpdateOtcStepTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    private sealed class FakeOtc : IFinMindPriceSyncService
+    {
+        public FinMindPriceSyncResult Result { get; set; } = new() { StocksDone = 2, RowsWritten = 30, Requests = 2 };
+        public int Calls { get; private set; }
+        public Task<FinMindPriceSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<FinMindPriceSyncProgress>? progress, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<FinMindPriceSyncResult> SyncStalledAsync(IProgress<FinMindPriceSyncProgress>? progress, CancellationToken cancellationToken) { Calls++; return Task.FromResult(Result); }
+    }
+
+    private sealed class OkMarket : IMarketDailySyncService
+    {
+        public Task<MarketDailySyncResult> SyncRecentAsync(IProgress<MarketDailySyncProgress>? progress, CancellationToken ct) => Task.FromResult(new MarketDailySyncResult { Requests = 0 });
+        public Task<MarketDailySyncResult> SyncAsync(DateTime from, DateTime to, IProgress<MarketDailySyncProgress>? progress, CancellationToken ct) => throw new NotSupportedException();
+        public Task<MarketDailySyncResult> BackfillAsync(IProgress<MarketDailySyncProgress>? progress, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class OkInst : IInstitutionalSyncService
+    {
+        public Task<InstitutionalSyncResult> SyncAsync(DateTime from, DateTime to, IProgress<InstitutionalSyncProgress>? progress, CancellationToken ct) => Task.FromResult(new InstitutionalSyncResult());
+    }
+
+    private sealed class OkIndex : IMarketIndexSyncService
+    {
+        public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
+        public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
+    }
+
+    private async Task<DailyUpdateResult> RunAsync(FakeOtc otc)
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var service = new DailyUpdateService(new OkMarket(), new OkInst(), new InstitutionalRepository(_db.Configuration), new OkIndex(), () => new DateTime(2026, 12, 2, 18, 0, 0), otc);
+        return await service.RunAsync(null, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task 第五步上櫃日線()
+    {
+        var otc = new FakeOtc();
+        var result = await RunAsync(otc);
+
+        Assert.Equal("上櫃日線", result.Steps[^1].Name);
+        Assert.Equal(DailyStepStatus.Done, result.Steps[^1].Status);
+        Assert.Contains("寫入 30 筆", result.Steps[^1].Summary);
+        Assert.Equal(1, otc.Calls);
+    }
+
+    [Fact]
+    public async Task 上櫃日線失敗不影響前面步驟_只標記失敗()
+    {
+        var result = await RunAsync(new FakeOtc { Result = new() { Error = "ip banned", Blocked = true } });
+
+        Assert.Equal(DailyStepStatus.Failed, result.Steps[^1].Status);
+        Assert.All(result.Steps.Take(4), s => Assert.Equal(DailyStepStatus.Done, s.Status));
+    }
+}
+
+public sealed class StalledStocksTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    [Fact]
+    public async Task 找出最近停止更新的股票()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var repo = new StockPriceRepository(_db.Configuration);
+        StockDailyPriceEntity P(string id, string date) => new() { StockId = id, TradeDate = date, Volume = 1, ClosePrice = 1 };
+        await repo.UpsertPricesAsync(new[]
+        {
+            P("2330", "2026-12-02"),               // 最新：不算
+            P("6423", "2026-01-21"), P("6423", "2026-11-20"),   // 落後 12 天：算
+            P("9999", "2026-11-25"),               // 落後 7 天：算，且排在 6423 前面 (較近停)
+            P("1111", "2025-01-01"),               // 太久以前：不算
+        });
+
+        Assert.Equal(new[] { "9999", "6423" }, await repo.GetStalledStockIdsAsync(60, 30));
+        Assert.Equal(new[] { "9999" }, await repo.GetStalledStockIdsAsync(60, 1));
+    }
+}

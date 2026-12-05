@@ -22,9 +22,10 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 (Yahoo)。
+    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 (Yahoo) ⑤上櫃日線 (FinMind)。
     /// - 證交所兩步 (日線→三大法人) 與 Yahoo 兩步 (加權指數→費半) 各自是一組：組內任何一步出錯就略過同組後面的步驟
     ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
+    /// - 上櫃日線：自動找「最近停止更新」的股票 (最後一天落後資料庫最新日期、60 天內、最多 30 檔；多半是上櫃) 用 FinMind 補到今天
     /// - 日線：從最後一個有資料的日期補到今天 (MarketDailySyncService.SyncRecentAsync)
     /// - 三大法人：從最後一個有資料的日期補到今天，最多往前補 30 天 (證交所逐日全市場只適合補最近；更早請用 FinMind)
     /// - 指數：加權指數 (1997 年起)、費半 (2020 年起)；歷史還沒補齊時一次請求取回全部，之後只補最近 30 天 (同日覆蓋)
@@ -38,14 +39,16 @@ namespace StockDashboard.Services
         private readonly IInstitutionalSyncService _institutional;
         private readonly IInstitutionalRepository _institutionalRepository;
         private readonly IMarketIndexSyncService _index;
+        private readonly IFinMindPriceSyncService? _otcPrice;
         private readonly Func<DateTime> _now;
 
-        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index)
-            : this(market, institutional, institutionalRepository, index, () => DateTime.Now) { }
+        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, IFinMindPriceSyncService otcPrice)
+            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice) { }
 
-        // 測試用：可指定「現在時間」
-        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now)
+        // 測試用：可指定「現在時間」；不給 otcPrice 就沒有「上櫃日線」這一步
+        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now, IFinMindPriceSyncService? otcPrice = null)
         {
+            _otcPrice = otcPrice;
             _market = market;
             _institutional = institutional;
             _institutionalRepository = institutionalRepository;
@@ -56,7 +59,7 @@ namespace StockDashboard.Services
         public async Task<DailyUpdateResult> RunAsync(IProgress<DailyUpdateProgress>? progress, CancellationToken cancellationToken)
         {
             var result = new DailyUpdateResult();
-            bool twseFailed = false, yahooFailed = false;
+            bool twseFailed = false, yahooFailed = false, finMindFailed = false;
 
             async Task Step(string name, bool skipBecause, string skipReason, Action onFailed, Func<IProgress<string>, Task<DailyStepResult>> run)
             {
@@ -123,6 +126,18 @@ namespace StockDashboard.Services
                 var step = ToStep("費半", await _index.SyncSoxAsync(cancellationToken));
                 return step;
             });
+
+            // FinMind 自成一組：補證交所全市場日線沒有的上櫃股票 (最近停止更新的股票)，失敗不影響其他步驟
+            if (_otcPrice != null)
+            {
+                await Step("上櫃日線", finMindFailed, "", () => finMindFailed = true, async report =>
+                {
+                    var r = await _otcPrice.SyncStalledAsync(new CallbackProgress<FinMindPriceSyncProgress>(p => report.Report($"{p.Message}（{p.Done}/{p.Total}）")), cancellationToken);
+                    return r.Error != null ? new DailyStepResult("上櫃日線", DailyStepStatus.Failed, $"中斷：{r.Error}")
+                        : r.Cancelled ? new DailyStepResult("上櫃日線", DailyStepStatus.Cancelled, "已停止")
+                        : new DailyStepResult("上櫃日線", DailyStepStatus.Done, r.Requests == 0 ? "沒有需要補的股票" : $"補了 {r.StocksDone - r.StocksWithoutData} 檔、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）");
+                });
+            }
 
             return result;
         }
