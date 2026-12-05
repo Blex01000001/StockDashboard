@@ -25,7 +25,7 @@ export function cardHeight(subs) {
 }
 
 let cardCharts = [];
-let previewChart = null;
+const previewCharts = new Map();   // 型態範例：容器 id → 圖表 (多型態時每個型態一個)
 
 // 小卡與預覽的寬度跟著容器 (視窗寬度、欄數改變) 自動調整；每個圖表各一個 ResizeObserver，釋放圖表時一併取消
 const observers = new Map();
@@ -44,7 +44,8 @@ function release(chart) {
 export function disposeAll() {
     cardCharts.forEach(release);
     cardCharts = [];
-    if (previewChart) { release(previewChart); previewChart = null; }
+    previewCharts.forEach(release);
+    previewCharts.clear();
 }
 
 // 換頁或重新掃描時，先釋放上一批小卡圖表，避免記憶體累積
@@ -71,16 +72,21 @@ export function renderPatternCards(cards, visibleMas, horizons, subCharts, setti
     }
 }
 
-// 型態範例：參數改變時重畫 (沿用同一個圖表實例)；固定只畫 K 線 + 成交量
+// 型態範例：參數改變時重畫 (沿用同一個圖表實例；容器被收折或移除時一併釋放)
 export function renderPreview(containerId, candles, signalIndex, barCount) {
+    for (const [id, chart] of previewCharts) {
+        if (!document.body.contains(chart.getDom())) { release(chart); previewCharts.delete(id); }
+    }
     const dom = document.getElementById(containerId);
     if (!dom) return;
-    if (!previewChart || previewChart.getDom() !== dom) {
-        if (previewChart) release(previewChart);
-        previewChart = echarts.init(dom);
-        observeResize(previewChart, dom);
+    let chart = previewCharts.get(containerId);
+    if (chart && chart.getDom() !== dom) { release(chart); chart = null; }
+    if (!chart) {
+        chart = echarts.init(dom);
+        observeResize(chart, dom);
+        previewCharts.set(containerId, chart);
     }
-    previewChart.setOption(buildPreviewOption(candles, signalIndex, barCount), true);
+    chart.setOption(buildPreviewOption(candles, signalIndex, barCount), true);
 }
 
 // ── K 線 series (小卡與預覽共用) ──

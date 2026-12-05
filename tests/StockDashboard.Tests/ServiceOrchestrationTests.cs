@@ -300,7 +300,7 @@ public class VolumeRangeFilterTests
     }
 }
 
-/// <summary>自訂範圍 (型態成立日的日期範圍) 與掃描全部型態 (多個型態合併、勝率依每筆方向)</summary>
+/// <summary>自訂範圍 (型態成立日的日期範圍) 與掃描多型態 (多個型態合併、勝率依每筆方向)</summary>
 public class AllPatternsAndDateRangeTests
 {
     private static readonly BullishEngulfingPattern Engulfing = new();
@@ -349,7 +349,7 @@ public class AllPatternsAndDateRangeTests
     }
 
     [Fact]
-    public async Task 掃描全部型態_多個型態合併_每筆記錄自己的型態與方向()
+    public async Task 掃描多型態_多個型態合併_每筆記錄自己的型態與方向()
     {
         var crows = Crows.BuildExample(PatternParameterValues.FromDefaults(Crows.Parameters));
         var prices = new Dictionary<string, List<StockDataPoint>> { ["A"] = FakeRepos.Series(40, 11), ["B"] = crows.Candles.ToList() };
@@ -359,14 +359,14 @@ public class AllPatternsAndDateRangeTests
             new (ICandlePattern, PatternParameterValues)[] { (Engulfing, K.NoTrend(Engulfing)), (Crows, PatternParameterValues.FromDefaults(Crows.Parameters)) });
 
         Assert.True(result.IsAllPatterns);
-        Assert.Equal("全部型態", result.PatternName);
+        Assert.Equal("多型態", result.PatternName);
         var bull = Assert.Single(result.Matches, m => m.IsBullish);
         Assert.Equal(("A", Engulfing.Key, Engulfing.Name), (bull.StockId, bull.PatternKey, bull.PatternName));
         Assert.Contains(result.Matches, m => !m.IsBullish && m.StockId == "B" && m.PatternKey == Crows.Key && m.PatternName == "黑三兵");
     }
 
     [Fact]
-    public async Task 掃描單一型態_不算全部型態_每筆也帶型態資訊()
+    public async Task 掃描單一型態_不算多型態_每筆也帶型態資訊()
     {
         var result = await Create(new() { ["A"] = FakeRepos.Series(40, 11) }).ScanAsync(new[] { "A" }, Engulfing, K.NoTrend(Engulfing));
 

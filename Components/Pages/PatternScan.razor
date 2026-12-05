@@ -126,7 +126,7 @@
             <label class="set-row">
                 <span class="set-label">型態</span>
                 <select class="dark-input pattern-select" value="@State.PatternKey" @onchange="OnPatternChanged">
-                    <option value="@AllPatternsKey">全部型態</option>
+                    <option value="@AllPatternsKey">多型態</option>
                     @foreach (var p in Patterns)
                     {
                         <option value="@p.Key">@p.Name（@(p.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "多頭" : "空頭")）</option>
@@ -204,66 +204,60 @@
         </div>
     </div>
 
-    @if (IsAllPatterns)
-    {
-        @* 全部型態：每個型態各自一組參數，點型態名稱展開調整 (掃描時每個型態用自己的參數) *@
-        <div class="ctl-box all-params">
-            <div class="ctl-title">
-                <button type="button" class="fold-btn" title="收折／展開各型態參數" @onclick="ToggleParams">
-                    <span class="fold-arrow">@(State.ParamsOpen ? "▼" : "▶")</span> 各型態參數設定（全部型態：每個型態用自己的參數一起掃描）
-                </button>
-                @if (State.ParamsOpen)
-                {
-                    <button class="link-btn" @onclick="ResetAllValues">全部恢復預設</button>
-                }
-            </div>
+    @* 型態參數設定 (可收折，預設收折)：每個型態一組「參數 + 型態範例」。選單一型態只顯示它；選「多型態」時先勾選要哪些型態，有勾選的才顯示參數，掃描也只掃有勾選的 *@
+    <div class="ctl-box param-card">
+        <div class="ctl-title">
+            <button type="button" class="fold-btn" title="收折／展開參數設定" @onclick="ToggleParams">
+                <span class="fold-arrow">@(State.ParamsOpen ? "▼" : "▶")</span>
+                @(IsAllPatterns ? $"多型態 參數設定（已選 {SelectedPatterns.Count} / {Patterns.Count} 個型態）" : $"{Pattern.Name} 參數設定")
+            </button>
             @if (State.ParamsOpen)
             {
-                @foreach (var pat in Patterns)
+                <button class="link-btn" @onclick="ResetShownValues">@(IsAllPatterns ? "全部恢復預設" : "恢復預設")</button>
+            }
+        </div>
+        @if (State.ParamsOpen)
+        {
+            @if (IsAllPatterns)
+            {
+                <div class="select-row">
+                    <span class="select-label">要掃描的型態：</span>
+                    @foreach (var pat in Patterns)
+                    {
+                        var patKey = pat.Key;
+                        bool bull = pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish;
+                        <label class="sel-chip @(State.SelectedPatternKeys.Contains(patKey) ? "on" : "") @(bull ? "bull" : "bear")">
+                            <input type="checkbox" checked="@State.SelectedPatternKeys.Contains(patKey)" @onchange="e => OnPatternSelected(patKey, e)" />
+                            <span>@pat.Name</span>
+                        </label>
+                    }
+                    <button type="button" class="link-btn" @onclick="SelectAllPatterns">全選</button>
+                    <button type="button" class="link-btn" @onclick="ClearPatternSelection">全不選</button>
+                </div>
+                @if (SelectedPatterns.Count == 0)
                 {
-                    var patKey = pat.Key;
-                    bool open = State.OpenPatternKeys.Contains(patKey);
+                    <div class="all-hint">還沒有選任何型態，請在上面勾選要掃描的型態。</div>
+                }
+                @foreach (var pat in SelectedPatterns)
+                {
                     <div class="pattern-params">
                         <div class="pp-head">
-                            <button type="button" class="fold-btn" @onclick="() => TogglePatternParams(patKey)">
-                                <span class="fold-arrow">@(open ? "▼" : "▶")</span> @pat.Name
+                            <span>
+                                @pat.Name
                                 <span class="dir-tag @(pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "bull" : "bear")">@(pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "多頭" : "空頭")</span>
-                            </button>
-                            @if (open)
-                            {
-                                <button class="link-btn" @onclick="() => ResetValues(pat)">恢復預設</button>
-                            }
+                            </span>
+                            <button class="link-btn" @onclick="() => ResetValues(pat)">恢復預設</button>
                         </div>
-                        @if (open) { @ParamGrid(pat) }
+                        @ParamBlock(pat)
                     </div>
                 }
             }
-        </div>
-    }
-    else
-    {
-        @* 型態參數 (依型態的參數定義自動產生) 與型態範例 (依目前參數即時產生) *@
-        <div class="param-row">
-            <div class="ctl-box">
-                <div class="ctl-title">
-                    <button type="button" class="fold-btn" title="收折／展開參數設定" @onclick="ToggleParams">
-                        <span class="fold-arrow">@(State.ParamsOpen ? "▼" : "▶")</span> @Pattern.Name 參數設定
-                    </button>
-                    @if (State.ParamsOpen)
-                    {
-                        <button class="link-btn" @onclick="() => ResetValues(Pattern)">恢復預設</button>
-                    }
-                </div>
-                @if (State.ParamsOpen) { @ParamGrid(Pattern) }
-            </div>
-
-            <div class="ctl-box preview-box" title="@Pattern.Description">
-                <div class="ctl-title">型態範例</div>
-                <div id="pattern-preview" class="preview-chart"></div>
-                <div class="preview-desc">@Pattern.Description</div>
-            </div>
-        </div>
-    }
+            else
+            {
+                @ParamBlock(Pattern)
+            }
+        }
+    </div>
 
     @if (!string.IsNullOrEmpty(State.Message))
     {
@@ -438,6 +432,17 @@
 </div>
 
 @code {
+    // 一個型態的「參數 + 型態範例」(範例依目前參數即時產生，跟著參數卡收折)
+    private RenderFragment ParamBlock(ICandlePattern pat) =>
+        @<div class="param-block">
+            <div class="param-main">@ParamGrid(pat)</div>
+            <div class="preview-side" title="@pat.Description">
+                <div class="preview-title">型態範例</div>
+                <div id="@PreviewId(pat)" class="preview-chart"></div>
+                <div class="preview-desc">@pat.Description</div>
+            </div>
+        </div>;
+
     // 某個型態的參數區 (依型態的參數定義自動產生；勾選參數與它控制的數值放在同一個框內，表示是一組設定)
     private RenderFragment ParamGrid(ICandlePattern pat) =>
         @<div class="param-grid">

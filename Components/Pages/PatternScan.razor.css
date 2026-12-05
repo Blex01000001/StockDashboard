@@ -196,20 +196,6 @@
     margin-bottom: 10px;
 }
 
-/* 型態參數 (左，伸縮) 與型態範例 (右，固定寬度小卡) */
-.param-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 230px;
-    gap: 10px;
-    margin-bottom: 10px;
-}
-
-@media (max-width: 800px) {
-    .param-row {
-        grid-template-columns: 1fr;
-    }
-}
-
 .adj-toggle {
     display: flex;
     align-items: center;
@@ -258,18 +244,20 @@
 .param-grid {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
+    align-items: center;
     gap: 6px 14px;
 }
 
 /* 勾選參數與它控制的數值：外框表示是一組；未勾選時整組淡化 */
 .param-group {
+    flex: 1 1 100%;   /* 勾選的進階設定自己一列 */
     border: 1px solid var(--border-color);
     border-radius: 5px;
-    padding: 3px 6px 4px;
+    padding: 4px 8px;
     display: flex;
-    flex-direction: column;
-    gap: 3px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 18px;
 }
 
     .param-group.on {
@@ -783,3 +771,60 @@
         background-color: rgba(255, 213, 79, 0.16);
         color: #ffe082;
     }
+
+/* 型態參數卡：一個型態 = 左邊參數 + 右邊型態範例 */
+.param-card {
+    margin-bottom: 10px;
+}
+
+.param-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 14px;
+    align-items: start;
+}
+
+@media (max-width: 800px) {
+    .param-block {
+        grid-template-columns: 1fr;
+    }
+}
+
+.preview-side {
+    border-left: 1px solid var(--border-color);
+    padding-left: 12px;
+    min-width: 0;
+}
+
+.preview-title {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+}
+
+/* 多型態：勾選要掃描的型態 */
+.select-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 0.8rem;
+}
+
+.select-label {
+    color: var(--text-muted);
+}
+
+.sel-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 2px 10px;
+    cursor: pointer;
+    color: var(--text-muted);
+}
+
+    .sel-chip.on.bull { border-color: rgba(239, 83, 80, 0.85); background-color: rgba(239, 83, 80, 0.14); color: #ffffff; }
+    .sel-chip.on.bear { border-color: rgba(38, 166, 154, 0.85); background-color: rgba(38, 166, 154, 0.14); color: #ffffff; }

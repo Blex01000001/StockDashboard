@@ -60,8 +60,8 @@ const STATES = [
   ['u_error', async p => { const c = p.locator('.card-box:has(input[type=text])').first(); await c.locator('input[type=text]').first().fill(''); await c.locator('button').click(); await p.waitForTimeout(600); }],
   ['u_finmind_error', async p => { const c = p.locator('.card-box', { hasText: '三大法人（個股' }); await c.locator('input[type=text]').fill(''); await c.locator('button').first().click(); await p.waitForTimeout(600); }],
   ['p_init', async p => { await go(p, 'pattern-scan'); }],
-  // 型態預設是「全部型態」(沒有參數區塊)：先選單一型態再調參數
-  ['p_param', async p => { await p.selectOption('.pattern-select', 'bullish-engulfing'); await p.waitForTimeout(500); await p.locator('label.param:has-text("當天實體") input').fill('3'); await p.waitForTimeout(500); }],
+  // 型態預設是「多型態」；參數卡預設收折：先選單一型態、展開再調參數
+  ['p_param', async p => { await p.selectOption('.pattern-select', 'bullish-engulfing'); await p.waitForTimeout(500); await p.click('.param-card .fold-btn'); await p.waitForTimeout(800); await p.locator('label.param:has-text("當天實體") input').fill('3'); await p.waitForTimeout(500); }],
   ['p_result', async p => { await p.locator('label.param:has-text("當天實體") input').fill('1'); await p.fill('.stock-list-input', '2330,0050'); await p.click('.scan-btn'); await p.waitForTimeout(2000); }],
   ['p_page2', async p => { const next = p.locator('.pager button').last(); if (await next.count()) { await next.click(); await p.waitForTimeout(1500); } }],
   // 用側邊欄切換 (不可用 page.goto：整頁重新載入會建立新連線，畫面狀態本來就會重置)

@@ -20,7 +20,7 @@ namespace StockDashboard.Services
         public string DateFrom { get; set; } = string.Empty;
         public string DateTo { get; set; } = string.Empty;
 
-        // 型態：PatternKeyAll = 全部型態 (每個型態各用自己的參數一起掃)，其他為單一型態的代號
+        // 型態：PatternKeyAll = 多型態 (每個型態各用自己的參數一起掃)，其他為單一型態的代號
         public const string PatternKeyAll = "all";
         public string PatternKey { get; set; } = PatternKeyAll;
 
@@ -36,8 +36,9 @@ namespace StockDashboard.Services
         // 型態參數區塊是否展開 (預設收折)
         public bool ParamsOpen { get; set; }
 
-        // 全部型態時，各型態參數區塊哪些展開 (預設都收折)
-        public HashSet<string> OpenPatternKeys { get; } = new();
+        // 多型態：要掃描的型態 (頁面第一次開啟時預設全選，之後使用者可勾選)
+        public HashSet<string> SelectedPatternKeys { get; } = new();
+        public bool PatternSelectionInitialized { get; set; }
 
         // 結果排序 (date-desc／date-asc／stock／ret-N-desc／ret-N-asc) 與檢視方式 (chart＝純 K 線圖／split＝K 線圖在左、資料列表在右)
         public string SortKey { get; set; } = "date-desc";

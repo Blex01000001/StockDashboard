@@ -45,10 +45,13 @@ namespace StockDashboard.Components.Pages
         [Inject] protected PatternScanState State { get; set; } = default!;
 
         protected List<ICandlePattern> Patterns { get; private set; } = new();
-        // 選的是「全部型態」：每個型態各用自己的參數一起掃，不顯示單一型態的參數與範例
+        // 選的是「多型態」：每個型態各用自己的參數一起掃，不顯示單一型態的參數與範例
+        // 多型態時有勾選的型態 (依註冊順序)
+        protected List<ICandlePattern> SelectedPatterns => Patterns.Where(p => State.SelectedPatternKeys.Contains(p.Key)).ToList();
+        protected static string PreviewId(ICandlePattern pattern) => $"pattern-preview-{pattern.Key}";
         protected const string AllPatternsKey = PatternScanState.PatternKeyAll;
         protected bool IsAllPatterns => State.PatternKey == PatternScanState.PatternKeyAll;
-        // 目前選的單一型態 (全部型態時只在參數／範例區塊以外用不到；退而取第一個)
+        // 目前選的單一型態 (多型態時只在參數／範例區塊以外用不到；退而取第一個)
         protected ICandlePattern Pattern => Patterns.FirstOrDefault(p => p.Key == State.PatternKey) ?? Patterns[0];
         protected PatternParameterValues Values => State.ValuesFor(Pattern);
         protected List<PatternParameterGroup> ParameterLayout => PatternParameterLayout.Build(Pattern.Parameters);
@@ -127,7 +130,11 @@ namespace StockDashboard.Components.Pages
         private bool _settingsOpen;
         protected void ToggleSettings() => _settingsOpen = !_settingsOpen;
         protected void CloseSettings() => _settingsOpen = false;
-        protected void ToggleParams() => State.ParamsOpen = !State.ParamsOpen;
+        protected void ToggleParams()
+        {
+            State.ParamsOpen = !State.ParamsOpen;
+            _previewNeedsRender = State.ParamsOpen;   // 展開時 (重新產生的) 範例區塊要重畫
+        }
 
         private IJSObjectReference? _jsModule;
         private bool _cardsNeedRender;
@@ -139,6 +146,11 @@ namespace StockDashboard.Components.Pages
         {
             Patterns = PatternRegistrations.ToList();
             if (!IsAllPatterns && Patterns.All(p => p.Key != State.PatternKey)) State.PatternKey = PatternScanState.PatternKeyAll;
+            if (!State.PatternSelectionInitialized)
+            {
+                foreach (var p in Patterns) State.SelectedPatternKeys.Add(p.Key);
+                State.PatternSelectionInitialized = true;
+            }
 
             try { Industries = await IndustryRepository.GetIndustriesAsync(); }
             catch (Exception) { Industries = new(); }
@@ -174,33 +186,47 @@ namespace StockDashboard.Components.Pages
         {
             State.PatternKey = e.Value?.ToString() ?? PatternScanState.PatternKeyAll;
             if (!IsAllPatterns) State.ResetValues(Pattern);   // 選型態時先帶入預設參數 (使用者指定)
-            _previewNeedsRender = !IsAllPatterns;
+            _previewNeedsRender = true;
         }
 
         protected void OnNumberInput(ICandlePattern pattern, PatternParameter parameter, ChangeEventArgs e)
         {
             // 輸入到一半 (例如空白) 無法解析時不更新，預覽維持上一個有效值
-            if (State.ValuesFor(pattern).TrySetFromInput(parameter, e.Value?.ToString())) _previewNeedsRender = !IsAllPatterns;
+            if (State.ValuesFor(pattern).TrySetFromInput(parameter, e.Value?.ToString())) _previewNeedsRender = true;
         }
 
         protected void OnToggle(ICandlePattern pattern, PatternParameter parameter, ChangeEventArgs e)
         {
             State.ValuesFor(pattern).Set(parameter.Key, e.Value is true);
-            _previewNeedsRender = !IsAllPatterns;
+            _previewNeedsRender = true;
         }
 
         protected void ResetValues(ICandlePattern pattern)
         {
             State.ResetValues(pattern);
-            _previewNeedsRender = !IsAllPatterns;
+            _previewNeedsRender = true;
         }
 
-        protected void ResetAllValues() { foreach (var p in Patterns) State.ResetValues(p); }
-
-        protected void TogglePatternParams(string key)
+        // 參數卡右上角的「恢復預設」：單一型態 = 它自己；多型態 = 有勾選的全部
+        protected void ResetShownValues()
         {
-            if (!State.OpenPatternKeys.Remove(key)) State.OpenPatternKeys.Add(key);
+            foreach (var p in IsAllPatterns ? SelectedPatterns : new List<ICandlePattern> { Pattern }) State.ResetValues(p);
+            _previewNeedsRender = true;
         }
+
+        protected void OnPatternSelected(string key, ChangeEventArgs e)
+        {
+            if (e.Value is true) State.SelectedPatternKeys.Add(key); else State.SelectedPatternKeys.Remove(key);
+            _previewNeedsRender = true;
+        }
+
+        protected void SelectAllPatterns()
+        {
+            foreach (var p in Patterns) State.SelectedPatternKeys.Add(p.Key);
+            _previewNeedsRender = true;
+        }
+
+        protected void ClearPatternSelection() => State.SelectedPatternKeys.Clear();
 
         // ── 掃描與分頁 ──
 
@@ -268,6 +294,11 @@ namespace StockDashboard.Components.Pages
 
         protected async Task ScanAsync()
         {
+            if (IsAllPatterns && SelectedPatterns.Count == 0)
+            {
+                State.Message = "多型態：請先在「參數設定」勾選至少一個要掃描的型態。";
+                return;
+            }
             if (!ValidateDateRange()) return;
             if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
             if (!TryGetTechnical(out var technical)) return;
@@ -300,9 +331,9 @@ namespace StockDashboard.Components.Pages
             {
                 var horizons = Horizons;
                 bool custom = State.RangePreset == "custom";
-                // 全部型態：每個型態用自己目前的參數 (在「型態」選單選單一型態調整過的值會保留)
+                // 多型態：每個型態用自己目前的參數 (在「型態」選單選單一型態調整過的值會保留)
                 var specs = IsAllPatterns
-                    ? Patterns.Select(p => (p, State.ValuesFor(p).Clone())).ToList()
+                    ? SelectedPatterns.Select(p => (p, State.ValuesFor(p).Clone())).ToList()
                     : new List<(ICandlePattern, PatternParameterValues)> { (Pattern, Values.Clone()) };
                 var result = await PatternScanService.ScanManyAsync(stockIds, specs, DaysBefore,
                     ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots,
@@ -392,10 +423,13 @@ namespace StockDashboard.Components.Pages
                 if (_previewNeedsRender)
                 {
                     _previewNeedsRender = false;
-                    if (!IsAllPatterns)   // 全部型態沒有型態範例區塊
+                    if (State.ParamsOpen)   // 收折時範例區塊不存在
                     {
-                        var example = Pattern.BuildExample(Values);
-                        await _jsModule.InvokeVoidAsync("renderPreview", "pattern-preview", example.Candles, example.SignalIndex, Pattern.BarCount);
+                        foreach (var pat in IsAllPatterns ? SelectedPatterns : new List<ICandlePattern> { Pattern })
+                        {
+                            var example = pat.BuildExample(State.ValuesFor(pat));
+                            await _jsModule.InvokeVoidAsync("renderPreview", PreviewId(pat), example.Candles, example.SignalIndex, pat.BarCount);
+                        }
                     }
                 }
 

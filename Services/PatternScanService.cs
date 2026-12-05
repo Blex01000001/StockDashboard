@@ -92,7 +92,7 @@ namespace StockDashboard.Services
             bool many = patterns.Count > 1;
             var result = new PatternScanResult
             {
-                PatternName = many ? "全部型態" : patterns[0].Pattern.Name,
+                PatternName = many ? "多型態" : patterns[0].Pattern.Name,
                 IsAllPatterns = many,
                 IsBullish = patterns[0].Pattern.Direction == PatternDirection.Bullish,
                 Adjusted = adjusted,
@@ -421,7 +421,7 @@ namespace StockDashboard.Services
         }
 
         /// <summary>
-        /// 同 <see cref="ComputeWinRates"/>，但每筆依自己的方向判斷 (掃描全部型態、多空混在一起時用)。
+        /// 同 <see cref="ComputeWinRates"/>，但每筆依自己的方向判斷 (掃描多型態、多空混在一起時用)。
         /// </summary>
         public static List<PatternWinRate> ComputeWinRatesPerMatch(IReadOnlyList<PatternMatch> matches, IEnumerable<int>? horizons = null) =>
             (horizons ?? DefaultHorizons).Select(days =>

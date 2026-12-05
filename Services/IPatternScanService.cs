@@ -20,7 +20,7 @@ namespace StockDashboard.Services
             string? dateFrom = null, string? dateTo = null, int? recentDays = null, TechnicalConditions? technical = null);
 
         /// <summary>
-        /// 一次掃描多個型態 (全部型態)：每個型態用自己的參數；結果合併成一份，每筆結果標明是哪個型態與多空方向。其餘參數同 ScanAsync。
+        /// 一次掃描多個型態 (多型態)：每個型態用自己的參數；結果合併成一份，每筆結果標明是哪個型態與多空方向。其餘參數同 ScanAsync。
         /// </summary>
         Task<PatternScanResult> ScanManyAsync(
             IEnumerable<string> stockIds, IReadOnlyList<(ICandlePattern Pattern, PatternParameterValues Values)> patterns,
