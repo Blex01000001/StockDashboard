@@ -24,6 +24,10 @@ namespace StockDashboard.Services
         public const string PatternKeyAll = "all";
         public string PatternKey { get; set; } = PatternKeyAll;
 
+        // 型態強度下限 (0 ~ 1，0 = 不限，使用者指定 A 做法：每個型態自己定義強度) 與突破條件 ("" 不限／"5"／"10"／"20"／"60" = 前 N 日盤中高低價)
+        public double StrengthMin { get; set; }
+        public string BreakoutDays { get; set; } = string.Empty;
+
         // 技術條件 (使用者指定，預設都不限)：均線多頭排列 ("" 不限／"5-20-60" 等)、RSI 範圍 ("" 不限／"30-70" 等／"custom")、
         // MACD 柱狀圖 ("" 不限／pos／neg／cross)、KD 黃金交叉 ("" 不限／"1"當天／"3"／"4"／"5" 近 N 天)
         public string MaOrderPreset { get; set; } = string.Empty;

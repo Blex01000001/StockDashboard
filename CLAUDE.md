@@ -44,7 +44,7 @@ dotnet test --filter "FullyQualifiedName~TwseApiClientTests"   # 只跑部分測
 - **新增資料表**：加到 `DatabaseInitializer` 的 `CREATE TABLE IF NOT EXISTS`；**先確認使用者的 stock.db 沒有同名表**（同名會直接略過，曾與使用者的 `StockList`、`StockCorporateAction` 衝突）。
 - **新增 Service／Repository**：`Program.cs` 註冊 `AddScoped`；呼叫外部 API 用 `AddHttpClient<介面, 實作>()`。
 - **新增設定鍵**：同步加到 `appsettings.Example.json`。
-- **新增 K 線型態**：`Services/Patterns/XxxPattern.cs` 實作 `ICandlePattern`（共用條件用 `PatternFilters`；鏡像型態參考 `ThreeCandlesPattern`）→ `Program.cs` 註冊 `AddSingleton<ICandlePattern, XxxPattern>()` → 加到測試的 `PatternExampleTests.AllPatterns` 並寫判斷測試。頁面不用改。`BuildExample` 必須產生符合自己判斷的 K 線。
+- **新增 K 線型態**：`Services/Patterns/XxxPattern.cs` 實作 `ICandlePattern`（含 `Strength` 型態強度 0~1；共用條件用 `PatternFilters`；鏡像型態參考 `ThreeCandlesPattern`）→ `Program.cs` 註冊 `AddSingleton<ICandlePattern, XxxPattern>()` → 加到測試的 `PatternExampleTests.AllPatterns` 並寫判斷測試。頁面不用改。`BuildExample` 必須產生符合自己判斷的 K 線。
 - **新增附圖**：`candle-chart.js` 的 `SUB_CHARTS` ＋ `ChartDisplaySettings.SubChartOptions`；指標參數加到 `ChartDisplayOptions.razor` 的 `IndicatorGroups`。
 - **外部 API 改版**：先改 `appsettings.json` 的網址（`Twse:*Url`／`FinMind:DataUrl`）；格式變了才改對應 `*ApiClient`（並更新 Fixtures）。
 

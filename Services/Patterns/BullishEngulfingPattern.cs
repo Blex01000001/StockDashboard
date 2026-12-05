@@ -64,6 +64,24 @@ namespace StockDashboard.Services.Patterns
                 && PatternFilters.PassesVolume(candles, index, values);
         }
 
+        /// <summary>
+        /// 強度 = 三項平均 (各 0 ~ 1)：① 當天紅 K 實體是前一天黑 K 實體的幾倍 (1 倍 = 0、3 倍以上 = 1)；
+        /// ② 當天實體占當天振幅的比例 (影線越短越高)；③ 當天收盤高過前一天開盤的程度 (收在前一天開盤 = 0，高出前一天實體 1 倍以上 = 1)。
+        /// </summary>
+        public double Strength(IReadOnlyList<StockDataPoint> candles, int index, PatternParameterValues values)
+        {
+            var prev = candles[index - 1];
+            var cur = candles[index];
+            double prevBody = prev.Open - prev.Close;
+            double curBody = cur.Close - cur.Open;
+            if (prevBody <= 0 || curBody <= 0) return 0;
+            double range = cur.High - cur.Low;
+            double ratio = StrengthMath.Scale(curBody / prevBody, 1, 3);
+            double focus = range > 0 ? Math.Clamp(curBody / range, 0, 1) : 1;
+            double over = StrengthMath.Scale(cur.Close - prev.Open, 0, prevBody);
+            return (ratio + focus + over) / 3;
+        }
+
         public PatternExample BuildExample(PatternParameterValues values)
         {
             var list = PatternFilters.LeadingDecline(values);

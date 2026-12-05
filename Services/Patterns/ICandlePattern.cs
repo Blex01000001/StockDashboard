@@ -15,6 +15,13 @@ namespace StockDashboard.Services.Patterns
     /// <summary>
     /// 一種 K 線型態。新增型態：實作此介面 → 在 Program.cs 註冊為 ICandlePattern → 補測試，頁面會自動出現。
     /// </summary>
+    public static class StrengthMath
+    {
+        /// <summary>把 value 從 [low, high] 線性對應到 0 ~ 1 (超出範圍截到 0 或 1)；high ≤ low 時回傳 0</summary>
+        public static double Scale(double value, double low, double high) =>
+            high <= low ? 0 : Math.Clamp((value - low) / (high - low), 0, 1);
+    }
+
     public interface ICandlePattern
     {
         // 唯一識別碼 (英文，存在畫面狀態中)
@@ -37,6 +44,10 @@ namespace StockDashboard.Services.Patterns
 
         // candles 由舊到新；判斷 index 那天 (型態最後一根) 是否成立
         bool IsMatch(IReadOnlyList<StockDataPoint> candles, int index, PatternParameterValues values);
+
+        // 型態強度 0 ~ 1 (越大越標準、力道越強)：只在 IsMatch 為 true 的那天呼叫；每個型態自己定義 (見各型態的註解)，
+        // 用來顯示在小卡上，並讓使用者設「型態強度 ≥」的下限
+        double Strength(IReadOnlyList<StockDataPoint> candles, int index, PatternParameterValues values);
 
         // 依目前參數產生一段一定符合型態的範例 K 線 (預覽用)
         PatternExample BuildExample(PatternParameterValues values);

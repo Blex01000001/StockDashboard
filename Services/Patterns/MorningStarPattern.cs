@@ -58,6 +58,23 @@ namespace StockDashboard.Services.Patterns
                 && PatternFilters.PassesVolume(candles, index, values);
         }
 
+        /// <summary>
+        /// 強度 = 三項平均 (各 0 ~ 1)：① 第三天收復第一天實體的比例 (0% = 0、100% 以上 = 1)；
+        /// ② 星線實體相對第一天實體越小越高 (0 = 1、與第一天一樣大 = 0)；③ 第一天黑 K 實體占開盤價的比例 (0% = 0、5% 以上 = 1)。
+        /// </summary>
+        public double Strength(IReadOnlyList<StockDataPoint> candles, int index, PatternParameterValues values)
+        {
+            var d1 = candles[index - 2];
+            var star = candles[index - 1];
+            var d3 = candles[index];
+            double body1 = d1.Open - d1.Close;
+            if (body1 <= 0 || d1.Open <= 0) return 0;
+            double recovery = StrengthMath.Scale((d3.Close - d1.Close) / body1, 0, 1);
+            double small = 1 - StrengthMath.Scale(Math.Abs(star.Close - star.Open) / body1, 0, 1);
+            double longBody = StrengthMath.Scale(body1 / d1.Open * 100, 0, 5);
+            return (recovery + small + longBody) / 3;
+        }
+
         public PatternExample BuildExample(PatternParameterValues values)
         {
             var list = PatternFilters.LeadingDecline(values);

@@ -71,6 +71,28 @@ namespace StockDashboard.Services.Patterns
                 && PatternFilters.PassesVolume(candles, index, values);
         }
 
+        /// <summary>
+        /// 強度 = 三項平均 (各 0 ~ 1)：① 三根實體的平均幅度 (占開盤價 0% = 0、3% 以上 = 1)；
+        /// ② 順勢方向的影線越短越高 (三根平均 影線 / 實體：0 倍 = 1、1 倍以上 = 0)；
+        /// ③ 三根合計的走勢幅度 (第一根開盤到第三根收盤，順勢方向 0% = 0、6% 以上 = 1)。
+        /// </summary>
+        public double Strength(IReadOnlyList<StockDataPoint> candles, int index, PatternParameterValues values)
+        {
+            double bodyPct = 0, shadowRatio = 0;
+            for (int i = index - 2; i <= index; i++)
+            {
+                var c = candles[i];
+                double body = Sign * (c.Close - c.Open);
+                if (body <= 0 || c.Open <= 0) return 0;
+                bodyPct += body / c.Open * 100 / 3;
+                double shadow = Sign > 0 ? c.High - c.Close : c.Close - c.Low;
+                shadowRatio += shadow / body / 3;
+            }
+            var first = candles[index - 2];
+            double move = first.Open > 0 ? Sign * (candles[index].Close - first.Open) / first.Open * 100 : 0;
+            return (StrengthMath.Scale(bodyPct, 0, 3) + (1 - StrengthMath.Scale(shadowRatio, 0, 1)) + StrengthMath.Scale(move, 0, 6)) / 3;
+        }
+
         public PatternExample BuildExample(PatternParameterValues values)
         {
             var list = PatternFilters.LeadingTrend(values, PriorTrend);

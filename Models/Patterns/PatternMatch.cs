@@ -12,6 +12,9 @@ namespace StockDashboard.Models.Patterns
         public string PatternName { get; set; } = string.Empty;
         public bool IsBullish { get; set; } = true;
 
+        // 型態強度 0 ~ 1 (見 ICandlePattern.Strength)，顯示在小卡上
+        public double Strength { get; set; }
+
         // 圖卡標題用的名稱；查無時為 null
         public string? StockName { get; set; }
 
@@ -146,6 +149,12 @@ namespace StockDashboard.Models.Patterns
         // 成交量範圍下限 (張；null = 不限) 與因此被排除的筆數 (型態成立但當天成交量不足)
         public long? MinVolumeLots { get; set; }
         public int ExcludedByVolume { get; set; }
+
+        // 型態強度下限 (0 = 不限) 與因此被排除的筆數；突破條件天數 (0 = 不限) 與被排除的筆數
+        public double MinStrength { get; set; }
+        public int ExcludedByStrength { get; set; }
+        public int BreakoutDays { get; set; }
+        public int ExcludedByBreakout { get; set; }
 
         // 技術條件摘要 (空字串 = 沒有條件) 與因此被排除的筆數 (型態成立 (且成交量達標) 但指標條件不符)
         public string TechnicalText { get; set; } = string.Empty;

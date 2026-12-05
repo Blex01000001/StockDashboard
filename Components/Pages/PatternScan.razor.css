@@ -828,3 +828,12 @@
 
     .sel-chip.on.bull { border-color: rgba(239, 83, 80, 0.85); background-color: rgba(239, 83, 80, 0.14); color: #ffffff; }
     .sel-chip.on.bear { border-color: rgba(38, 166, 154, 0.85); background-color: rgba(38, 166, 154, 0.14); color: #ffffff; }
+
+/* 小卡標題的型態強度 */
+.strength-tag {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 0 6px;
+}

@@ -545,3 +545,102 @@ public class TechnicalConditionsTests
         Assert.Equal(2, filtered.Matches.Count + filtered.ExcludedByTechnical);   // 每個型態成立日不是留下就是被排除
     }
 }
+
+/// <summary>型態強度 (每個型態自己定義的 0 ~ 1 分數) 與突破條件 (前 N 日盤中高低價)</summary>
+public class StrengthAndBreakoutTests
+{
+    private static readonly BullishEngulfingPattern Engulfing = new();
+
+    [Theory]
+    [MemberData(nameof(PatternExampleTests.Patterns), MemberType = typeof(PatternExampleTests))]
+    public void 範例的強度介於0到1(ICandlePattern pattern)
+    {
+        var values = PatternParameterValues.FromDefaults(pattern.Parameters);
+        var example = pattern.BuildExample(values);
+
+        double strength = pattern.Strength(example.Candles, example.SignalIndex, values);
+
+        Assert.InRange(strength, 0, 1);
+        Assert.True(strength > 0);
+    }
+
+    [Fact]
+    public void 看漲吞沒_實體倍數越大_收得越高_影線越短_強度越高()
+    {
+        var weak = new List<StockDataPoint> { K.Bar(100, 98), K.Bar(97.5, 100.1, high: 103, low: 97) };      // 實體 2.6 倍、上影線長
+        var strong = new List<StockDataPoint> { K.Bar(100, 98), K.Bar(97, 104, high: 104.1, low: 96.9) };    // 實體 3.5 倍、影線極短
+        var values = K.NoTrend(Engulfing);
+
+        Assert.True(Engulfing.IsMatch(weak, 1, values));
+        Assert.True(Engulfing.IsMatch(strong, 1, values));
+        Assert.True(Engulfing.Strength(strong, 1, values) > Engulfing.Strength(weak, 1, values));
+        Assert.InRange(Engulfing.Strength(strong, 1, values), 0.9, 1);
+    }
+
+    [Fact]
+    public void 晨星_收復越多_星線越小_強度越高()
+    {
+        var star = new MorningStarPattern();
+        var values = K.NoTrend(star);
+        var weak = new List<StockDataPoint> { K.Bar(100, 96), K.Bar(95.5, 94.5, high: 96, low: 94.2), K.Bar(94.5, 98.1) };         // 星線實體 0.25 倍、收復 52%
+        var strong = new List<StockDataPoint> { K.Bar(100, 96), K.Bar(95, 94.9, high: 95.1, low: 94.8), K.Bar(95, 101) };          // 收復 125%、星線幾乎沒有實體
+
+        Assert.True(star.IsMatch(weak, 2, values));
+        Assert.True(star.IsMatch(strong, 2, values));
+        Assert.True(star.Strength(strong, 2, values) > star.Strength(weak, 2, values));
+    }
+
+    [Fact]
+    public void 找型態_強度低於下限的被排除並回報筆數_每筆帶強度()
+    {
+        var candles = FakeRepos.Series(40, 11, 21);
+        int excluded = -1;
+
+        var all = PatternScanService.FindMatches("A", candles, Engulfing, K.NoTrend(Engulfing), 5, 20);
+        var none = PatternScanService.FindMatches("A", candles, Engulfing, K.NoTrend(Engulfing), 5, 20, minStrength: 1.01, onExcludedByStrength: n => excluded = n);
+
+        Assert.Equal(2, all.Count);
+        Assert.All(all, m => Assert.InRange(m.Strength, 0, 1));
+        Assert.Empty(none);
+        Assert.Equal(2, excluded);
+    }
+
+    [Theory]
+    [InlineData(0, true)]     // 不限
+    [InlineData(5, true)]
+    [InlineData(10, false)]   // 前 10 日最高價 120 > 收盤 110
+    [InlineData(20, false)]   // 不足 20 根
+    public void 突破條件_看多要收盤高於前N日盤中最高價(int days, bool expected)
+    {
+        var candles = Enumerable.Range(0, 15).Select(i => K.Bar(100, 100, high: i == 8 ? 120 : 101, low: 99)).ToList();
+        candles[14] = K.Bar(100, 110, high: 110, low: 100);
+
+        Assert.Equal(expected, PatternScanService.PassesBreakout(candles, 14, days, bullish: true));
+    }
+
+    [Fact]
+    public void 突破條件_看空要收盤低於前N日盤中最低價_等於不算_當天不納入比較()
+    {
+        var candles = Enumerable.Range(0, 10).Select(i => K.Bar(100, 100, high: 101, low: 95)).ToList();
+        candles.Add(K.Bar(96, 94, high: 96, low: 90));    // 收盤 94 < 前 5 日最低 95
+        candles.Add(K.Bar(96, 95, high: 96, low: 95));    // 收盤 95 = 前 5 日最低 95：不算 (當天 94 的最低 90 也在前 N 日內，這裡 index 11 的前 5 日包含 index 10 的低 90)
+
+        Assert.True(PatternScanService.PassesBreakout(candles, 10, 5, bullish: false));
+        Assert.False(PatternScanService.PassesBreakout(candles, 11, 5, bullish: false));
+        Assert.False(PatternScanService.PassesBreakout(candles, 10, 5, bullish: true));
+    }
+
+    [Fact]
+    public void 找型態_沒突破的被排除並回報筆數()
+    {
+        // 平盤資料 (最高價 100)，吞沒成立日收盤 101：index 11 突破；index 21 的前 5 日 (16 ~ 20) 有一根最高價 150 → 沒突破
+        var candles = FakeRepos.Series(40, 11, 21);
+        candles[18].High = 150;
+        int excluded = -1;
+
+        var matches = PatternScanService.FindMatches("A", candles, Engulfing, K.NoTrend(Engulfing), 5, 20, breakoutDays: 5, onExcludedByBreakout: n => excluded = n);
+
+        Assert.Equal(new[] { "2026-01-12" }, matches.Select(m => m.SignalDate));
+        Assert.Equal(1, excluded);
+    }
+}

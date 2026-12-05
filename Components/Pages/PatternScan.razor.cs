@@ -32,6 +32,7 @@ namespace StockDashboard.Components.Pages
         {
             ("0-30", "0 ~ 30（超賣）"), ("30-50", "30 ~ 50"), ("50-70", "50 ~ 70"), ("30-70", "30 ~ 70"), ("70-100", "70 ~ 100（超買）")
         };
+        protected static readonly int[] BreakoutOptions = { 5, 10, 20, 60 };
         protected static readonly int[] KdCrossOptions = { 1, 3, 4, 5 };
 
         protected static readonly int[] VolumePresets = { 500, 1000, 3000, 5000, 10000 };
@@ -130,6 +131,11 @@ namespace StockDashboard.Components.Pages
         private bool _settingsOpen;
         protected void ToggleSettings() => _settingsOpen = !_settingsOpen;
         protected void CloseSettings() => _settingsOpen = false;
+        protected void OnStrengthInput(ChangeEventArgs e)
+        {
+            if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) State.StrengthMin = Math.Clamp(Math.Round(v, 2), 0, 1);
+        }
+
         protected void ToggleParams()
         {
             State.ParamsOpen = !State.ParamsOpen;
@@ -338,7 +344,8 @@ namespace StockDashboard.Components.Pages
                 var result = await PatternScanService.ScanManyAsync(stockIds, specs, DaysBefore,
                     ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots,
                     custom ? State.DateFrom : null, custom ? State.DateTo : null,
-                    int.TryParse(State.RangePreset, out int recent) ? recent : null, technical);
+                    int.TryParse(State.RangePreset, out int recent) ? recent : null, technical,
+                    State.StrengthMin, int.TryParse(State.BreakoutDays, out int breakout) ? breakout : 0);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);

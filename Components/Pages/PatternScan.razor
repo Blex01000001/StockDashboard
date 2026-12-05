@@ -133,13 +133,22 @@
                     }
                 </select>
             </label>
-            <div class="set-row soon" title="尚未提供">
+            <div class="set-row" title="型態強度 0 ~ 1：每個型態自己定義 (實體倍數、收復比例、影線長短…，算法見文件)，強度低於下限的結果被排除；0 = 不限。每張小卡上有顯示強度">
                 <span class="set-label">型態強度 ≥</span>
-                <span class="slider-box"><input type="range" min="0" max="1" step="0.1" value="0.5" disabled /><span class="slider-value">0.5</span></span>
+                <span class="slider-box">
+                    <input type="range" min="0" max="1" step="0.05" value="@State.StrengthMin.ToString(System.Globalization.CultureInfo.InvariantCulture)" @oninput="OnStrengthInput" />
+                    <span class="slider-value">@(State.StrengthMin <= 0 ? "不限" : State.StrengthMin.ToString("0.00"))</span>
+                </span>
             </div>
-            <label class="set-row soon" title="尚未提供">
+            <label class="set-row" title="看多型態：成立日收盤價 > 前 N 日盤中最高價；看空型態：成立日收盤價 < 前 N 日盤中最低價 (不含成立日當天)；日線不足 N 根的不符合">
                 <span class="set-label">突破條件</span>
-                <select class="dark-input" disabled><option>突破前高 / 前低（即將推出）</option></select>
+                <select class="dark-input" @bind="State.BreakoutDays">
+                    <option value="">不限</option>
+                    @foreach (var d in BreakoutOptions)
+                    {
+                        <option value="@d">突破前 @d 日高 / 低</option>
+                    }
+                </select>
             </label>
             <label class="set-row soon" title="尚未提供">
                 <span class="set-label">K線週期</span>
@@ -303,6 +312,26 @@
                         </span>
                     </span>
                 }
+                @if (State.Result.MinStrength > 0)
+                {
+                    <span class="summary-tile" title="型態強度低於下限的結果已被排除，統計只算留下來的">
+                        <span class="summary-icon">💪</span>
+                        <span>
+                            <span class="summary-label">強度 ≥ @State.Result.MinStrength.ToString("0.00")</span>
+                            <span class="summary-main">排除 <b>@State.Result.ExcludedByStrength</b> 筆</span>
+                        </span>
+                    </span>
+                }
+                @if (State.Result.BreakoutDays > 0)
+                {
+                    <span class="summary-tile" title="看多型態要求收盤 > 前 N 日盤中最高價、看空型態要求收盤 < 前 N 日盤中最低價，沒有突破的結果已被排除">
+                        <span class="summary-icon">🚀</span>
+                        <span>
+                            <span class="summary-label">突破前 @State.Result.BreakoutDays 日高 / 低</span>
+                            <span class="summary-main">排除 <b>@State.Result.ExcludedByBreakout</b> 筆</span>
+                        </span>
+                    </span>
+                }
                 <span class="summary-tile">
                     <span>
                         <span class="summary-label">型態</span>
@@ -361,7 +390,7 @@
 
         @if (State.Result.Matches.Count == 0)
         {
-            <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")@(State.Result.ExcludedByTechnical > 0 ? $"、放寬技術條件，有 {State.Result.ExcludedByTechnical} 筆因技術條件不符被排除" : "")) 後再掃描。</div>
+            <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")@(State.Result.ExcludedByTechnical > 0 ? $"、放寬技術條件，有 {State.Result.ExcludedByTechnical} 筆因技術條件不符被排除" : "")@(State.Result.ExcludedByStrength > 0 ? $"、降低型態強度下限，有 {State.Result.ExcludedByStrength} 筆因強度不足被排除" : "")@(State.Result.ExcludedByBreakout > 0 ? $"、取消突破條件，有 {State.Result.ExcludedByBreakout} 筆因沒有突破被排除" : "")) 後再掃描。</div>
         }
 
         <div class="card-grid @(State.ViewMode == "split" ? "split" : "")">
@@ -375,6 +404,7 @@
                             <span class="card-stock">@match.StockId @match.StockName</span>
                             <span class="card-pattern">@match.PatternName</span>
                             <span class="dir-tag @(match.IsBullish ? "bull" : "bear")">@(match.IsBullish ? "多頭" : "空頭")</span>
+                            <span class="strength-tag" title="型態強度 0 ~ 1 (每個型態自己定義)">強度 @match.Strength.ToString("0.00")</span>
                         </span>
                         <span class="card-head-right">
                             <span class="card-date">@match.SignalDate</span>
