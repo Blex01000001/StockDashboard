@@ -41,7 +41,7 @@
 | `Services/MarketDailyAutoUpdater.cs` | 開站自動補缺（`BackgroundService`）：啟動 20 秒後，若 `DailyMarketSyncLog` 已有資料（回補過）就背景執行**一鍵更新**；沒回補過不自動開始；`Twse:AutoUpdateMarketDaily = false` 關閉 | |
 | `Services/CommandLineMode.cs` | 命令列模式（不啟動網站、不開瀏覽器，跑完結束）：`--update` = 一鍵更新到今天（同網頁）、`--backfill` = 全市場日線回補（Ctrl+C 暫停、再跑續跑）；結束碼 0 成功／1 有步驟失敗／2 中斷；`Program.cs` 在資料表初始化後依參數進入，並把日誌降到警告以上 | |
 | `tools/update-data.bat`、`tools/backfill-daily.bat`、`tools/start-dashboard.bat` | 不開 Visual Studio 的啟動檔（需 .NET 8 SDK，工作目錄切到專案資料夾、讀同一份 `appsettings.json`／資料庫）：一鍵更新（`/silent` 結尾不等按鍵，可給 Windows 工作排程器）、全市場日線回補、啟動網站（自動開瀏覽器）；檔內文字用英文（避免中文亂碼），中文輸出由程式印 | |
-| `Services/DailyUpdateService.cs` | **一鍵更新到今天**：依序 ①全市場日線（`SyncRecentAsync`）②三大法人（從最後有資料的日期補到今天，最多 30 天）③加權指數 ④費半（Yahoo 各一次請求）；證交所兩步、Yahoo 兩步各自一組，組內出錯就略過同組後面的（不重試），另一組照常；取消後其餘步驟略過 | |
+| `Services/DailyUpdateService.cs` | **一鍵更新到今天**（第 5 步「上櫃日線」= `FinMindPriceSyncService.SyncStalledAsync`，FinMind 自成一組）：依序 ①全市場日線（`SyncRecentAsync`）②三大法人（從最後有資料的日期補到今天，最多 30 天）③加權指數 ④費半（Yahoo 各一次請求）；證交所兩步、Yahoo 兩步各自一組，組內出錯就略過同組後面的（不重試），另一組照常；取消後其餘步驟略過 | |
 | `Services/DailyUpdateRunner.cs` | 一鍵更新的背景執行者（**Singleton**，不綁頁面／連線） | |
 | `Services/TwseSyncGate.cs` | 證交所背景同步「一次只跑一個」的閘門（**Singleton**）：回補、一鍵更新、依產業別批次三個 Runner 都用它；別的在跑時 `/stock-update` 的開始按鈕停用並說明原因 | |
 | `Components/UpdateSources/DailyUpdateSection.razor(.cs)` | `/stock-update` 最上方的「一鍵更新」卡片：進度、各步驟結果清單（✅❌⏭） | |
