@@ -1,0 +1,278 @@
+@using StockDashboard.Services.Patterns
+
+    @* ── 設定卡片列 (版面依使用者提供的「K線型態掃描」參考圖，緊湊版；沒有對應功能的欄位先放著但停用) ── *@
+    <div class="settings-row">
+        <div class="ctl-box">
+            <div class="ctl-title">市場設定</div>
+            <label class="set-row" title="目前只支援上市 (TWSE)">
+                <span class="set-label">市場別</span>
+                @* 只做選單，暫不做功能 (使用者指定)：目前只有上市 *@
+                <select class="dark-input">
+                    <option>臺灣證券市場</option>
+                    <option disabled>上櫃（尚未支援）</option>
+                </select>
+            </label>
+            <label class="set-row" title="全部產業 = StockList 的全部股票與 ETF；選了產業別就掃描該產業的全部股票；自訂股票代號則用下面的輸入 (沒有日線的股票會列在『無資料』)">
+                <span class="set-label">產業分類</span>
+                <select class="dark-input industry-select" value="@State.IndustryCode" @onchange="OnIndustryChanged">
+                    <option value="all">全部產業@(Industries.Count > 0 ? $"（{Industries.Sum(i => i.Count):N0} 檔）" : "")</option>
+                    <option value="">自訂股票代號</option>
+                    @foreach (var industry in Industries)
+                    {
+                        <option value="@industry.Code">@industry.Label</option>
+                    }
+                </select>
+            </label>
+            @if (State.IndustryCode.Length == 0)
+            {
+                <label class="set-row">
+                    <span class="set-label">股票代號</span>
+                    <input type="text" @bind="State.StockIdsInput" placeholder="以逗號分隔，如: 2330, 0050" class="dark-input stock-list-input" />
+                </label>
+            }
+            <div class="set-row" title="只列型態成立日在範圍內的結果：近 N 日 = 每檔股票最近 N 個交易日；自訂 = 指定日期範圍 (含頭尾，留白 = 該端不限)。成立日之前的資料仍會用來判斷型態">
+                <span class="set-label">自訂範圍</span>
+                <span class="volume-box">
+                    <select class="dark-input range-select" @bind="State.RangePreset">
+                        <option value="">不限</option>
+                        @foreach (var d in RecentDaysPresets)
+                        {
+                            <option value="@d">近 @d 日</option>
+                        }
+                        <option value="custom">自訂日期…</option>
+                    </select>
+                </span>
+            </div>
+            @if (State.RangePreset == "custom")
+            {
+                <div class="set-row">
+                    <span class="set-label"></span>
+                    <span class="range-box">
+                        <input type="date" class="dark-input" value="@State.DateFrom" @onchange="e => State.DateFrom = e.Value?.ToString() ?? string.Empty" />
+                        <span>~</span>
+                        <input type="date" class="dark-input" value="@State.DateTo" @onchange="e => State.DateTo = e.Value?.ToString() ?? string.Empty" />
+                    </span>
+                </div>
+            }
+            <div class="set-row" title="型態成立當天的成交量 (張，1 張 = 1,000 股) 達到下限才算符合；不限 = 不篩選。掃描後生效">
+                <span class="set-label">成交量範圍</span>
+                <span class="volume-box">
+                    <select class="dark-input volume-select" @bind="State.VolumeMinPreset">
+                        <option value="">不限</option>
+                        @foreach (var lots in VolumePresets)
+                        {
+                            <option value="@lots">≥ @lots.ToString("N0") 張</option>
+                        }
+                        <option value="custom">自訂下限…</option>
+                    </select>
+                    @if (State.VolumeMinPreset == "custom")
+                    {
+                        <input type="number" min="1" step="1" class="dark-input volume-custom" placeholder="下限 (張)" @bind="State.VolumeMinCustom" />
+                    }
+                </span>
+            </div>
+        </div>
+
+        <div class="ctl-box">
+            <div class="ctl-title">型態設定</div>
+            <label class="set-row">
+                <span class="set-label">型態</span>
+                <select class="dark-input pattern-select" value="@State.PatternKey" @onchange="OnPatternChanged">
+                    <option value="@AllPatternsKey">多型態</option>
+                    @foreach (var p in Patterns)
+                    {
+                        <option value="@p.Key">@p.Name（@(p.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "多頭" : "空頭")）</option>
+                    }
+                </select>
+            </label>
+            <div class="set-row" title="型態強度 0 ~ 1：每個型態自己定義 (實體倍數、收復比例、影線長短…，算法見文件)，強度低於下限的結果被排除；0 = 不限。每張小卡上有顯示強度">
+                <span class="set-label">型態強度 ≥</span>
+                <span class="slider-box">
+                    <input type="range" min="0" max="1" step="0.05" value="@State.StrengthMin.ToString(System.Globalization.CultureInfo.InvariantCulture)" @oninput="OnStrengthInput" />
+                    <span class="slider-value">@(State.StrengthMin <= 0 ? "不限" : State.StrengthMin.ToString("0.00"))</span>
+                </span>
+            </div>
+            <label class="set-row" title="看多型態：成立日收盤價 > 前 N 日盤中最高價；看空型態：成立日收盤價 < 前 N 日盤中最低價 (不含成立日當天)；日線不足 N 根的不符合">
+                <span class="set-label">突破條件</span>
+                <select class="dark-input" @bind="State.BreakoutDays">
+                    <option value="">不限</option>
+                    @foreach (var d in BreakoutOptions)
+                    {
+                        <option value="@d">突破前 @d 日高 / 低</option>
+                    }
+                </select>
+            </label>
+            <label class="set-row soon" title="尚未提供">
+                <span class="set-label">K線週期</span>
+                <select class="dark-input" disabled><option>日線</option></select>
+            </label>
+        </div>
+
+        <div class="ctl-box">
+            <div class="ctl-title">技術條件</div>
+            @* 技術條件 (使用者指定)：依「型態成立當天」的指標值過濾結果，預設都不限；指標參數用設定裡的 MACD／KD／RSI 參數 *@
+            <label class="set-row" title="短均線依序大於長均線 (例如 5 / 20 / 60 = MA5 > MA20 > MA60)；均線資料不足的不符合">
+                <span class="set-label">均線多頭排列</span>
+                <select class="dark-input" @bind="State.MaOrderPreset">
+                    <option value="">不限</option>
+                    @foreach (var (value, label) in MaOrderOptions)
+                    {
+                        <option value="@value">@label</option>
+                    }
+                </select>
+            </label>
+            <div class="set-row" title="RSI 長週期 (預設 12) 的範圍，含邊界；不限 = 不篩選">
+                <span class="set-label">RSI 範圍</span>
+                <select class="dark-input" @bind="State.RsiPreset">
+                    <option value="">不限</option>
+                    @foreach (var (value, label) in RsiOptions)
+                    {
+                        <option value="@value">@label</option>
+                    }
+                    <option value="custom">自訂範圍…</option>
+                </select>
+            </div>
+            @if (State.RsiPreset == "custom")
+            {
+                <div class="set-row">
+                    <span class="set-label"></span>
+                    <span class="range-box">
+                        <input type="number" min="0" max="100" class="dark-input" placeholder="下限" @bind="State.RsiMinCustom" />
+                        <span>~</span>
+                        <input type="number" min="0" max="100" class="dark-input" placeholder="上限" @bind="State.RsiMaxCustom" />
+                    </span>
+                </div>
+            }
+            <label class="set-row" title="MACD 柱狀圖 (OSC = DIF − MACD)：正值 / 負值 / 由負轉正 (前一天 ≤ 0、當天 > 0)">
+                <span class="set-label">MACD 柱狀圖</span>
+                <select class="dark-input" @bind="State.MacdMode">
+                    <option value="">不限</option>
+                    <option value="pos">正值</option>
+                    <option value="neg">負值</option>
+                    <option value="cross">由負轉正</option>
+                </select>
+            </label>
+            <label class="set-row" title="K 由下往上穿過 D：型態成立當天或近 N 天內 (含當天) 發生過">
+                <span class="set-label">KD 黃金交叉</span>
+                <select class="dark-input" @bind="State.KdCrossDays">
+                    <option value="">不限</option>
+                    @foreach (var d in KdCrossOptions)
+                    {
+                        <option value="@d">@(d == 1 ? "當天" : $"近 {d} 天")</option>
+                    }
+                </select>
+            </label>
+        </div>
+    </div>
+
+    @* 型態參數設定 (可收折，預設收折)：每個型態一組「參數 + 型態範例」。選單一型態只顯示它；選「多型態」時先勾選要哪些型態，有勾選的才顯示參數，掃描也只掃有勾選的 *@
+    <div class="ctl-box param-card">
+        <div class="ctl-title">
+            <button type="button" class="fold-btn" title="收折／展開參數設定" @onclick="ToggleParams">
+                <span class="fold-arrow">@(State.ParamsOpen ? "▼" : "▶")</span>
+                @(IsAllPatterns ? $"多型態 參數設定（已選 {SelectedPatterns.Count} / {Patterns.Count} 個型態）" : $"{Pattern.Name} 參數設定")
+            </button>
+            @if (State.ParamsOpen)
+            {
+                <button class="link-btn" @onclick="ResetShownValues">@(IsAllPatterns ? "全部恢復預設" : "恢復預設")</button>
+            }
+        </div>
+        @if (State.ParamsOpen)
+        {
+            @if (IsAllPatterns)
+            {
+                <div class="select-row">
+                    <span class="select-label">要掃描的型態：</span>
+                    @foreach (var pat in Patterns)
+                    {
+                        var patKey = pat.Key;
+                        bool bull = pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish;
+                        <label class="sel-chip @(State.SelectedPatternKeys.Contains(patKey) ? "on" : "") @(bull ? "bull" : "bear")">
+                            <input type="checkbox" checked="@State.SelectedPatternKeys.Contains(patKey)" @onchange="e => OnPatternSelected(patKey, e)" />
+                            <span>@pat.Name</span>
+                        </label>
+                    }
+                    <button type="button" class="link-btn" @onclick="SelectAllPatterns">全選</button>
+                    <button type="button" class="link-btn" @onclick="ClearPatternSelection">全不選</button>
+                </div>
+                @if (SelectedPatterns.Count == 0)
+                {
+                    <div class="all-hint">還沒有選任何型態，請在上面勾選要掃描的型態。</div>
+                }
+                @foreach (var pat in SelectedPatterns)
+                {
+                    <div class="pattern-params">
+                        <div class="pp-head">
+                            <span>
+                                @pat.Name
+                                <span class="dir-tag @(pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "bull" : "bear")">@(pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "多頭" : "空頭")</span>
+                            </span>
+                            <button class="link-btn" @onclick="() => ResetValues(pat)">恢復預設</button>
+                        </div>
+                        @ParamBlock(pat)
+                    </div>
+                }
+            }
+            else
+            {
+                @ParamBlock(Pattern)
+            }
+        }
+    </div>
+
+
+@code {
+    // 一個型態的「參數 + 型態範例」(範例依目前參數即時產生，跟著參數卡收折)
+    private RenderFragment ParamBlock(ICandlePattern pat) =>
+        @<div class="param-block">
+            <div class="param-main">@ParamGrid(pat)</div>
+            <div class="preview-side" title="@pat.Description">
+                <div class="preview-title">型態範例</div>
+                <div id="@PreviewId(pat)" class="preview-chart"></div>
+                <div class="preview-desc">@pat.Description</div>
+            </div>
+        </div>;
+
+    // 某個型態的參數區 (依型態的參數定義自動產生；勾選參數與它控制的數值放在同一個框內，表示是一組設定)
+    private RenderFragment ParamGrid(ICandlePattern pat) =>
+        @<div class="param-grid">
+            @foreach (var item in StockDashboard.Models.Patterns.PatternParameterLayout.Build(pat.Parameters))
+            {
+                var vals = State.ValuesFor(pat);
+                if (item.IsGroup)
+                {
+                    bool on = vals.GetBool(item.Head.Key);
+                    <div class="param-group @(on ? "on" : "off")">
+                        <label class="param toggle group-head">
+                            <input type="checkbox" checked="@on" @onchange="e => OnToggle(pat, item.Head, e)" />
+                            <span>@item.Head.Label</span>
+                        </label>
+                        @foreach (var child in item.Children)
+                        {
+                            @NumberParam(pat, child, on)
+                        }
+                    </div>
+                }
+                else if (item.Head.Kind == Models.Patterns.PatternParameterKind.Toggle)
+                {
+                    <label class="param toggle">
+                        <input type="checkbox" checked="@vals.GetBool(item.Head.Key)" @onchange="e => OnToggle(pat, item.Head, e)" />
+                        <span>@item.Head.Label</span>
+                    </label>
+                }
+                else
+                {
+                    @NumberParam(pat, item.Head, true)
+                }
+            }
+        </div>;
+
+    // 數值參數：標籤 + 窄輸入框
+    private RenderFragment NumberParam(ICandlePattern pat, Models.Patterns.PatternParameter p, bool enabled) =>
+        @<label class="param @(enabled ? "" : "disabled")">
+            <span>@p.Label</span>
+            <input type="number" class="dark-input" step="@Num(p.Step)" min="@Num(p.Min)" max="@Num(p.Max)"
+                   value="@Num(State.ValuesFor(pat).Get(p.Key))" disabled="@(!enabled)" @oninput="e => OnNumberInput(pat, p, e)" />
+        </label>;
+}
+

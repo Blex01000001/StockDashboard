@@ -12,91 +12,82 @@
         </div>
     </div>
 
-    <div class="settings-row">
-        <div class="ctl-box">
-            <div class="ctl-title">訊號設定（沿用型態掃描頁）</div>
-            @foreach (var (label, value) in SignalLines())
-            {
-                <div class="set-row"><span class="set-label">@label</span><span class="set-value">@value</span></div>
-            }
-            <a class="bt-link" href="pattern-scan">調整訊號設定 → 型態掃描頁</a>
-        </div>
+    @* 訊號設定：直接用型態掃描頁的版面 (同一份設定，兩頁共用) *@
+    <ScanSignalSettings />
 
-        <div class="ctl-box">
-            <div class="ctl-title">進出場規則</div>
+    @* 回測參數：進出場規則｜資金模擬｜交易成本與樣本切分 *@
+    <div class="settings-row">
+        <div class="ctl-box rule-card">
+            <div class="ctl-title">進出場規則<span class="title-note">符合任一條件就出場</span></div>
             <div class="set-row" title="訊號出現當天收盤後才確定，所以隔天開盤價進場 (不偷看未來)">
                 <span class="set-label">進場</span><span class="set-value">訊號隔天開盤價</span>
             </div>
-            <label class="set-row" title="進場當天算第 1 天，第 N 天收盤賣出 (等於訊號日之後第 N 天收盤)；其他出場條件先到先出">
-                <span class="set-label">持有天數</span>
-                <span class="inline-box"><input type="number" min="1" max="250" step="1" class="dark-input num-input" @bind="State.HoldDays" /> 個交易日</span>
-            </label>
-            <label class="set-row" title="相對進場價下跌達此 % 就賣：盤中最低價觸及以停損價成交，開盤跳空跌破以開盤價成交；留白 = 不設">
-                <span class="set-label">停損</span>
-                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不設" @bind="State.StopLossPct" /> %</span>
-            </label>
-            <label class="set-row" title="從進場後的最高價往下回落達此 % 就賣 (最高價用前一天以前的盤中最高價，進場價也算)；和固定停損同時設時取較高的停損價；留白 = 不設">
-                <span class="set-label">移動停損</span>
-                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不設" @bind="State.TrailingStopPct" /> %</span>
-            </label>
-            <label class="set-row" title="相對進場價上漲達此 % 就賣：盤中最高價觸及以停利價成交，開盤跳空以開盤價成交；同一天同時觸及停損與停利時算停損；留白 = 不設">
-                <span class="set-label">停利</span>
-                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不設" @bind="State.TakeProfitPct" /> %</span>
-            </label>
-            <label class="set-row" title="持有期間出現空頭型態 (用目前各空頭型態的參數，不套用訊號篩選)，隔天開盤賣出">
-                <span class="set-label">反向型態</span>
-                <span class="inline-box"><input type="checkbox" @bind="State.ExitOnOpposite" /> 出現空頭型態就出場</span>
-            </label>
+            <div class="set-row" title="依除權息資料還原價格後再判斷型態與計算報酬；需先到「API 資料更新」同步除權除息 (與型態掃描頁同一個設定)">
+                <span class="set-label">價格</span>
+                <label class="inline-box"><input type="checkbox" @bind="Scan.Adjusted" /> 還原股價</label>
+            </div>
+            <div class="set-row @Dim(State.HoldEnabled)" title="進場當天算第 1 天，第 N 天收盤賣出 (等於訊號日之後第 N 天收盤)">
+                <label class="set-label check-label"><input type="checkbox" @bind="State.HoldEnabled" /> 持有滿</label>
+                <span class="inline-box"><input type="number" min="1" max="250" step="1" class="dark-input num-input" @bind="State.HoldDays" disabled="@(!State.HoldEnabled)" /> 個交易日</span>
+            </div>
+            <div class="set-row @Dim(State.StopLossEnabled)" title="相對進場價下跌達此 % 就賣：盤中最低價觸及以停損價成交，開盤跳空跌破以開盤價成交">
+                <label class="set-label check-label"><input type="checkbox" @bind="State.StopLossEnabled" /> 停損</label>
+                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" @bind="State.StopLossPct" disabled="@(!State.StopLossEnabled)" /> %</span>
+            </div>
+            <div class="set-row @Dim(State.TakeProfitEnabled)" title="相對進場價上漲達此 % 就賣：盤中最高價觸及以停利價成交，開盤跳空以開盤價成交；同一天同時觸及停損與停利時算停損">
+                <label class="set-label check-label"><input type="checkbox" @bind="State.TakeProfitEnabled" /> 停利</label>
+                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" @bind="State.TakeProfitPct" disabled="@(!State.TakeProfitEnabled)" /> %</span>
+            </div>
+            <div class="set-row @Dim(State.TrailingEnabled)" title="從進場後的最高價往下回落達此 % 就賣 (最高價用前一天以前的盤中最高價，進場價也算)；和固定停損同時啟用時取較高的停損價">
+                <label class="set-label check-label"><input type="checkbox" @bind="State.TrailingEnabled" /> 移動停損</label>
+                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" @bind="State.TrailingStopPct" disabled="@(!State.TrailingEnabled)" /> %</span>
+            </div>
+            <div class="set-row @Dim(State.ExitOnOpposite)" title="持有期間出現空頭型態 (用目前各空頭型態的參數，不套用訊號篩選)，隔天開盤賣出">
+                <label class="set-label check-label"><input type="checkbox" @bind="State.ExitOnOpposite" /> 反向型態</label>
+                <span class="set-value">出現空頭型態</span>
+            </div>
         </div>
 
-        <div class="ctl-box">
-            <div class="ctl-title">交易成本</div>
-            <div class="set-row"><span class="set-label">手續費</span><span class="set-value">@((BacktestRules.FeeRate * 100).ToString("0.####"))%（買、賣各一次，無折扣價）</span></div>
-            <label class="set-row" title="實際手續費 = 0.1425% × 折數 ÷ 10；例如 2 = 兩折、6 = 六折、10 = 無折扣。不含手續費最低 20 元的限制 (每筆以一單位計)">
-                <span class="set-label">券商折扣</span>
-                <span class="inline-box"><input type="number" min="0" max="10" step="0.1" class="dark-input num-input" @bind="State.FeeDiscountText" /> 折</span>
-            </label>
-            <div class="set-row"><span class="set-label">證交稅</span><span class="set-value">賣出 @((BacktestRules.TaxRate * 100).ToString("0.##"))%（ETF 代號 00 開頭 @((BacktestRules.EtfTaxRate * 100).ToString("0.##"))%）</span></div>
-            <div class="set-hint">報酬與勝率都是扣掉成本後的結果</div>
-        </div>
-    </div>
-
-    <div class="settings-row second-row">
         <div class="ctl-box">
             <div class="ctl-title">資金模擬</div>
-            <label class="set-row" title="關閉 = 只做每筆訊號各一單位的交易統計；開啟 = 依資金與持股上限挑出實際執行的交易，算資產曲線">
+            <div class="set-row" title="關閉 = 只做每筆訊號各一單位的交易統計；開啟 = 依資金與持股上限挑出實際執行的交易，算資產曲線">
                 <span class="set-label">啟用</span>
-                <span class="inline-box"><input type="checkbox" @bind="State.CapitalEnabled" /> 依本金與持股上限模擬</span>
-            </label>
-            <label class="set-row">
+                <label class="inline-box"><input type="checkbox" @bind="State.CapitalEnabled" /> 依本金與持股上限模擬</label>
+            </div>
+            <label class="set-row @Dim(State.CapitalEnabled)">
                 <span class="set-label">本金</span>
                 <span class="inline-box"><input type="number" min="1" step="10000" class="dark-input cap-input" @bind="State.InitialCapital" disabled="@(!State.CapitalEnabled)" /> 元</span>
             </label>
-            <label class="set-row" title="每筆投入 = 進場前一天收盤的總資產 (現金 + 持股市值) × 此比例，不超過現金">
+            <label class="set-row @Dim(State.CapitalEnabled)" title="每筆投入 = 進場前一天收盤的總資產 (現金 + 持股市值) × 此比例，不超過現金">
                 <span class="set-label">每筆投入</span>
                 <span class="inline-box"><input type="number" min="0.1" max="100" step="1" class="dark-input num-input" @bind="State.PositionPct" disabled="@(!State.CapitalEnabled)" /> % 總資產</span>
             </label>
-            <label class="set-row" title="同時持有達上限就不再進場；同一天訊號太多時依型態強度由高到低先買">
+            <label class="set-row @Dim(State.CapitalEnabled)" title="同時持有達上限就不再進場；同一天訊號太多時依型態強度由高到低先買">
                 <span class="set-label">最多持股</span>
                 <span class="inline-box"><input type="number" min="1" step="1" class="dark-input num-input" @bind="State.MaxPositions" disabled="@(!State.CapitalEnabled)" /> 檔</span>
             </label>
-            <label class="set-row" title="零股：1 股為單位 (手續費最低 1 元)；整張：1,000 股為單位 (手續費最低 20 元)，高價股預算不夠買一張就略過">
+            <label class="set-row @Dim(State.CapitalEnabled)" title="零股：1 股為單位 (手續費最低 1 元)；整張：1,000 股為單位 (手續費最低 20 元)，高價股預算不夠買一張就略過">
                 <span class="set-label">交易單位</span>
-                <select class="dark-input unit-select" @bind="State.LotMode" disabled="@(!State.CapitalEnabled)">
+                <select class="dark-input" @bind="State.LotMode" disabled="@(!State.CapitalEnabled)">
                     <option value="odd">零股（1 股）</option>
                     <option value="lot">整張（1,000 股）</option>
                 </select>
             </label>
-            <div class="set-hint">賣出的錢隔天才能再用；進出場規則與部位大小無關</div>
         </div>
 
         <div class="ctl-box">
-            <div class="ctl-title">樣本內／外切分</div>
-            <label class="set-row" title="進場日早於切分日是樣本內 (拿來找參數)，之後是樣本外 (拿來驗證)；留白 = 不切分">
-                <span class="set-label">切分日</span>
-                <input type="date" class="dark-input date-input" value="@State.SplitDate" @onchange="e => State.SplitDate = e.Value?.ToString() ?? string.Empty" />
+            <div class="ctl-title">交易成本與樣本切分</div>
+            <div class="set-row"><span class="set-label">手續費</span><span class="set-value">@((BacktestRules.FeeRate * 100).ToString("0.####"))%（買、賣各一次，無折扣價）</span></div>
+            <label class="set-row" title="實際手續費 = 0.1425% × 折數 ÷ 10；例如 2 = 兩折、6 = 六折、10 = 無折扣。每筆以一單位計，個別交易不套用手續費最低限制 (資金模擬有)">
+                <span class="set-label">券商折扣</span>
+                <span class="inline-box"><input type="number" min="0" max="10" step="0.1" class="dark-input num-input" @bind="State.FeeDiscountText" /> 折</span>
             </label>
-            <div class="set-hint">參數在樣本內調好後，看樣本外是否仍有效，避免過度配適</div>
+            <div class="set-row"><span class="set-label">證交稅</span><span class="set-value">賣出 @((BacktestRules.TaxRate * 100).ToString("0.##"))%（ETF @((BacktestRules.EtfTaxRate * 100).ToString("0.##"))%）</span></div>
+            <label class="set-row" title="進場日早於切分日是樣本內 (拿來找參數)，之後是樣本外 (拿來驗證)；留白 = 不切分">
+                <span class="set-label">樣本切分日</span>
+                <input type="date" class="dark-input" value="@State.SplitDate" @onchange="e => State.SplitDate = e.Value?.ToString() ?? string.Empty" />
+            </label>
+            <div class="set-hint">報酬與勝率都是扣掉成本後的結果</div>
         </div>
     </div>
 
@@ -116,36 +107,65 @@
     @if (State.Result is { } result)
     {
         var s = result.Stats;
-        <div class="stat-grid">
-            <div class="stat-tile" title="已出場的交易筆數 (不含未平倉與無法進場)">
-                <span class="stat-label">交易筆數</span>
-                <span class="stat-main">@s.Count.ToString("N0")</span>
-                <span class="stat-sub">訊號 @result.SignalCount.ToString("N0")@(result.OpenCount > 0 ? $"．未平倉 {result.OpenCount}" : "")@(result.NoEntryCount > 0 ? $"．無法進場 {result.NoEntryCount}" : "")</span>
-            </div>
-            <div class="stat-tile" title="扣成本後報酬 > 0 算勝">
-                <span class="stat-label">勝率</span>
-                <span class="stat-main">@s.WinRate.ToString("0.0")%</span>
-                <span class="stat-sub">@s.Wins / @s.Count</span>
-            </div>
-            <div class="stat-tile" title="每筆扣成本後報酬的平均 (期望值)">
-                <span class="stat-label">平均報酬</span>
-                <span class="stat-main @Tone(s.AvgReturn)">@Pct(s.AvgReturn)</span>
-                <span class="stat-sub">中位數 @Pct(s.MedianReturn)</span>
-            </div>
-            <div class="stat-tile" title="賺賠比 = 平均獲利 ÷ 平均虧損；獲利因子 = 總獲利 ÷ 總虧損 (沒有虧損時不計)">
-                <span class="stat-label">平均獲利 / 虧損</span>
-                <span class="stat-main"><span class="ret-up">@Pct(s.AvgWin)</span> / <span class="ret-down">@Pct(s.AvgLoss)</span></span>
-                <span class="stat-sub">賺賠比 @(s.PayoffRatio?.ToString("0.00") ?? "-")．獲利因子 @(s.ProfitFactor?.ToString("0.00") ?? "-")</span>
-            </div>
-            <div class="stat-tile">
-                <span class="stat-label">單筆最大獲利 / 虧損</span>
-                <span class="stat-main"><span class="ret-up">@Pct(s.MaxWin)</span> / <span class="ret-down">@Pct(s.MaxLoss)</span></span>
-                <span class="stat-sub">平均持有 @s.AvgHoldDays.ToString("0.0") 個交易日</span>
-            </div>
-            <div class="stat-tile" title="每筆等額、報酬 % 直接加總 (不是資金複利)；最大回落 = 累積曲線由前高往下掉的最大百分點">
-                <span class="stat-label">累積報酬（單利）</span>
-                <span class="stat-main @Tone(s.TotalReturn)">@Pct(s.TotalReturn)</span>
-                <span class="stat-sub">最大回落 -@s.MaxDrawdown.ToString("0.0")</span>
+        @* 統計列：樣式同型態掃描頁的結果統計 (summary-tile) *@
+        <div class="result-bar">
+            <div class="result-summary">
+                <span class="summary-tile" title="已出場的交易筆數 (不含未平倉與無法進場)">
+                    <span class="summary-icon">🧾</span>
+                    <span>
+                        <span class="summary-label">交易筆數（訊號 @result.SignalCount.ToString("N0")@(result.OpenCount > 0 ? $"．未平倉 {result.OpenCount}" : "")@(result.NoEntryCount > 0 ? $"．無法進場 {result.NoEntryCount}" : ""))</span>
+                        <span class="summary-main"><b class="result-count">@s.Count.ToString("N0")</b> 筆</span>
+                    </span>
+                </span>
+                <span class="summary-tile" title="扣成本後報酬 > 0 算勝">
+                    <span class="summary-icon">🎯</span>
+                    <span>
+                        <span class="summary-label">勝率（@s.Wins / @s.Count）</span>
+                        <span class="summary-main"><b class="result-count">@s.WinRate.ToString("0.0")%</b></span>
+                    </span>
+                </span>
+                <span class="summary-tile" title="每筆扣成本後報酬的平均 (期望值)">
+                    <span class="summary-icon">💰</span>
+                    <span>
+                        <span class="summary-label">平均報酬（中位數 @Pct(s.MedianReturn)）</span>
+                        <span class="summary-main @Tone(s.AvgReturn)">@Pct(s.AvgReturn)</span>
+                    </span>
+                </span>
+                <span class="summary-tile" title="賺賠比 = 平均獲利 ÷ 平均虧損；獲利因子 = 總獲利 ÷ 總虧損 (沒有虧損時不計)">
+                    <span class="summary-icon">⚖️</span>
+                    <span>
+                        <span class="summary-label">平均獲利 / 虧損</span>
+                        <span class="summary-main"><span class="ret-up">@Pct(s.AvgWin)</span> / <span class="ret-down">@Pct(s.AvgLoss)</span></span>
+                    </span>
+                </span>
+                <span class="summary-tile" title="賺賠比 = 平均獲利 ÷ 平均虧損；獲利因子 = 總獲利 ÷ 總虧損 (沒有虧損時不計)">
+                    <span class="summary-icon">📐</span>
+                    <span>
+                        <span class="summary-label">賺賠比 / 獲利因子</span>
+                        <span class="summary-main">@(s.PayoffRatio?.ToString("0.00") ?? "-") / @(s.ProfitFactor?.ToString("0.00") ?? "-")</span>
+                    </span>
+                </span>
+                <span class="summary-tile">
+                    <span class="summary-icon">🏁</span>
+                    <span>
+                        <span class="summary-label">單筆最大獲利 / 虧損</span>
+                        <span class="summary-main"><span class="ret-up">@Pct(s.MaxWin)</span> / <span class="ret-down">@Pct(s.MaxLoss)</span></span>
+                    </span>
+                </span>
+                <span class="summary-tile">
+                    <span class="summary-icon">⏱️</span>
+                    <span>
+                        <span class="summary-label">平均持有</span>
+                        <span class="summary-main">@s.AvgHoldDays.ToString("0.0") 個交易日</span>
+                    </span>
+                </span>
+                <span class="summary-tile" title="每筆等額、報酬 % 直接加總 (不是資金複利)；最大回落 = 累積曲線由前高往下掉的最大百分點">
+                    <span class="summary-icon">📈</span>
+                    <span>
+                        <span class="summary-label">累積報酬（單利，最大回落 -@s.MaxDrawdown.ToString("0.0")）</span>
+                        <span class="summary-main @Tone(s.TotalReturn)">@Pct(s.TotalReturn)</span>
+                    </span>
+                </span>
             </div>
         </div>
 
@@ -165,27 +185,42 @@
         {
             <div class="ctl-box capital-box">
                 <div class="ctl-title">資金模擬（本金 @cap.InitialCapital.ToString("N0") 元）</div>
-                <div class="stat-grid">
-                    <div class="stat-tile" title="期末還沒賣出的部位以最後收盤價計入，不扣賣出成本">
-                        <span class="stat-label">期末資產</span>
-                        <span class="stat-main @Tone(cap.TotalReturnPct)">@cap.FinalEquity.ToString("N0")</span>
-                        <span class="stat-sub">總報酬 @Pct(cap.TotalReturnPct)</span>
-                    </div>
-                    <div class="stat-tile" title="期間 = 第一筆進場日到最後一個交易日；不到 1 個月不計算">
-                        <span class="stat-label">年化報酬</span>
-                        <span class="stat-main @(cap.AnnualizedPct is double a ? Tone(a) : "")">@(cap.AnnualizedPct is double ann ? Pct(ann) : "-")</span>
-                        <span class="stat-sub">最大回落 -@cap.MaxDrawdownPct.ToString("0.0")%</span>
-                    </div>
-                    <div class="stat-tile" title="因持股達上限或資金不足而沒有買進的訊號，不計入下面的資金績效">
-                        <span class="stat-label">實際執行 / 略過</span>
-                        <span class="stat-main">@cap.Executed.ToString("N0") / @((cap.SkippedMaxPositions + cap.SkippedNoCash).ToString("N0"))</span>
-                        <span class="stat-sub">持股上限 @cap.SkippedMaxPositions．資金不足 @cap.SkippedNoCash</span>
-                    </div>
-                    <div class="stat-tile">
-                        <span class="stat-label">平均持股 / 資金使用率</span>
-                        <span class="stat-main">@cap.AvgPositions.ToString("0.0") 檔 / @cap.AvgExposurePct.ToString("0")%</span>
-                        <span class="stat-sub">期末未賣出 @cap.OpenPositions 檔</span>
-                    </div>
+                <div class="result-summary cap-summary">
+                    <span class="summary-tile" title="期末還沒賣出的部位以最後收盤價計入，不扣賣出成本">
+                        <span class="summary-icon">💼</span>
+                        <span>
+                            <span class="summary-label">期末資產（總報酬 @Pct(cap.TotalReturnPct)）</span>
+                            <span class="summary-main @Tone(cap.TotalReturnPct)"><b class="result-count">@cap.FinalEquity.ToString("N0")</b> 元</span>
+                        </span>
+                    </span>
+                    <span class="summary-tile" title="期間 = 第一筆進場日到最後一個交易日；不到 1 個月不計算">
+                        <span class="summary-icon">📆</span>
+                        <span>
+                            <span class="summary-label">年化報酬</span>
+                            <span class="summary-main @(cap.AnnualizedPct is double a ? Tone(a) : "")">@(cap.AnnualizedPct is double ann ? Pct(ann) : "-")</span>
+                        </span>
+                    </span>
+                    <span class="summary-tile" title="資產曲線由前高往下掉的最大 %">
+                        <span class="summary-icon">🔻</span>
+                        <span>
+                            <span class="summary-label">最大回落</span>
+                            <span class="summary-main ret-down">-@cap.MaxDrawdownPct.ToString("0.0")%</span>
+                        </span>
+                    </span>
+                    <span class="summary-tile" title="因持股達上限或資金不足而沒有買進的訊號，不計入資金績效">
+                        <span class="summary-icon">✅</span>
+                        <span>
+                            <span class="summary-label">實際執行 / 略過（持股上限 @cap.SkippedMaxPositions．資金不足 @cap.SkippedNoCash）</span>
+                            <span class="summary-main">@cap.Executed.ToString("N0") / @((cap.SkippedMaxPositions + cap.SkippedNoCash).ToString("N0"))</span>
+                        </span>
+                    </span>
+                    <span class="summary-tile">
+                        <span class="summary-icon">🧮</span>
+                        <span>
+                            <span class="summary-label">平均持股 / 資金使用率（期末未賣出 @cap.OpenPositions 檔）</span>
+                            <span class="summary-main">@cap.AvgPositions.ToString("0.0") 檔 / @cap.AvgExposurePct.ToString("0")%</span>
+                        </span>
+                    </span>
                 </div>
                 <div id="bt-capital" class="bt-chart"></div>
             </div>

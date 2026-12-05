@@ -534,3 +534,43 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
         series
     };
 }
+
+const PATTERN_SIGNAL_COLOR = '#ffd54f';   // 型態標示
+const PATTERN_HORIZON_COLOR = '#8392A5';  // 觀察日標示
+
+// ── 型態掃描 K 線 series (掃描小卡與訊號設定的型態範例共用) ──
+export function patternCandleSeries(candles, signalIndex, barCount, horizons) {
+    const dates = candles.map(c => c.date);
+    const signalDate = dates[signalIndex];
+    const patternMarks = [];
+    for (let i = Math.max(0, signalIndex - barCount + 1); i <= signalIndex; i++) {
+        patternMarks.push({ coord: [dates[i], candles[i].low] });
+    }
+    return {
+        type: 'candlestick',
+        data: candles.map(c => [c.open, c.close, c.low, c.high]),
+        itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
+        // 型態成立日：黃色虛線；型態每根 K 棒：下方三角形
+        // (markArea 起訖為同一類別時寬度為 0 不會顯示，所以不用它)
+        markLine: {
+            silent: true, symbol: 'none', label: { show: false },
+            lineStyle: { color: PATTERN_SIGNAL_COLOR, type: 'dashed', width: 1 },
+            data: [
+                { xAxis: signalDate },
+                // 觀察日：型態成立後第 N 個交易日 (之後報酬就是算到這一天的收盤)；超出資料範圍的不畫
+                ...horizons
+                    .filter(h => signalIndex + h < dates.length)
+                    .map(h => ({
+                        xAxis: dates[signalIndex + h],
+                        lineStyle: { color: PATTERN_HORIZON_COLOR, type: 'dotted', width: 1, opacity: 0.55 },
+                        label: { show: true, formatter: `${h}日`, position: 'end', color: PATTERN_HORIZON_COLOR, fontSize: 9, distance: 2 }
+                    }))
+            ]
+        },
+        markPoint: {
+            silent: true, symbol: 'triangle', symbolSize: 8, symbolOffset: [0, 11],
+            label: { show: false }, itemStyle: { color: PATTERN_SIGNAL_COLOR },
+            data: patternMarks
+        }
+    };
+}

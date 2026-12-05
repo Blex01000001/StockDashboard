@@ -8,11 +8,16 @@ namespace StockDashboard.Services
     /// </summary>
     public class BacktestState
     {
-        // 進出場規則 (輸入框原文)：持有天數、停損 %、停利 % (空白 = 不設)
+        // 進出場規則 (輸入框原文)
+        // 出場條件：各自勾選啟用，符合任一個就出場 (數值預設給一組範例，沒勾選時不生效)
+        public bool HoldEnabled { get; set; } = true;
         public string HoldDays { get; set; } = "10";
-        public string StopLossPct { get; set; } = string.Empty;
-        public string TakeProfitPct { get; set; } = string.Empty;
-        public string TrailingStopPct { get; set; } = string.Empty;
+        public bool StopLossEnabled { get; set; }
+        public string StopLossPct { get; set; } = "8";
+        public bool TakeProfitEnabled { get; set; }
+        public string TakeProfitPct { get; set; } = "15";
+        public bool TrailingEnabled { get; set; }
+        public string TrailingStopPct { get; set; } = "10";
         public bool ExitOnOpposite { get; set; }
 
         // 資金模擬 (預設關閉)：本金、每筆投入佔總資產 %、最多同時持有檔數、交易單位 (odd = 零股、lot = 整張)

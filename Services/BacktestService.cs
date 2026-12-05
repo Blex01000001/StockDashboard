@@ -98,7 +98,7 @@ namespace StockDashboard.Services
             double? target = rules.TakeProfitPct is > 0 ? entryPrice * (1 + rules.TakeProfitPct.Value / 100) : null;
             double? trail = rules.TrailingStopPct is > 0 ? rules.TrailingStopPct.Value : null;
             double highest = entryPrice;   // 進場後的最高價 (前一天以前)，移動停損以它往下算
-            int lastDay = entry + Math.Max(1, rules.HoldDays) - 1;
+            int lastDay = rules.HoldDays is int hold ? entry + Math.Max(1, hold) - 1 : int.MaxValue;   // 沒設持有天數 = 不會因時間出場
 
             for (int d = entry; d < candles.Count; d++)
             {

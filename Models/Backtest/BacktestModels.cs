@@ -4,7 +4,8 @@ namespace StockDashboard.Models.Backtest
     public enum ExitReason { Time, StopLoss, TakeProfit, Opposite, Open, TrailingStop }
 
     /// <summary>
-    /// 回測規則 (使用者指定)：訊號隔天開盤價進場；出場為「持有滿 N 日收盤」「停損」「停利」「反向型態」先到先出。
+    /// 回測規則 (使用者指定)：訊號隔天開盤價進場；出場條件 (持有滿 N 日收盤、停損、停利、移動停損、反向型態) 各自可啟用，符合任一個就出場 (先到先出)。
+    /// 一個出場條件都沒設時永遠不會出場 (全部算未平倉)，頁面會要求至少啟用一個。
     /// 成本：手續費 0.1425% 買賣各一次 × 券商折扣、賣出證交稅 0.3% (ETF 0.1%)。
     /// </summary>
     public class BacktestRules
@@ -13,8 +14,8 @@ namespace StockDashboard.Models.Backtest
         public const double TaxRate = 0.003;          // 證交稅 (股票)
         public const double EtfTaxRate = 0.001;       // 證交稅 (ETF，代號 00 開頭)
 
-        // 持有幾個交易日 (含進場當天；進場日開盤買、第 N 天收盤賣，等於訊號日之後第 N 天收盤，與型態掃描的 N 日報酬一致)
-        public int HoldDays { get; set; } = 10;
+        // 持有幾個交易日 (含進場當天；進場日開盤買、第 N 天收盤賣，等於訊號日之後第 N 天收盤，與型態掃描的 N 日報酬一致)；null = 不設
+        public int? HoldDays { get; set; } = 10;
 
         // 停損 / 停利 % (相對進場價；null = 不設)
         public double? StopLossPct { get; set; }

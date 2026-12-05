@@ -123,6 +123,20 @@ public class BacktestSimulationTests
     }
 
     [Fact]
+    public void 不設持有天數_只靠其他條件出場_沒觸發就是未平倉()
+    {
+        var candles = Candles(Signal, (100, 102, 99, 101), (101, 103, 100, 102), (103, 104, 100, 101), (104, 106, 103, 105));
+        // 只啟用停損 5%：價格都沒跌破 → 一直持有到資料結束，未平倉
+        var open = BacktestService.SimulateTrade("2330", candles, 0, NoCost(r => { r.HoldDays = null; r.StopLossPct = 5; }))!;
+        Assert.True(open.IsOpen);
+
+        // 同樣不設持有天數，但價格跌破停損價 → 觸發停損
+        var hit = Candles(Signal, (100, 102, 99, 101), (101, 103, 90, 92));
+        var stopped = BacktestService.SimulateTrade("2330", hit, 0, NoCost(r => { r.HoldDays = null; r.StopLossPct = 5; }))!;
+        Assert.Equal((ExitReason.StopLoss, 95.0), (stopped.Reason, stopped.ExitPrice));
+    }
+
+    [Fact]
     public void 訊號是最後一天_沒有進場_資料不夠持有就是未平倉()
     {
         var candles = Candles(Signal, (100, 102, 99, 101), (101, 103, 100, 102));

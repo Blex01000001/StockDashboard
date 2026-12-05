@@ -92,8 +92,44 @@
     gap: 6px;
 }
 
-.num-input {
-    width: 90px;
+/* 控制列的輸入框：緊湊 (同型態掃描頁的 ctl-box 輸入框) */
+.ctl-box .dark-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 3px 7px;
+    font-size: 0.8rem;
+    color-scheme: dark;
+}
+
+.ctl-box .num-input {
+    width: 78px;
+}
+
+.ctl-box .cap-input {
+    width: 110px;
+}
+
+.title-note {
+    margin-left: 8px;
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* 條件勾選列：勾選才生效，沒勾選 (或資金模擬沒啟用) 時整列淡色 */
+.rule-card .set-row {
+    grid-template-columns: 96px minmax(0, 1fr);
+}
+
+.check-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+.set-row.dim {
+    opacity: 0.45;
 }
 
 .bt-link {
@@ -108,25 +144,11 @@
         text-decoration: underline;
     }
 
-.cap-input {
-    width: 130px;
-}
-
-.unit-select {
-    width: 150px;
-}
-
-.date-input {
-    width: 160px;
-}
-
 .capital-box {
     margin-bottom: 10px;
 }
 
-    .capital-box .stat-grid {
-        margin-bottom: 0;
-    }
+    
 
 .alert-box {
     margin-bottom: 10px;
@@ -156,40 +178,55 @@
     to { transform: rotate(360deg); }
 }
 
-/* 績效統計 */
-.stat-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 10px;
-    margin-bottom: 10px;
+/* 結果統計列：樣式同型態掃描頁 (summary-tile) */
+.result-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 10px 0 8px;
+    color: var(--text-main);
+    font-size: 0.9rem;
 }
 
-.stat-tile {
+.result-summary {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+}
+
+.cap-summary {
+    margin-bottom: 8px;
+}
+
+.summary-tile {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
     background-color: #151821;
     border: 1px solid var(--border-color);
     border-radius: 10px;
     padding: 8px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
 }
 
-.stat-label {
+.summary-icon {
+    font-size: 1.3rem;
+}
+
+.summary-label {
+    display: block;
     font-size: 0.72rem;
     color: var(--text-muted);
 }
 
-.stat-main {
+.summary-main {
+    display: block;
     color: #ffffff;
-    font-size: 1.15rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
 }
 
-.stat-sub {
-    font-size: 0.72rem;
-    color: var(--text-muted);
+.result-count {
+    color: #ffffff;
+    font-size: 1.1rem;
 }
 
 /* 台股配色：賺紅、賠綠 */

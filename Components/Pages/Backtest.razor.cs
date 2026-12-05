@@ -21,8 +21,6 @@ namespace StockDashboard.Components.Pages
 
         [Inject] private IBacktestService BacktestService { get; set; } = default!;
         [Inject] private IScanRequestBuilder ScanRequestBuilder { get; set; } = default!;
-        [Inject] private IIndustryRepository IndustryRepository { get; set; } = default!;
-        [Inject] private IEnumerable<ICandlePattern> PatternRegistrations { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
 
         // 畫面狀態 (回測自己的規則與結果) 與型態掃描頁的訊號設定，都放在 Scoped 服務中，切換頁面再回來時保留
@@ -30,56 +28,9 @@ namespace StockDashboard.Components.Pages
         [Inject] protected PatternScanState Scan { get; set; } = default!;
 
         protected bool IsRunning { get; private set; }
-        private List<IndustryOption> _industries = new();
         private IJSObjectReference? _jsModule;
         private bool _chartsNeedRender;
         private List<BacktestTrade>? _sorted;
-
-        protected override async Task OnInitializedAsync()
-        {
-            try { _industries = await IndustryRepository.GetIndustriesAsync(); }
-            catch (Exception) { _industries = new(); }   // 只是顯示產業名稱用，失敗不影響回測
-        }
-
-        // ── 訊號設定摘要 (唯讀；要改請到型態掃描頁) ──
-
-        protected List<(string Label, string Value)> SignalLines()
-        {
-            var lines = new List<(string, string)>();
-            string scope = Scan.IndustryCode switch
-            {
-                "all" => "全部產業",
-                "" => $"自訂：{Scan.StockIdsInput}",
-                var code => _industries.FirstOrDefault(i => i.Code == code)?.Label ?? code
-            };
-            lines.Add(("股票範圍", scope));
-
-            var all = PatternRegistrations.ToList();
-            var chosen = Scan.PatternKey == PatternScanState.PatternKeyAll
-                ? all.Where(p => Scan.SelectedPatternKeys.Contains(p.Key) || !Scan.PatternSelectionInitialized).ToList()
-                : all.Where(p => p.Key == Scan.PatternKey).ToList();
-            var bull = chosen.Where(p => p.Direction == PatternDirection.Bullish).Select(p => p.Name).ToList();
-            lines.Add(("進場型態", bull.Count == 0 ? "（沒有多頭型態，無法回測）" : string.Join("、", bull)));
-
-            lines.Add(("成立日範圍", Scan.RangePreset switch
-            {
-                "" => "不限",
-                "custom" => $"{(Scan.DateFrom.Length > 0 ? Scan.DateFrom : "不限")} ~ {(Scan.DateTo.Length > 0 ? Scan.DateTo : "不限")}",
-                var d => $"每檔最近 {d} 個交易日"
-            }));
-
-            var filters = new List<string>();
-            if (Scan.VolumeMinPreset.Length > 0) filters.Add($"成交量 ≥ {(Scan.VolumeMinPreset == "custom" ? Scan.VolumeMinCustom : Scan.VolumeMinPreset)} 張");
-            if (Scan.StrengthMin > 0) filters.Add($"強度 ≥ {Scan.StrengthMin:0.00}");
-            if (Scan.BreakoutDays.Length > 0) filters.Add($"突破前 {Scan.BreakoutDays} 日高");
-            if (Scan.MaOrderPreset.Length > 0) filters.Add($"均線 {Scan.MaOrderPreset.Replace('-', '/')}");
-            if (Scan.RsiPreset.Length > 0) filters.Add(Scan.RsiPreset == "custom" ? $"RSI {Scan.RsiMinCustom}~{Scan.RsiMaxCustom}" : $"RSI {Scan.RsiPreset.Replace("-", "~")}");
-            if (Scan.MacdMode.Length > 0) filters.Add("MACD " + Scan.MacdMode switch { "pos" => "正值", "neg" => "負值", _ => "由負轉正" });
-            if (Scan.KdCrossDays.Length > 0) filters.Add(Scan.KdCrossDays == "1" ? "KD 黃金交叉（當天）" : $"KD 黃金交叉（近 {Scan.KdCrossDays} 天）");
-            lines.Add(("篩選條件", filters.Count == 0 ? "無" : string.Join("、", filters)));
-            lines.Add(("價格", Scan.Adjusted ? "還原股價" : "原始價"));
-            return lines;
-        }
 
         // ── 回測 ──
 
@@ -88,20 +39,32 @@ namespace StockDashboard.Components.Pages
         {
             rules = new BacktestRules();
             error = string.Empty;
-
-            if (!int.TryParse(State.HoldDays?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int hold) || hold < 1 || hold > PatternScanService.MaxHorizon)
+            if (!State.HoldEnabled && !State.StopLossEnabled && !State.TakeProfitEnabled && !State.TrailingEnabled && !State.ExitOnOpposite)
             {
-                error = $"持有天數請輸入 1 ~ {PatternScanService.MaxHorizon} 的整數。";
+                error = "請至少啟用一個出場條件（持有天數、停損、停利、移動停損、反向型態），否則永遠不會出場。";
                 return false;
             }
-            rules.HoldDays = hold;
 
-            if (!TryOptionalPercent(State.StopLossPct, "停損", out double? stop, out error) || !TryOptionalPercent(State.TakeProfitPct, "停利", out double? target, out error)
-                || !TryOptionalPercent(State.TrailingStopPct, "移動停損", out double? trailing, out error)) return false;
+            // 出場條件：勾選的才生效，符合任一個就出場；至少要啟用一個，否則永遠不會出場
+            rules.HoldDays = null;
+            if (State.HoldEnabled)
+            {
+                if (!int.TryParse(State.HoldDays?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int hold) || hold < 1 || hold > PatternScanService.MaxHorizon)
+                {
+                    error = $"持有天數請輸入 1 ~ {PatternScanService.MaxHorizon} 的整數。";
+                    return false;
+                }
+                rules.HoldDays = hold;
+            }
+
+            double? stop = null, target = null, trailing = null;
+            if (State.StopLossEnabled && !TryPercent(State.StopLossPct, "停損", out stop, out error)) return false;
+            if (State.TakeProfitEnabled && !TryPercent(State.TakeProfitPct, "停利", out target, out error)) return false;
+            if (State.TrailingEnabled && !TryPercent(State.TrailingStopPct, "移動停損", out trailing, out error)) return false;
             if (stop >= 100 || trailing >= 100) { error = "停損與移動停損必須小於 100%。"; return false; }
-            rules.TrailingStopPct = trailing;
             rules.StopLossPct = stop;
             rules.TakeProfitPct = target;
+            rules.TrailingStopPct = trailing;
             rules.ExitOnOpposite = State.ExitOnOpposite;
 
             if (!double.TryParse(State.FeeDiscountText?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double discount) || discount < 0 || discount > 10)
@@ -135,16 +98,17 @@ namespace StockDashboard.Components.Pages
             return true;
         }
 
-        // 選填的百分比 (留白 = 不設)：填了要大於 0
-        private static bool TryOptionalPercent(string? text, string name, out double? value, out string error)
+        // 百分比：要大於 0
+        private static bool TryPercent(string? text, string name, out double? value, out string error)
         {
             value = null;
             error = string.Empty;
-            if (string.IsNullOrWhiteSpace(text)) return true;
-            if (double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && v <= 1000) { value = v; return true; }
-            error = $"{name}請輸入大於 0 的百分比；不想設定請留白。";
+            if (double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && v <= 1000) { value = v; return true; }
+            error = $"{name}請輸入大於 0 的百分比（不想用請取消勾選）。";
             return false;
         }
+
+        protected static string Dim(bool enabled) => enabled ? string.Empty : "dim";
 
         protected async Task RunAsync()
         {
