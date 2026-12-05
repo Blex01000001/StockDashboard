@@ -16,7 +16,7 @@ namespace StockDashboard.Components.Pages
         protected static readonly (ExitReason Reason, string Text)[] ExitLabels =
         {
             (ExitReason.Time, "持有滿天數"), (ExitReason.StopLoss, "停損"), (ExitReason.TakeProfit, "停利"),
-            (ExitReason.Opposite, "反向型態"), (ExitReason.Open, "未平倉")
+            (ExitReason.TrailingStop, "移動停損"), (ExitReason.Opposite, "反向型態"), (ExitReason.Open, "未平倉")
         };
 
         [Inject] private IBacktestService BacktestService { get; set; } = default!;
@@ -96,8 +96,10 @@ namespace StockDashboard.Components.Pages
             }
             rules.HoldDays = hold;
 
-            if (!TryOptionalPercent(State.StopLossPct, "停損", out double? stop, out error) || !TryOptionalPercent(State.TakeProfitPct, "停利", out double? target, out error)) return false;
-            if (stop >= 100) { error = "停損必須小於 100%。"; return false; }
+            if (!TryOptionalPercent(State.StopLossPct, "停損", out double? stop, out error) || !TryOptionalPercent(State.TakeProfitPct, "停利", out double? target, out error)
+                || !TryOptionalPercent(State.TrailingStopPct, "移動停損", out double? trailing, out error)) return false;
+            if (stop >= 100 || trailing >= 100) { error = "停損與移動停損必須小於 100%。"; return false; }
+            rules.TrailingStopPct = trailing;
             rules.StopLossPct = stop;
             rules.TakeProfitPct = target;
             rules.ExitOnOpposite = State.ExitOnOpposite;
@@ -108,6 +110,28 @@ namespace StockDashboard.Components.Pages
                 return false;
             }
             rules.FeeDiscount = discount / 10;
+
+            if (State.SplitDate.Length > 0) rules.SplitDate = State.SplitDate;
+
+            if (State.CapitalEnabled)
+            {
+                if (!double.TryParse(State.InitialCapital?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double capital) || capital <= 0)
+                {
+                    error = "本金請輸入大於 0 的金額。";
+                    return false;
+                }
+                if (!double.TryParse(State.PositionPct?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double pct) || pct <= 0 || pct > 100)
+                {
+                    error = "每筆投入請輸入 0 ~ 100 的百分比。";
+                    return false;
+                }
+                if (!int.TryParse(State.MaxPositions?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int max) || max < 1)
+                {
+                    error = "最多持股請輸入 1 以上的整數。";
+                    return false;
+                }
+                rules.Capital = new CapitalRules { InitialCapital = capital, PositionPct = pct, MaxPositions = max, LotSize = State.LotMode == "lot" ? 1000 : 1 };
+            }
             return true;
         }
 
@@ -204,14 +228,17 @@ namespace StockDashboard.Components.Pages
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender && State.Result != null) _chartsNeedRender = true;   // 從其他頁回來時重畫
-            if (!_chartsNeedRender || State.Result is not { Stats.Count: > 0 } result) { _chartsNeedRender = false; return; }
+            if (!_chartsNeedRender || State.Result is not { } result) { _chartsNeedRender = false; return; }
             _chartsNeedRender = false;
 
             try
             {
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Backtest.razor.js"));
-                await _jsModule.InvokeVoidAsync("renderCharts", result.Equity.Select(p => p.Date), result.Equity.Select(p => p.Cumulative),
-                    result.Histogram.Select(b => b.Label), result.Histogram.Select(b => b.Count), result.Histogram.Select(b => b.IsLoss));
+                if (result.Stats.Count > 0)
+                    await _jsModule.InvokeVoidAsync("renderCharts", result.Equity.Select(p => p.Date), result.Equity.Select(p => p.Cumulative),
+                        result.Histogram.Select(b => b.Label), result.Histogram.Select(b => b.Count), result.Histogram.Select(b => b.IsLoss));
+                if (result.Capital is { Curve.Count: > 0 } cap)
+                    await _jsModule.InvokeVoidAsync("renderCapital", cap.Curve.Select(p => p.Date), cap.Curve.Select(p => p.Cumulative), cap.InitialCapital);
             }
             catch (JSDisconnectedException) { }
             catch (Exception ex)

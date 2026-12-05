@@ -108,6 +108,26 @@
         text-decoration: underline;
     }
 
+.cap-input {
+    width: 130px;
+}
+
+.unit-select {
+    width: 150px;
+}
+
+.date-input {
+    width: 160px;
+}
+
+.capital-box {
+    margin-bottom: 10px;
+}
+
+    .capital-box .stat-grid {
+        margin-bottom: 0;
+    }
+
 .alert-box {
     margin-bottom: 10px;
 }

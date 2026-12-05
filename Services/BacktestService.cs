@@ -72,13 +72,21 @@ namespace StockDashboard.Services
             result.Yearly = closed.GroupBy(t => t.EntryDate[..4]).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => new YearRow(g.Key, g.Count(), g.Count(t => t.NetReturnPct > 0) * 100.0 / g.Count(), g.Average(t => t.NetReturnPct))).ToList();
             result.ExitCounts = result.Trades.GroupBy(t => t.Reason).ToDictionary(g => g.Key, g => g.Count());
+
+            if (!string.IsNullOrWhiteSpace(rules.SplitDate))
+            {
+                result.SplitDate = rules.SplitDate;
+                result.InSample = Summarize(closed.Where(t => string.CompareOrdinal(t.EntryDate, rules.SplitDate) < 0).ToList());
+                result.OutSample = Summarize(closed.Where(t => string.CompareOrdinal(t.EntryDate, rules.SplitDate) >= 0).ToList());
+            }
+            if (rules.Capital != null) result.Capital = CapitalSimulator.Run(result.Trades, scan.FullCandles, rules);
             return result;
         }
 
         /// <summary>
         /// 單筆交易：訊號日 signalIndex 的隔天開盤進場 (沒有隔天回傳 null)。每天依序判斷：
-        /// 開盤跳空觸及停損 / 停利 (以開盤價成交) → 反向型態 (前一天出現空頭型態，開盤賣) → 盤中觸及停損 (以停損價) → 盤中觸及停利 → 持有滿 N 日 (收盤賣)。
-        /// 同一根 K 棒同時觸及停損與停利時保守地算停損。進場當天不判斷開盤跳空 (開盤就是進場價)。資料用完還沒出場 = 未平倉 (以最後收盤估算)。
+        /// 開盤跳空觸及停損 (含移動停損) / 停利 (以開盤價成交) → 反向型態 (前一天出現空頭型態，開盤賣) → 盤中觸及停損 (以停損價) → 盤中觸及停利 → 持有滿 N 日 (收盤賣)。
+        /// 移動停損 (TrailingStopPct) 與固定停損同時設時，取較高的停損價；同一根 K 棒同時觸及停損與停利時保守地算停損。進場當天不判斷開盤跳空 (開盤就是進場價)。資料用完還沒出場 = 未平倉 (以最後收盤估算)。
         /// </summary>
         public static BacktestTrade? SimulateTrade(string stockId, IReadOnlyList<StockDataPoint> candles, int signalIndex, BacktestRules rules, HashSet<int>? oppositeSignals = null)
         {
@@ -88,20 +96,33 @@ namespace StockDashboard.Services
             double entryPrice = candles[entry].Open;
             double? stop = rules.StopLossPct is > 0 ? entryPrice * (1 - rules.StopLossPct.Value / 100) : null;
             double? target = rules.TakeProfitPct is > 0 ? entryPrice * (1 + rules.TakeProfitPct.Value / 100) : null;
+            double? trail = rules.TrailingStopPct is > 0 ? rules.TrailingStopPct.Value : null;
+            double highest = entryPrice;   // 進場後的最高價 (前一天以前)，移動停損以它往下算
             int lastDay = entry + Math.Max(1, rules.HoldDays) - 1;
 
             for (int d = entry; d < candles.Count; d++)
             {
                 var bar = candles[d];
+
+                // 目前有效的停損價：固定停損與移動停損取較高的那個 (較早觸發)
+                double? stopNow = stop;
+                var stopReason = ExitReason.StopLoss;
+                if (trail != null && highest * (1 - trail.Value / 100) is double trailLevel && (stopNow == null || trailLevel > stopNow))
+                {
+                    stopNow = trailLevel;
+                    stopReason = ExitReason.TrailingStop;
+                }
+
                 if (d > entry)
                 {
-                    if (stop != null && bar.Open <= stop) return Close(d, bar.Open, ExitReason.StopLoss);
+                    if (stopNow != null && bar.Open <= stopNow) return Close(d, bar.Open, stopReason);
                     if (target != null && bar.Open >= target) return Close(d, bar.Open, ExitReason.TakeProfit);
                     if (rules.ExitOnOpposite && oppositeSignals != null && d - 1 >= entry && oppositeSignals.Contains(d - 1)) return Close(d, bar.Open, ExitReason.Opposite);
                 }
-                if (stop != null && bar.Low <= stop) return Close(d, stop.Value, ExitReason.StopLoss);
+                if (stopNow != null && bar.Low <= stopNow) return Close(d, stopNow.Value, stopReason);
                 if (target != null && bar.High >= target) return Close(d, target.Value, ExitReason.TakeProfit);
                 if (d == lastDay) return Close(d, bar.Close, ExitReason.Time);
+                highest = Math.Max(highest, bar.High);
             }
             return Close(candles.Count - 1, candles[^1].Close, ExitReason.Open);
 

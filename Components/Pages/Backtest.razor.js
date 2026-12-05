@@ -31,6 +31,25 @@ export function disposeAll() {
     [...charts.keys()].forEach(release);
 }
 
+// 資金模擬：總資產曲線 (金額)，虛線 = 本金
+export function renderCapital(dates, values, initial) {
+    const chart = mount('bt-capital');
+    if (!chart) return;
+    const x = [...dates], y = [...values];
+    chart.setOption({
+        animation: false,
+        grid: { left: 70, right: 16, top: 16, bottom: 28 },
+        tooltip: { trigger: 'axis', valueFormatter: v => Number(v).toLocaleString() + ' 元' },
+        xAxis: { type: 'category', data: x, axisLine: { lineStyle: { color: AXIS } }, axisLabel: { color: AXIS } },
+        yAxis: { type: 'value', scale: true, axisLabel: { color: AXIS, formatter: v => (v / 10000).toFixed(1) + ' 萬' }, splitLine: { lineStyle: { color: SPLIT } } },
+        dataZoom: [{ type: 'inside' }],
+        series: [{
+            type: 'line', data: y, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.5 },
+            markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: AXIS, type: 'dashed' }, data: [{ yAxis: initial }] }
+        }]
+    }, true);
+}
+
 export function renderCharts(equityDates, equityValues, histLabels, histCounts, histLoss) {
     const equity = mount('bt-equity');
     if (equity) {

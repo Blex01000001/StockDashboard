@@ -1,7 +1,7 @@
 namespace StockDashboard.Models.Backtest
 {
     /// <summary>出場原因</summary>
-    public enum ExitReason { Time, StopLoss, TakeProfit, Opposite, Open }
+    public enum ExitReason { Time, StopLoss, TakeProfit, Opposite, Open, TrailingStop }
 
     /// <summary>
     /// 回測規則 (使用者指定)：訊號隔天開盤價進場；出場為「持有滿 N 日收盤」「停損」「停利」「反向型態」先到先出。
@@ -20,13 +20,37 @@ namespace StockDashboard.Models.Backtest
         public double? StopLossPct { get; set; }
         public double? TakeProfitPct { get; set; }
 
+        // 移動停損 % (null = 不設)：從進場後的最高價往下回落達此 % 就賣 (最高價用前一天以前的盤中最高價，進場價也算)
+        public double? TrailingStopPct { get; set; }
+
         // 反向型態出場：持有期間出現空頭型態，隔天開盤賣出
         public bool ExitOnOpposite { get; set; }
+
+        // 資金模擬 (null = 只做每筆獨立的交易統計)
+        public CapitalRules? Capital { get; set; }
+
+        // 樣本切分日 (yyyy-MM-dd，null = 不切分)：進場日早於它是樣本內，之後是樣本外
+        public string? SplitDate { get; set; }
 
         // 券商折扣 (0 ~ 1；0.2 = 兩折)
         public double FeeDiscount { get; set; } = 0.2;
 
         public static double TaxRateOf(string stockId) => stockId.StartsWith("00", StringComparison.Ordinal) ? EtfTaxRate : TaxRate;
+    }
+
+    /// <summary>
+    /// 資金模擬設定 (使用者指定第二版)：每筆投入 = 進場前一天收盤的總資產 × PositionPct；同時持有達 MaxPositions 檔就不再進場；
+    /// 同一天訊號太多時依型態強度由高到低先買；賣出的錢隔天才能再用。LotSize 1 = 零股、1000 = 整張。
+    /// </summary>
+    public class CapitalRules
+    {
+        public double InitialCapital { get; set; } = 1_000_000;
+        public double PositionPct { get; set; } = 10;
+        public int MaxPositions { get; set; } = 10;
+        public int LotSize { get; set; } = 1;
+
+        // 手續費最低：整張 20 元、零股 1 元
+        public double MinFee => LotSize >= 1000 ? 20 : 1;
     }
 
     /// <summary>一筆模擬交易 (每筆訊號獨立一單位，不考慮資金)</summary>
@@ -47,6 +71,11 @@ namespace StockDashboard.Models.Backtest
         // 扣成本前後的報酬 %
         public double GrossReturnPct { get; set; }
         public double NetReturnPct { get; set; }
+
+        // 資金模擬結果：Shares = 0 表示沒有執行 (Skipped 說明原因)；Pnl = 實際損益金額 (含成本)
+        public int Shares { get; set; }
+        public double Pnl { get; set; }
+        public string? Skipped { get; set; }
 
         // 資料到最後一天還沒出場 (以最後收盤價估算)；不計入績效統計
         public bool IsOpen => Reason == ExitReason.Open;
@@ -71,6 +100,23 @@ namespace StockDashboard.Models.Backtest
     }
 
     public record EquityPoint(string Date, double Cumulative);
+
+    /// <summary>資金模擬的績效</summary>
+    public class CapitalResult
+    {
+        public double InitialCapital { get; set; }
+        public double FinalEquity { get; set; }
+        public double TotalReturnPct { get; set; }
+        public double? AnnualizedPct { get; set; }       // 年化報酬 (期間不到 1 個月不算)
+        public double MaxDrawdownPct { get; set; }       // 資產曲線由前高往下掉的最大 %
+        public int Executed { get; set; }
+        public int SkippedMaxPositions { get; set; }
+        public int SkippedNoCash { get; set; }
+        public double AvgPositions { get; set; }
+        public double AvgExposurePct { get; set; }       // 平均持股市值 ÷ 總資產
+        public int OpenPositions { get; set; }           // 期末還沒賣出的部位 (以收盤價計入資產，不含賣出成本)
+        public List<EquityPoint> Curve { get; set; } = new();   // 每個交易日的總資產 (金額)
+    }
     public record HistogramBin(string Label, int Count, bool IsLoss);
     public record YearRow(string Year, int Count, double WinRate, double AvgReturn);
 
@@ -81,6 +127,12 @@ namespace StockDashboard.Models.Backtest
         public List<EquityPoint> Equity { get; set; } = new();
         public List<HistogramBin> Histogram { get; set; } = new();
         public List<YearRow> Yearly { get; set; } = new();
+        public CapitalResult? Capital { get; set; }
+
+        // 樣本內 (進場日 < 切分日) / 樣本外 (≥ 切分日) 的績效；沒有設定切分日為 null
+        public string? SplitDate { get; set; }
+        public BacktestStats? InSample { get; set; }
+        public BacktestStats? OutSample { get; set; }
         public Dictionary<ExitReason, int> ExitCounts { get; set; } = new();
 
         public int SignalCount { get; set; }           // 多頭型態訊號數 (已套用所有訊號篩選)

@@ -12,7 +12,18 @@ namespace StockDashboard.Services
         public string HoldDays { get; set; } = "10";
         public string StopLossPct { get; set; } = string.Empty;
         public string TakeProfitPct { get; set; } = string.Empty;
+        public string TrailingStopPct { get; set; } = string.Empty;
         public bool ExitOnOpposite { get; set; }
+
+        // 資金模擬 (預設關閉)：本金、每筆投入佔總資產 %、最多同時持有檔數、交易單位 (odd = 零股、lot = 整張)
+        public bool CapitalEnabled { get; set; }
+        public string InitialCapital { get; set; } = "1000000";
+        public string PositionPct { get; set; } = "10";
+        public string MaxPositions { get; set; } = "10";
+        public string LotMode { get; set; } = "odd";
+
+        // 樣本切分日 (yyyy-MM-dd；空白 = 不切分)：進場日早於它是樣本內，之後是樣本外
+        public string SplitDate { get; set; } = string.Empty;
 
         // 券商折扣：以「折」輸入 (預設 2 = 兩折，使用者指定；10 = 無折扣)
         public string FeeDiscountText { get; set; } = "2";

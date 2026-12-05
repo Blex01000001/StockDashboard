@@ -279,3 +279,162 @@ public class BacktestRunTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new BacktestService(new FakeScan()).RunAsync(request, new BacktestRules()));
     }
 }
+
+public class BacktestV2Tests
+{
+    private static List<StockDataPoint> Candles(params (double O, double H, double L, double C)[] bars) =>
+        bars.Select((b, i) => new StockDataPoint
+        {
+            Date = new DateTime(2026, 1, 1).AddDays(i).ToString("yyyy-MM-dd"),
+            Open = b.O, High = b.H, Low = b.L, Close = b.C, Volume = 1_000_000
+        }).ToList();
+
+    private static readonly (double, double, double, double) Signal = (99, 101, 98, 100);
+
+    [Fact]
+    public void 移動停損_從進場後最高價往下回落_盤中與跳空()
+    {
+        var rules = new BacktestRules { FeeDiscount = 0, HoldDays = 10, TrailingStopPct = 10 };
+
+        // 進場日最高 120 → 隔天停損價 108；盤中最低 107 觸及 → 以 108 成交
+        var intraday = Candles(Signal, (100, 120, 99, 118), (115, 116, 107, 110), (110, 111, 105, 108));
+        var t1 = BacktestService.SimulateTrade("2330", intraday, 0, rules)!;
+        Assert.Equal((ExitReason.TrailingStop, "2026-01-03"), (t1.Reason, t1.ExitDate));
+        Assert.Equal(108.0, t1.ExitPrice, 6);
+
+        // 開盤就跳空跌破 108 → 以開盤價 105 成交
+        var gap = Candles(Signal, (100, 120, 99, 118), (105, 106, 100, 102));
+        var t2 = BacktestService.SimulateTrade("2330", gap, 0, rules)!;
+        Assert.Equal((ExitReason.TrailingStop, 105.0), (t2.Reason, t2.ExitPrice));
+
+        // 進場當天用進場價算：進場價 100 → 停損價 90
+        var first = Candles(Signal, (100, 101, 89, 92), (92, 93, 90, 91));
+        var t3 = BacktestService.SimulateTrade("2330", first, 0, rules)!;
+        Assert.Equal((ExitReason.TrailingStop, "2026-01-02"), (t3.Reason, t3.ExitDate));
+        Assert.Equal(90.0, t3.ExitPrice, 6);
+    }
+
+    [Fact]
+    public void 固定停損比移動停損高時_算固定停損()
+    {
+        var rules = new BacktestRules { FeeDiscount = 0, HoldDays = 10, StopLossPct = 5, TrailingStopPct = 20 };
+        var candles = Candles(Signal, (100, 101, 94, 96), (96, 97, 90, 92));
+        var trade = BacktestService.SimulateTrade("2330", candles, 0, rules)!;
+
+        Assert.Equal((ExitReason.StopLoss, 95.0), (trade.Reason, trade.ExitPrice));   // 95 > 100 × 0.8
+    }
+
+    private static (PatternScanResult Scan, Dictionary<string, List<StockDataPoint>> Candles) Scan(params (string Stock, int Signal, double Strength, List<StockDataPoint> Candles)[] signals)
+    {
+        var scan = new PatternScanResult();
+        foreach (var (stock, signal, strength, candles) in signals)
+        {
+            scan.Matches.Add(new PatternMatch { StockId = stock, PatternName = "紅三兵", SignalDate = candles[signal].Date, WindowStart = signal, SignalIndex = 0, Strength = strength, IsBullish = true });
+            scan.FullCandles[stock] = candles;
+        }
+        return (scan, scan.FullCandles);
+    }
+
+    private static BacktestRules Rules(Action<CapitalRules>? configure = null)
+    {
+        var capital = new CapitalRules { InitialCapital = 1_000_000, PositionPct = 10, MaxPositions = 10, LotSize = 1 };
+        configure?.Invoke(capital);
+        return new BacktestRules { FeeDiscount = 0, HoldDays = 3, Capital = capital };
+    }
+
+    [Fact]
+    public void 資金模擬_股數與損益手算()
+    {
+        // 進場 100、第 3 天收盤 110 賣；預算 1,000,000 × 10% = 100,000
+        var candles = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110));
+        var (scan, _) = Scan(("2330", 0, 0.5, candles));
+        var result = BacktestService.Simulate(scan, Rules());
+
+        var trade = Assert.Single(result.Trades);
+        // 1000 股要 100,000 + 最低手續費 1 元 > 預算 → 999 股：買 99,900 + 1；賣 109,890 − 1 − 稅 329.67
+        Assert.Equal(999, trade.Shares);
+        Assert.Equal(109_890 - 1 - 329.67 - (99_900 + 1), trade.Pnl, 2);
+        var cap = result.Capital!;
+        Assert.Equal(1, cap.Executed);
+        Assert.Equal(1_000_000 + trade.Pnl, cap.FinalEquity, 0);
+        Assert.Equal(cap.FinalEquity / 1_000_000 * 100 - 100, cap.TotalReturnPct, 1);
+        Assert.Equal(0, cap.OpenPositions);
+    }
+
+    [Fact]
+    public void 資金模擬_持股上限_同一天依強度先買_賣出的錢隔天才能用()
+    {
+        var a = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110), (110, 111, 109, 110), (110, 111, 109, 110));
+        var b = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110), (110, 111, 109, 110), (110, 111, 109, 110));
+        var c = Candles((99, 101, 98, 100), (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110), (110, 111, 109, 110));
+        // A、B 同一天 (index 1) 進場，強度 B 較高；持股上限 1 → 只買 B。C 在 index 3 訊號、隔天 (index 4) 進場，
+        // 但 B 出場日 = index 3 (持有 3 日)，賣出的錢隔天 (index 4) 才能用 → C 這天就能進場
+        var (scan, _) = Scan(("AAAA", 0, 0.4, a), ("BBBB", 0, 0.9, b), ("CCCC", 3, 0.5, c));
+        var result = BacktestService.Simulate(scan, Rules(c => c.MaxPositions = 1));
+
+        var byStock = result.Trades.ToDictionary(t => t.StockId);
+        Assert.True(byStock["BBBB"].Shares > 0);
+        Assert.Equal(("持股已達上限", 0), (byStock["AAAA"].Skipped, byStock["AAAA"].Shares));
+        Assert.True(byStock["CCCC"].Shares > 0);
+        Assert.Equal((2, 1), (result.Capital!.Executed, result.Capital.SkippedMaxPositions));
+    }
+
+    [Fact]
+    public void 資金模擬_賣出當天進場用不到那筆錢()
+    {
+        var a = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110));
+        // A 進場 index 1、出場 index 3；B 在 index 3 進場 (A 同一天才賣) → 持股上限 1 時被略過
+        var b = Candles((99, 101, 98, 100), (100, 101, 99, 100), (100, 101, 99, 100), (100, 105, 99, 102), (102, 108, 101, 106));
+        var (scan, _) = Scan(("AAAA", 0, 0.5, a), ("BBBB", 2, 0.5, b));
+        var result = BacktestService.Simulate(scan, Rules(c => c.MaxPositions = 1));
+
+        Assert.Equal("持股已達上限", result.Trades.Single(t => t.StockId == "BBBB").Skipped);
+    }
+
+    [Fact]
+    public void 資金模擬_整張買不起就略過_資金不足()
+    {
+        var candles = Candles((1999, 2001, 1998, 2000), (2000, 2050, 1990, 2020), (2020, 2060, 2010, 2040), (2040, 2070, 2030, 2060));
+        var (scan, _) = Scan(("2330", 0, 0.5, candles));
+        var result = BacktestService.Simulate(scan, Rules(c => c.LotSize = 1000));   // 預算 10 萬，一張要 200 萬
+
+        var trade = Assert.Single(result.Trades);
+        Assert.Equal(("資金不足", 0), (trade.Skipped, trade.Shares));
+        Assert.Equal((0, 1), (result.Capital!.Executed, result.Capital.SkippedNoCash));
+        Assert.Equal(1_000_000, result.Capital.FinalEquity);
+    }
+
+    [Fact]
+    public void 資金模擬_未平倉部位以收盤價計入期末資產()
+    {
+        var candles = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106));
+        var (scan, _) = Scan(("2330", 0, 0.5, candles));
+        var result = BacktestService.Simulate(scan, Rules(c => c.PositionPct = 50));   // 持有 3 日，資料只有 2 根 → 未平倉
+
+        var cap = result.Capital!;
+        Assert.Equal(1, cap.OpenPositions);
+        int shares = result.Trades[0].Shares;
+        // 預算 500,000：買 4999 股 (5000 股含手續費超出預算)；期末市值 = 4999 × 106 (最後收盤)，不扣賣出成本
+        Assert.Equal(4999, shares);
+        Assert.Equal(1_000_000 - (shares * 100 + 1) + shares * 106, cap.FinalEquity, 0);
+    }
+
+    [Fact]
+    public void 樣本內外切分()
+    {
+        var trades = new List<BacktestTrade>();
+        var candles = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110), (110, 112, 109, 111), (111, 113, 110, 112));
+        var scan = new PatternScanResult();
+        void Add(int index) => scan.Matches.Add(new PatternMatch { StockId = "2330", PatternName = "紅三兵", SignalDate = candles[index].Date, WindowStart = index, SignalIndex = 0, IsBullish = true });
+        Add(0); Add(1); Add(2);
+        scan.FullCandles["2330"] = candles;
+
+        // 進場日 01-02 / 01-03 / 01-04；切分日 01-03 → 樣本內 1 筆、樣本外 2 筆
+        var result = BacktestService.Simulate(scan, new BacktestRules { HoldDays = 2, SplitDate = "2026-01-03" });
+
+        Assert.Equal("2026-01-03", result.SplitDate);
+        Assert.Equal(1, result.InSample!.Count);
+        Assert.Equal(2, result.OutSample!.Count);
+        Assert.Null(BacktestService.Simulate(scan, new BacktestRules { HoldDays = 2 }).InSample);
+    }
+}
