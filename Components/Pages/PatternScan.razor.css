@@ -637,3 +637,149 @@
     margin-left: 6px;
     font-size: 0.78rem;
 }
+
+.dir-share {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+
+/* 全部型態時的各型態參數 */
+.all-params {
+    margin-bottom: 10px;
+}
+
+.pattern-params {
+    border-top: 1px solid var(--border-color);
+    padding-top: 5px;
+}
+
+.pp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+    margin-bottom: 4px;
+}
+
+    .pp-head .dir-tag {
+        margin-left: 6px;
+        padding: 0 6px;
+    }
+
+/* 篩選列右側：分頁、排序、檢視切換 */
+.row-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+    .row-right .pager {
+        margin-left: 0;
+    }
+
+.sort-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+    .sort-box .sort-select {
+        width: auto;
+        min-width: 150px;
+        padding: 3px 8px;
+        font-size: 0.8rem;
+    }
+
+.view-toggle {
+    display: inline-flex;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.view-btn {
+    background-color: #151821;
+    border: none;
+    color: var(--text-muted);
+    padding: 4px 11px;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+    .view-btn.active {
+        background-color: rgba(41, 98, 255, 0.3);
+        color: #ffffff;
+    }
+
+/* 小卡內容：K 線圖 (左) + 資料列表 (右，檢視切換為 split 時) */
+.card-body {
+    display: block;
+}
+
+.card-grid.split {
+    grid-template-columns: repeat(auto-fill, minmax(760px, 1fr));
+}
+
+.card-grid.split .card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 10px;
+}
+
+@media (max-width: 900px) {
+    .card-grid.split {
+        grid-template-columns: 1fr;
+    }
+
+    .card-grid.split .card-body {
+        grid-template-columns: 1fr;
+    }
+}
+
+.data-wrap {
+    position: relative;
+    min-height: 160px;
+}
+
+.data-scroll {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.74rem;
+    font-variant-numeric: tabular-nums;
+}
+
+    .data-table th {
+        position: sticky;
+        top: 0;
+        background-color: #1b1f2b;
+        color: var(--text-muted);
+        font-weight: 500;
+        padding: 3px 6px;
+        text-align: right;
+    }
+
+    .data-table td {
+        padding: 2px 6px;
+        text-align: right;
+        color: var(--text-main);
+    }
+
+    .data-table th:first-child, .data-table td:first-child {
+        text-align: left;
+    }
+
+    .data-table tr.signal td {
+        background-color: rgba(255, 213, 79, 0.16);
+        color: #ffe082;
+    }

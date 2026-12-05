@@ -27,6 +27,13 @@ namespace StockDashboard.Services
         // 型態參數區塊是否展開 (預設收折)
         public bool ParamsOpen { get; set; }
 
+        // 全部型態時，各型態參數區塊哪些展開 (預設都收折)
+        public HashSet<string> OpenPatternKeys { get; } = new();
+
+        // 結果排序 (date-desc／date-asc／stock／ret-N-desc／ret-N-asc) 與檢視方式 (chart＝純 K 線圖／split＝K 線圖在左、資料列表在右)
+        public string SortKey { get; set; } = "date-desc";
+        public string ViewMode { get; set; } = "chart";
+
         // 結果小卡篩選：all (全部)／bull (多頭型態)／bear (空頭型態)；只影響顯示與勝率，不重新掃描
         public string ResultFilter { get; set; } = "all";
 

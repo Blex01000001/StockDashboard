@@ -50,7 +50,49 @@ namespace StockDashboard.Components.Pages
         private List<PatternMatch>? _filtered;
         private List<PatternWinRate>? _bullRates, _bearRates;
         protected List<PatternMatch> FilteredMatches => _filtered ??= (State.Result?.Matches ?? new List<PatternMatch>())
-            .Where(m => State.ResultFilter switch { "bull" => m.IsBullish, "bear" => !m.IsBullish, _ => true }).ToList();
+            .Where(m => State.ResultFilter switch { "bull" => m.IsBullish, "bear" => !m.IsBullish, _ => true })
+            .OrderBy(m => m, new MatchComparer(State.SortKey)).ToList();
+
+        // 排序：date-desc (預設，掃描結果原本的順序)／date-asc／stock／ret-N-desc／ret-N-asc (N 日報酬；資料不足的排最後)
+        private sealed class MatchComparer(string key) : IComparer<PatternMatch>
+        {
+            public int Compare(PatternMatch? x, PatternMatch? y)
+            {
+                if (x == null || y == null) return 0;
+                int Date(bool desc) => desc ? string.CompareOrdinal(y.SignalDate, x.SignalDate) : string.CompareOrdinal(x.SignalDate, y.SignalDate);
+                int c;
+                if (key == "date-asc") c = Date(false);
+                else if (key == "stock") c = string.CompareOrdinal(x.StockId, y.StockId) is var s && s != 0 ? s : Date(true);
+                else if (key.StartsWith("ret-") && key.Split('-') is { Length: 3 } parts && int.TryParse(parts[1], out int days))
+                {
+                    double? a = x.ReturnAfter(days), b = y.ReturnAfter(days);
+                    if (a == null || b == null) c = a == null && b == null ? 0 : (a == null ? 1 : -1);   // 資料不足排最後 (不分升降)
+                    else c = parts[2] == "asc" ? a.Value.CompareTo(b.Value) : b.Value.CompareTo(a.Value);
+                    if (c == 0) c = Date(true);
+                }
+                else c = Date(true);
+                return c != 0 ? c : (string.CompareOrdinal(x.StockId, y.StockId) is var t && t != 0 ? t : 0);
+            }
+        }
+
+        protected void OnSortChanged(ChangeEventArgs e)
+        {
+            State.SortKey = e.Value?.ToString() ?? "date-desc";
+            State.PageIndex = 0;
+            InvalidateFilter();
+            _cardsNeedRender = true;
+        }
+
+        protected void SetViewMode(string mode)
+        {
+            State.ViewMode = mode;
+            _cardsNeedRender = true;
+        }
+
+        // 多頭／空頭型態的各觀察日勝率 (提示文字)
+        protected static string RatesTitle(bool bull, List<PatternWinRate> rates) =>
+            (bull ? "多頭型態：之後上漲算勝" : "空頭型態：之後下跌算勝") + "；" +
+            string.Join("、", rates.Select(w => w.Rate == null ? $"{w.Days}日 -" : $"{w.Days}日 {w.Rate.Value:0.0}% ({w.Wins}/{w.Total})")) + "（之後天數不足的不計入）";
         // 多頭／空頭型態各自的勝率 (用全部結果，不受小卡篩選影響)
         protected List<PatternWinRate> BullRates => _bullRates ??= ScanService.ComputeWinRatesPerMatch(State.Result?.Matches.Where(m => m.IsBullish).ToList() ?? new(), State.Result?.Horizons);
         protected List<PatternWinRate> BearRates => _bearRates ??= ScanService.ComputeWinRatesPerMatch(State.Result?.Matches.Where(m => !m.IsBullish).ToList() ?? new(), State.Result?.Horizons);
@@ -123,22 +165,29 @@ namespace StockDashboard.Components.Pages
             _previewNeedsRender = !IsAllPatterns;
         }
 
-        protected void OnNumberInput(PatternParameter parameter, ChangeEventArgs e)
+        protected void OnNumberInput(ICandlePattern pattern, PatternParameter parameter, ChangeEventArgs e)
         {
             // 輸入到一半 (例如空白) 無法解析時不更新，預覽維持上一個有效值
-            if (Values.TrySetFromInput(parameter, e.Value?.ToString())) _previewNeedsRender = true;
+            if (State.ValuesFor(pattern).TrySetFromInput(parameter, e.Value?.ToString())) _previewNeedsRender = !IsAllPatterns;
         }
 
-        protected void OnToggle(PatternParameter parameter, ChangeEventArgs e)
+        protected void OnToggle(ICandlePattern pattern, PatternParameter parameter, ChangeEventArgs e)
         {
-            Values.Set(parameter.Key, e.Value is true);
-            _previewNeedsRender = true;
+            State.ValuesFor(pattern).Set(parameter.Key, e.Value is true);
+            _previewNeedsRender = !IsAllPatterns;
         }
 
-        protected void ResetValues()
+        protected void ResetValues(ICandlePattern pattern)
         {
-            State.ResetValues(Pattern);
-            _previewNeedsRender = true;
+            State.ResetValues(pattern);
+            _previewNeedsRender = !IsAllPatterns;
+        }
+
+        protected void ResetAllValues() { foreach (var p in Patterns) State.ResetValues(p); }
+
+        protected void TogglePatternParams(string key)
+        {
+            if (!State.OpenPatternKeys.Remove(key)) State.OpenPatternKeys.Add(key);
         }
 
         // ── 掃描與分頁 ──

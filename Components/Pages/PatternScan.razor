@@ -1,4 +1,5 @@
 ﻿@page "/pattern-scan"
+@using StockDashboard.Services.Patterns
 
 <PageTitle>QUANT STACK | K線型態掃描</PageTitle>
 
@@ -169,7 +170,39 @@
 
     @if (IsAllPatterns)
     {
-        <div class="all-hint">全部型態：每個型態各用自己的參數一起掃描（結果小卡標題會註明型態與多空）。要調整參數、看型態範例，請在「型態」選單選單一型態。</div>
+        @* 全部型態：每個型態各自一組參數，點型態名稱展開調整 (掃描時每個型態用自己的參數) *@
+        <div class="ctl-box all-params">
+            <div class="ctl-title">
+                <button type="button" class="fold-btn" title="收折／展開各型態參數" @onclick="ToggleParams">
+                    <span class="fold-arrow">@(State.ParamsOpen ? "▼" : "▶")</span> 各型態參數設定（全部型態：每個型態用自己的參數一起掃描）
+                </button>
+                @if (State.ParamsOpen)
+                {
+                    <button class="link-btn" @onclick="ResetAllValues">全部恢復預設</button>
+                }
+            </div>
+            @if (State.ParamsOpen)
+            {
+                @foreach (var pat in Patterns)
+                {
+                    var patKey = pat.Key;
+                    bool open = State.OpenPatternKeys.Contains(patKey);
+                    <div class="pattern-params">
+                        <div class="pp-head">
+                            <button type="button" class="fold-btn" @onclick="() => TogglePatternParams(patKey)">
+                                <span class="fold-arrow">@(open ? "▼" : "▶")</span> @pat.Name
+                                <span class="dir-tag @(pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "bull" : "bear")">@(pat.Direction == StockDashboard.Services.Patterns.PatternDirection.Bullish ? "多頭" : "空頭")</span>
+                            </button>
+                            @if (open)
+                            {
+                                <button class="link-btn" @onclick="() => ResetValues(pat)">恢復預設</button>
+                            }
+                        </div>
+                        @if (open) { @ParamGrid(pat) }
+                    </div>
+                }
+            }
+        </div>
     }
     else
     {
@@ -182,43 +215,10 @@
                     </button>
                     @if (State.ParamsOpen)
                     {
-                        <button class="link-btn" @onclick="ResetValues">恢復預設</button>
+                        <button class="link-btn" @onclick="() => ResetValues(Pattern)">恢復預設</button>
                     }
                 </div>
-                @if (State.ParamsOpen)
-                {
-                <div class="param-grid">
-                    @foreach (var item in ParameterLayout)
-                    {
-                        if (item.IsGroup)
-                        {
-                            @* 勾選參數與它控制的數值放在同一個框內，表示是一組設定 *@
-                            bool on = Values.GetBool(item.Head.Key);
-                            <div class="param-group @(on ? "on" : "off")">
-                                <label class="param toggle group-head">
-                                    <input type="checkbox" checked="@on" @onchange="e => OnToggle(item.Head, e)" />
-                                    <span>@item.Head.Label</span>
-                                </label>
-                                @foreach (var child in item.Children)
-                                {
-                                    @NumberParam(child, on)
-                                }
-                            </div>
-                        }
-                        else if (item.Head.Kind == Models.Patterns.PatternParameterKind.Toggle)
-                        {
-                            <label class="param toggle">
-                                <input type="checkbox" checked="@Values.GetBool(item.Head.Key)" @onchange="e => OnToggle(item.Head, e)" />
-                                <span>@item.Head.Label</span>
-                            </label>
-                        }
-                        else
-                        {
-                            @NumberParam(item.Head, true)
-                        }
-                    }
-                </div>
-                }
+                @if (State.ParamsOpen) { @ParamGrid(Pattern) }
             </div>
 
             <div class="ctl-box preview-box" title="@Pattern.Description">
@@ -269,27 +269,16 @@
                         <span class="summary-main">@State.Result.PatternName@(State.Result.Adjusted ? "（還原股價）" : "")</span>
                     </span>
                 </span>
-                @* 多頭／空頭型態：筆數與各觀察日勝率 (看多漲算勝、看空跌算勝；之後天數不足的不計入) *@
+                @* 多頭／空頭型態：檔數與占比 (使用者提供的範例樣式)；各觀察日勝率放在提示文字 *@
                 @foreach (var (isBull, rates) in new[] { (true, BullRates), (false, BearRates) })
                 {
                     int count = isBull ? BullCount : BearCount;
-                    <span class="summary-tile dir-tile @(isBull ? "bull" : "bear")" title="@(isBull ? "多頭型態：之後上漲算勝" : "空頭型態：之後下跌算勝")；之後天數不足的不計入">
+                    int total = State.Result.Matches.Count;
+                    <span class="summary-tile dir-tile @(isBull ? "bull" : "bear")" title="@RatesTitle(isBull, rates)">
                         <span class="dir-arrow">@(isBull ? "▲" : "▼")</span>
                         <span>
-                            <span class="summary-label">@(isBull ? "多頭型態" : "空頭型態") 勝率</span>
-                            <span class="summary-main"><b class="dir-count">@count.ToString("N0")</b> 筆
-                                @if (count > 0)
-                                {
-                                    foreach (var w in rates)
-                                    {
-                                        <span class="win-rate wr-level-@w.HighlightLevel">
-                                            @(w.Days)日
-                                            @if (w.Rate == null) { <span class="ret-na">-</span> }
-                                            else { <b>@w.Rate.Value.ToString("0.0")%</b> }
-                                        </span>
-                                    }
-                                }
-                            </span>
+                            <span class="summary-label">@(isBull ? "多頭型態" : "空頭型態")</span>
+                            <span class="summary-main"><b class="dir-count">@count.ToString("N0")</b> 筆 <span class="dir-share">(@(total == 0 ? "0.0" : (count * 100.0 / total).ToString("0.0"))%)</span></span>
                         </span>
                     </span>
                 }
@@ -301,6 +290,7 @@
             <button type="button" class="filter-chip @(State.ResultFilter == "all" ? "active" : "")" @onclick='() => SetResultFilter("all")'>全部 (@State.Result.Matches.Count)</button>
             <button type="button" class="filter-chip bull @(State.ResultFilter == "bull" ? "active" : "")" @onclick='() => SetResultFilter("bull")'>多頭型態 (@BullCount)</button>
             <button type="button" class="filter-chip bear @(State.ResultFilter == "bear" ? "active" : "")" @onclick='() => SetResultFilter("bear")'>空頭型態 (@BearCount)</button>
+            <span class="row-right">
             @if (TotalPages > 1)
             {
                 @* 上一頁／下一頁貼齊小卡頂部 *@
@@ -310,6 +300,23 @@
                     <button class="link-btn" @onclick="() => GoToPage(State.PageIndex + 1)" disabled="@(State.PageIndex >= TotalPages - 1)">下一頁 ›</button>
                 </div>
             }
+                <label class="sort-box">排序
+                    <select class="dark-input sort-select" value="@State.SortKey" @onchange="OnSortChanged">
+                        <option value="date-desc">型態日期 新→舊</option>
+                        <option value="date-asc">型態日期 舊→新</option>
+                        <option value="stock">股票代號</option>
+                        @foreach (var d in State.Result.Horizons)
+                        {
+                            <option value="@($"ret-{d}-desc")">@(d)日報酬 高→低</option>
+                            <option value="@($"ret-{d}-asc")">@(d)日報酬 低→高</option>
+                        }
+                    </select>
+                </label>
+                <span class="view-toggle" title="檢視方式">
+                    <button type="button" class="view-btn @(State.ViewMode == "chart" ? "active" : "")" title="純 K 線圖" @onclick='() => SetViewMode("chart")'>▦</button>
+                    <button type="button" class="view-btn @(State.ViewMode == "split" ? "active" : "")" title="K 線圖在左、資料列表在右" @onclick='() => SetViewMode("split")'>☰</button>
+                </span>
+            </span>
         </div>
 
         @if (State.Result.Matches.Count == 0)
@@ -317,7 +324,7 @@
             <div class="empty-hint">沒有符合的日子。可以放寬參數 (例如取消「要求先下跌」、降低實體門檻@(State.Result.ExcludedByVolume > 0 ? $"、降低或取消成交量下限，有 {State.Result.ExcludedByVolume} 筆因成交量不足被排除" : "")) 後再掃描。</div>
         }
 
-        <div class="card-grid">
+        <div class="card-grid @(State.ViewMode == "split" ? "split" : "")">
             @for (int i = 0; i < PagedMatches.Count; i++)
             {
                 var match = PagedMatches[i];
@@ -335,7 +342,32 @@
                             <a class="link-btn chart-link" href="@ChartLink(match, State.Result.Adjusted)" title="在 K線技術指標圖表 開啟，並標示型態成立日">📈 技術圖表</a>
                         </span>
                     </div>
-                    <div id="@($"pattern-chart-{i}")" class="card-chart"></div>
+                    <div class="card-body">
+                        <div id="@($"pattern-chart-{i}")" class="card-chart"></div>
+                        @if (State.ViewMode == "split")
+                        {
+                            <div class="data-wrap">
+                                <div class="data-scroll">
+                                    <table class="data-table">
+                                        <thead><tr><th>日期</th><th>收盤</th><th>漲跌</th><th>量(張)</th></tr></thead>
+                                        <tbody>
+                                            @for (int k = 0; k < match.Candles.Count; k++)
+                                            {
+                                                var c = match.Candles[k];
+                                                double? chg = k > 0 && match.Candles[k - 1].Close > 0 ? (c.Close - match.Candles[k - 1].Close) / match.Candles[k - 1].Close * 100 : null;
+                                                <tr class="@(k == match.SignalIndex ? "signal" : "")">
+                                                    <td>@c.Date.Substring(5)</td>
+                                                    <td>@c.Close.ToString("0.##")</td>
+                                                    <td class="@(chg > 0 ? "ret-up" : chg < 0 ? "ret-down" : "")">@(chg == null ? "-" : (chg > 0 ? "+" : "") + chg.Value.ToString("0.00") + "%")</td>
+                                                    <td>@((c.Volume / 1000).ToString("N0"))</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+                    </div>
                     <div class="card-returns">
                         @foreach (var days in State.Result.Horizons)
                         {
@@ -360,11 +392,45 @@
 </div>
 
 @code {
+    // 某個型態的參數區 (依型態的參數定義自動產生；勾選參數與它控制的數值放在同一個框內，表示是一組設定)
+    private RenderFragment ParamGrid(ICandlePattern pat) =>
+        @<div class="param-grid">
+            @foreach (var item in StockDashboard.Models.Patterns.PatternParameterLayout.Build(pat.Parameters))
+            {
+                var vals = State.ValuesFor(pat);
+                if (item.IsGroup)
+                {
+                    bool on = vals.GetBool(item.Head.Key);
+                    <div class="param-group @(on ? "on" : "off")">
+                        <label class="param toggle group-head">
+                            <input type="checkbox" checked="@on" @onchange="e => OnToggle(pat, item.Head, e)" />
+                            <span>@item.Head.Label</span>
+                        </label>
+                        @foreach (var child in item.Children)
+                        {
+                            @NumberParam(pat, child, on)
+                        }
+                    </div>
+                }
+                else if (item.Head.Kind == Models.Patterns.PatternParameterKind.Toggle)
+                {
+                    <label class="param toggle">
+                        <input type="checkbox" checked="@vals.GetBool(item.Head.Key)" @onchange="e => OnToggle(pat, item.Head, e)" />
+                        <span>@item.Head.Label</span>
+                    </label>
+                }
+                else
+                {
+                    @NumberParam(pat, item.Head, true)
+                }
+            }
+        </div>;
+
     // 數值參數：標籤 + 窄輸入框
-    private RenderFragment NumberParam(Models.Patterns.PatternParameter p, bool enabled) =>
+    private RenderFragment NumberParam(ICandlePattern pat, Models.Patterns.PatternParameter p, bool enabled) =>
         @<label class="param @(enabled ? "" : "disabled")">
             <span>@p.Label</span>
             <input type="number" class="dark-input" step="@Num(p.Step)" min="@Num(p.Min)" max="@Num(p.Max)"
-                   value="@Num(Values.Get(p.Key))" disabled="@(!enabled)" @oninput="e => OnNumberInput(p, e)" />
+                   value="@Num(State.ValuesFor(pat).Get(p.Key))" disabled="@(!enabled)" @oninput="e => OnNumberInput(pat, p, e)" />
         </label>;
 }
