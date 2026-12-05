@@ -1,6 +1,7 @@
-using StockDashboard.Models;
+﻿using StockDashboard.Models;
 using StockDashboard.Models.Backtest;
 using StockDashboard.Models.Patterns;
+using StockDashboard.Services.Ml;
 using StockDashboard.Services.Patterns;
 
 namespace StockDashboard.Services
@@ -11,24 +12,51 @@ namespace StockDashboard.Services
         /// 回測：用掃描設定找出多頭型態訊號，每筆訊號隔天開盤價進場，依規則出場，統計績效 (每筆獨立一單位，不模擬資金)。
         /// 掃描設定裡的空頭型態不當進場訊號；反向型態出場另外用全部空頭型態判斷 (不套用訊號篩選)。
         /// </summary>
-        Task<BacktestResult> RunAsync(ScanRequest request, BacktestRules rules, CancellationToken cancellationToken = default);
+        Task<BacktestResult> RunAsync(ScanRequest request, BacktestRules rules, SignalSourceOptions? source = null, CancellationToken cancellationToken = default);
     }
 
     public class BacktestService : IBacktestService
     {
         private readonly IPatternScanService _scan;
+        private readonly IModelSignalService? _model;
 
-        public BacktestService(IPatternScanService scan) => _scan = scan;
-
-        public async Task<BacktestResult> RunAsync(ScanRequest request, BacktestRules rules, CancellationToken cancellationToken = default)
+        public BacktestService(IPatternScanService scan, IModelSignalService? model = null)
         {
-            var bullish = request.Patterns.Where(p => p.Pattern.Direction == PatternDirection.Bullish).ToList();
-            if (bullish.Count == 0) throw new InvalidOperationException("回測需要至少一個多頭型態當進場訊號。");
+            _scan = scan;
+            _model = model;
+        }
 
-            // 只要訊號日與完整日線：小卡範圍設 0 (每筆結果只含訊號當天)，完整日線由 FullCandles 取得
-            var scan = await _scan.ScanManyAsync(request.StockIds, bullish, 0, 0, new[] { 1 }, request.Indicators, request.Adjusted,
-                request.MinVolumeLots, request.DateFrom, request.DateTo, request.RecentDays, request.Technical, request.MinStrength, request.BreakoutDays);
-            cancellationToken.ThrowIfCancellationRequested();
+        public async Task<BacktestResult> RunAsync(ScanRequest request, BacktestRules rules, SignalSourceOptions? source = null, CancellationToken cancellationToken = default)
+        {
+            source ??= new SignalSourceOptions();
+            if (source.Source != SignalSource.Pattern && (source.Model == null || _model == null))
+                throw new InvalidOperationException("請先選擇要使用的模型。");
+            if (source.Model is { Usable: false } unusable) throw new InvalidOperationException($"模型不能使用：{unusable.Problem}");
+
+            PatternScanResult scan;
+            int excludedByModel = 0;
+            string sourceText = "手寫型態";
+            if (source.Source == SignalSource.Model)
+            {
+                // 模型單獨：不看型態，每天用模型替每檔股票打分
+                scan = await _model!.ScanAsync(request, source.Model!, source.Threshold, source.CooldownDays, cancellationToken);
+                sourceText = $"模型 {source.Model!.Meta.Name}（分數 ≥ {source.Threshold:0.00}）";
+            }
+            else
+            {
+                var bullish = request.Patterns.Where(p => p.Pattern.Direction == PatternDirection.Bullish).ToList();
+                if (bullish.Count == 0) throw new InvalidOperationException("回測需要至少一個多頭型態當進場訊號。");
+
+                // 只要訊號日與完整日線：小卡範圍設 0 (每筆結果只含訊號當天)，完整日線由 FullCandles 取得
+                scan = await _scan.ScanManyAsync(request.StockIds, bullish, 0, 0, new[] { 1 }, request.Indicators, request.Adjusted,
+                    request.MinVolumeLots, request.DateFrom, request.DateTo, request.RecentDays, request.Technical, request.MinStrength, request.BreakoutDays);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (source.Source == SignalSource.PatternAndModel)
+                {
+                    excludedByModel = await _model!.FilterAsync(scan, source.Model!, source.Threshold, cancellationToken);
+                    sourceText = $"手寫型態＋模型 {source.Model!.Meta.Name}（分數 ≥ {source.Threshold:0.00}）";
+                }
+            }
 
             // 反向型態出場：只對有訊號的股票再掃一次空頭型態 (不套用訊號篩選，也不限日期範圍)
             var opposite = new Dictionary<string, HashSet<int>>();
@@ -41,6 +69,8 @@ namespace StockDashboard.Services
             }
 
             var result = Simulate(scan, rules, opposite);
+            result.ExcludedByModel = excludedByModel;
+            result.SourceText = sourceText;
             result.StocksWithoutData = scan.StocksWithoutData;
             result.Adjusted = request.Adjusted ? "還原股價" : "原始價";
             return result;

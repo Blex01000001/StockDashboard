@@ -9,14 +9,15 @@
   <!-- 主專案在 repo 根目錄，預設會編譯底下所有 .cs；測試專案與工具腳本要排除 -->
   <ItemGroup>
     <Compile Remove="tests/**" />
-    <Content Remove="tests/**;tools/**" />
-    <None Remove="tests/**;tools/**" />
+    <Content Remove="tests/**;tools/**;ml/**" />
+    <None Remove="tests/**;tools/**;ml/**" />
     <EmbeddedResource Remove="tests/**" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.79" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.33" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
   </ItemGroup>
 
 </Project>

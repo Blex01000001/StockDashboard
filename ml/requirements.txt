@@ -1,0 +1,15 @@
+# 股票 ML 訓練介面 (Streamlit) 需要的套件；start-ml-ui 腳本會在 ml/.venv 裡自動安裝
+streamlit>=1.50
+pandas>=2.0
+numpy>=1.26
+scikit-learn>=1.3
+plotly>=5.18
+lightgbm>=4.0
+onnx>=1.15
+onnxruntime>=1.17
+onnxmltools>=1.12
+skl2onnx>=1.17
+
+# 之後要用深度學習 (MLP) 再另外安裝 PyTorch；Windows + NVIDIA 顯卡 (如 RTX 3060) 請依 https://pytorch.org 選 CUDA 版本，例如：
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# 沒裝 PyTorch 時，訓練頁的「MLP」選項會自動停用，其餘功能不受影響。

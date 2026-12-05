@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "demo_model",
+  "created": "2026-12-05 16:55:46",
+  "model_type": "lightgbm",
+  "feature_version": 1,
+  "features": [
+    "rsi_6",
+    "ret_5",
+    "ma20_dev",
+    "kd_k",
+    "vol_ratio_5",
+    "twii_ret_5",
+    "ma_bull",
+    "gap"
+  ],
+  "hold_days": 10,
+  "fee_discount": 0.2,
+  "adjusted": true,
+  "sample_mode": "all",
+  "train_start": "2016-01-01",
+  "train_end": "2021-05-06",
+  "valid_end": "2023-03-01",
+  "threshold": 0.5,
+  "metrics": {
+    "auc_test": 0.6
+  },
+  "onnx": {
+    "file": "model.onnx",
+    "input": "features",
+    "output": "probabilities",
+    "output_index": 1,
+    "fill": null,
+    "mean": null,
+    "std": null
+  }
+}

@@ -1,5 +1,21 @@
-namespace StockDashboard.Models.Backtest
+﻿namespace StockDashboard.Models.Backtest
 {
+    /// <summary>進場訊號來源：手寫型態 / 模型單獨 (每天用模型替每檔股票打分) / 型態＋模型 (型態成立且模型分數達門檻才進場)</summary>
+    public enum SignalSource { Pattern, Model, PatternAndModel }
+
+    /// <summary>訊號來源設定 (Source = Pattern 時其餘欄位不用)</summary>
+    public class SignalSourceOptions
+    {
+        public SignalSource Source { get; set; } = SignalSource.Pattern;
+        public StockDashboard.Models.Ml.ModelInfo? Model { get; set; }
+
+        /// <summary>模型分數 (淨報酬 &gt; 0 的機率) 達到這個值才算訊號</summary>
+        public double Threshold { get; set; } = 0.5;
+
+        /// <summary>模型單獨：同一檔股票出現訊號後，接下來這幾個交易日的訊號略過 (否則連續好幾天的訊號會重複計入、互相高度相關)；0 = 不略過</summary>
+        public int CooldownDays { get; set; } = 10;
+    }
+
     /// <summary>出場原因</summary>
     public enum ExitReason { Time, StopLoss, TakeProfit, Opposite, Open, TrailingStop }
 
@@ -136,7 +152,9 @@ namespace StockDashboard.Models.Backtest
         public BacktestStats? OutSample { get; set; }
         public Dictionary<ExitReason, int> ExitCounts { get; set; } = new();
 
-        public int SignalCount { get; set; }           // 多頭型態訊號數 (已套用所有訊號篩選)
+        public int SignalCount { get; set; }           // 進場訊號數 (手寫型態：已套用所有訊號篩選；用模型時：分數達門檻、已略過冷卻期)
+        public int ExcludedByModel { get; set; }       // 型態＋模型：型態成立但模型分數未達門檻 (或特徵不足) 而被排除的筆數
+        public string SourceText { get; set; } = "手寫型態";   // 訊號來源說明 (顯示用)
         public int NoEntryCount { get; set; }          // 訊號是最後一天，還沒有隔天開盤價可進場
         public int OpenCount => Trades.Count(t => t.IsOpen);
         public List<string> StocksWithoutData { get; set; } = new();
