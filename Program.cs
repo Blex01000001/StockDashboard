@@ -91,6 +91,8 @@ builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>(); 
 builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
+builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
+builder.Services.AddScoped<IBacktestService, BacktestService>();
 builder.Services.AddScoped<IOilPriceSyncService, OilPriceSyncService>();
 builder.Services.AddScoped<IMarketIndexSyncService, MarketIndexSyncService>();
 builder.Services.AddScoped<IYahooOilSyncService, YahooOilSyncService>();
@@ -106,6 +108,7 @@ builder.Services.AddSingleton<ICandlePattern, ThreeBlackCrowsPattern>();
 
 // 型態掃描頁的畫面狀態 (每個瀏覽器分頁一份，切換頁面後保留)
 builder.Services.AddScoped<PatternScanState>();
+builder.Services.AddScoped<BacktestState>();
 builder.Services.AddScoped<StockChartState>();
 builder.Services.AddScoped<TaiexChartState>();
 

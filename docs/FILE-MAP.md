@@ -63,6 +63,10 @@
 | `Services/Patterns/PatternFilters.cs` | 共用條件（先下跌／先上漲、量增）與範例 K 線輔助 | |
 | `Services/Patterns/TechnicalIndicators.cs` | 技術指標（SMA、MACD、KD、RSI）純計算 | 新增指標時（補測試） |
 | `Services/PatternScanService.cs` | 掃描：讀完整日線 → 判斷 → 切小卡範圍、均線、三大法人（`ApplyInstitutional`）、之後報酬、勝率；`ScanManyAsync` 一次掃多個型態（多型態，每筆帶 `PatternKey`／`PatternName`／`IsBullish`，勝率 `ComputeWinRatesPerMatch` 依每筆方向）；`ScanAsync`＝單一型態；`InDateRange` 自訂範圍 | |
+| `Services/ScanRequestBuilder.cs` | 把 `PatternScanState`（下拉選單與輸入框原文）轉成掃描參數 `ScanRequest` 並檢查輸入（錯誤訊息文字在這）；型態掃描頁與回測頁共用 | 掃描設定的轉換與驗證 |
+| `Services/BacktestService.cs`／`Models/Backtest/BacktestModels.cs` | 回測：用 `ScanManyAsync`（小卡範圍 0）取多頭訊號與完整日線 → `SimulateTrade` 單筆模擬 → 績效、累積報酬曲線、報酬分布、逐年績效（`Simulate` 為純計算） | 進出場規則、成本、績效定義 |
+| `Services/BacktestState.cs` | 回測頁的畫面狀態（Scoped）：持有天數、停損停利、反向出場、券商折扣、排序分頁、結果；訊號設定沿用 `PatternScanState` | |
+| `Components/Pages/Backtest.razor(.cs/.css/.js)` | `/backtest` 策略回測頁：訊號設定摘要＋進出場規則＋交易成本、績效統計、累積報酬曲線與報酬分布（ECharts）、逐年績效、交易清單（可連到技術圖表） | 回測頁版面與互動 |
 | `Services/PatternScanState.cs` | 型態掃描頁的畫面狀態（Scoped）：產業分類、自訂日期範圍、型態（`PatternKeyAll`）、結果篩選；附圖／均線／指標設定在 `Display`（`ChartDisplaySettings`） | 新增要保留的輸入時 |
 | `Services/ChartDisplaySettings.cs` | 附圖選項、顯示順序（`SubChartOrder`，預設 = `SubChartOptions` 順序，技術圖表頁 `MoveSubChart` 拖曳重排）、均線選項與預設、指標參數 | 新增附圖時加到 `SubChartOptions` |
 | `Services/StockChartService.cs` | 技術圖表資料：完整日線算指標，取最近 N 根（`SetWindow`，0 = 全部），填三大法人；`CountToInclude` 確保標示日在範圍內 | |

@@ -41,6 +41,7 @@ namespace StockDashboard.Components.Pages
         [Inject] private IEnumerable<ICandlePattern> PatternRegistrations { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] private IIndustryRepository IndustryRepository { get; set; } = default!;
+        [Inject] private IScanRequestBuilder ScanRequestBuilder { get; set; } = default!;
 
         // 畫面狀態放在 Scoped 服務中：切換到其他頁再回來時保留 (見 PatternScanState)
         [Inject] protected PatternScanState State { get; set; } = default!;
@@ -165,25 +166,6 @@ namespace StockDashboard.Components.Pages
         // 選產業分類：記下選擇，掃描時才取該產業 (或全部產業) 的股票代號；自訂股票代號則用輸入框的清單
         protected void OnIndustryChanged(ChangeEventArgs e) => State.IndustryCode = e.Value?.ToString() ?? string.Empty;
 
-        // 掃描要用的股票代號：自訂 = 輸入框 (允許逗號、空白、頓號分隔)；全部產業 = 每個產業別 (含 ETF) 的聯集；其他 = 該產業別
-        private async Task<List<string>> ResolveStockIdsAsync()
-        {
-            if (State.IndustryCode.Length == 0)
-            {
-                return State.StockIdsInput
-                    .Split(new[] { ',', '，', '、', ' ', ';', '；' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(s => s.Trim().ToUpperInvariant())
-                    .Distinct()
-                    .ToList();
-            }
-
-            var codes = State.IndustryCode == "all" ? Industries.Select(i => i.Code).ToList() : new List<string> { State.IndustryCode };
-            var ids = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var code in codes)
-                foreach (var id in await IndustryRepository.GetStockIdsByIndustryAsync(code)) ids.Add(id);
-            return ids.OrderBy(i => i, StringComparer.Ordinal).ToList();
-        }
-
         protected static string Num(double value) => value.ToString(CultureInfo.InvariantCulture);
 
         // ── 參數 ──
@@ -236,90 +218,12 @@ namespace StockDashboard.Components.Pages
 
         // ── 掃描與分頁 ──
 
-        // 成交量範圍下限 (張)：不限 = null；自訂要填大於 0 的整數，否則回傳 false (並設定錯誤訊息)
-        private bool TryGetMinVolumeLots(out long? lots)
-        {
-            lots = null;
-            if (State.VolumeMinPreset == string.Empty) return true;
-            if (State.VolumeMinPreset != "custom") { lots = long.Parse(State.VolumeMinPreset, CultureInfo.InvariantCulture); return true; }
-            if (long.TryParse(State.VolumeMinCustom.Replace(",", "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) && v > 0)
-            {
-                lots = v;
-                return true;
-            }
-            State.Message = "成交量下限請輸入大於 0 的整數 (單位：張)；不想限制請選「不限」。";
-            return false;
-        }
-
-        // 自訂範圍 (型態成立日)：起日不能晚於迄日
-        private bool ValidateDateRange()
-        {
-            if (State.RangePreset == "custom" && State.DateFrom.Length > 0 && State.DateTo.Length > 0 && string.CompareOrdinal(State.DateFrom, State.DateTo) > 0)
-            {
-                State.Message = "自訂範圍的起日不能晚於迄日。";
-                return false;
-            }
-            return true;
-        }
-
-        // 技術條件：把下拉選單的選擇轉成 TechnicalConditions (預設都不限)；自訂 RSI 範圍填錯回傳 false (並設定錯誤訊息)
-        private bool TryGetTechnical(out TechnicalConditions conditions)
-        {
-            conditions = new TechnicalConditions
-            {
-                MaOrder = State.MaOrderPreset.Length == 0 ? Array.Empty<int>() : State.MaOrderPreset.Split('-').Select(int.Parse).ToArray(),
-                Macd = State.MacdMode switch { "pos" => MacdCondition.Positive, "neg" => MacdCondition.Negative, "cross" => MacdCondition.CrossUp, _ => MacdCondition.None },
-                KdCrossDays = int.TryParse(State.KdCrossDays, out int days) ? days : 0
-            };
-            if (State.RsiPreset == "custom")
-            {
-                double? Parse(string text, out bool bad)
-                {
-                    bad = false;
-                    if (string.IsNullOrWhiteSpace(text)) return null;
-                    if (double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v >= 0 && v <= 100) return v;
-                    bad = true;
-                    return null;
-                }
-                conditions.RsiMin = Parse(State.RsiMinCustom, out bool badMin);
-                conditions.RsiMax = Parse(State.RsiMaxCustom, out bool badMax);
-                if (badMin || badMax || (conditions.RsiMin > conditions.RsiMax))
-                {
-                    State.Message = "RSI 範圍請輸入 0 ~ 100 的數字，且下限不能大於上限 (留白 = 該端不限)。";
-                    return false;
-                }
-            }
-            else if (State.RsiPreset.Length > 0)
-            {
-                var parts = State.RsiPreset.Split('-');
-                conditions.RsiMin = double.Parse(parts[0], CultureInfo.InvariantCulture);
-                conditions.RsiMax = double.Parse(parts[1], CultureInfo.InvariantCulture);
-            }
-            return true;
-        }
-
         protected async Task ScanAsync()
         {
-            if (IsAllPatterns && SelectedPatterns.Count == 0)
+            var built = await ScanRequestBuilder.BuildAsync(State);
+            if (built.Request is not { } request)
             {
-                State.Message = "多型態：請先在「參數設定」勾選至少一個要掃描的型態。";
-                return;
-            }
-            if (!ValidateDateRange()) return;
-            if (!TryGetMinVolumeLots(out long? minVolumeLots)) return;
-            if (!TryGetTechnical(out var technical)) return;
-
-            List<string> stockIds;
-            try { stockIds = await ResolveStockIdsAsync(); }
-            catch (Exception ex)
-            {
-                State.Message = $"讀取產業別失敗: {ex.Message}";
-                return;
-            }
-
-            if (stockIds.Count == 0)
-            {
-                State.Message = State.IndustryCode.Length == 0 ? "請輸入至少一檔股票代號！" : "StockList 找不到這個產業分類的股票 (請先匯入 StockList 或到「API 資料更新」更新股票清單)";
+                State.Message = built.Error ?? "掃描設定有誤。";
                 return;
             }
 
@@ -336,16 +240,10 @@ namespace StockDashboard.Components.Pages
             try
             {
                 var horizons = Horizons;
-                bool custom = State.RangePreset == "custom";
-                // 多型態：每個型態用自己目前的參數 (在「型態」選單選單一型態調整過的值會保留)
-                var specs = IsAllPatterns
-                    ? SelectedPatterns.Select(p => (p, State.ValuesFor(p).Clone())).ToList()
-                    : new List<(ICandlePattern, PatternParameterValues)> { (Pattern, Values.Clone()) };
-                var result = await PatternScanService.ScanManyAsync(stockIds, specs, DaysBefore,
-                    ScanService.CardDaysAfter(horizons), horizons, State.Display.Indicators.Clone(), State.Adjusted, minVolumeLots,
-                    custom ? State.DateFrom : null, custom ? State.DateTo : null,
-                    int.TryParse(State.RangePreset, out int recent) ? recent : null, technical,
-                    State.StrengthMin, int.TryParse(State.BreakoutDays, out int breakout) ? breakout : 0);
+                var result = await PatternScanService.ScanManyAsync(request.StockIds, request.Patterns, DaysBefore,
+                    ScanService.CardDaysAfter(horizons), horizons, request.Indicators, request.Adjusted, request.MinVolumeLots,
+                    request.DateFrom, request.DateTo, request.RecentDays, request.Technical,
+                    request.MinStrength, request.BreakoutDays);
 
                 int remaining = MinLoadingMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remaining > 0) await Task.Delay(remaining);

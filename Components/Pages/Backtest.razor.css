@@ -1,0 +1,323 @@
+/* 標題與說明同一行 (與型態掃描頁相同的緊湊標題列) */
+.bt-header {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+}
+
+.header-actions {
+    margin-left: auto;
+}
+
+    .header-actions .action-btn {
+        padding: 5px 16px;
+        font-size: 0.85rem;
+    }
+
+.bt-page {
+    min-width: 0;
+}
+
+/* 設定卡片列：訊號設定｜進出場規則｜交易成本 */
+.settings-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+@media (max-width: 1250px) {
+    .settings-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 800px) {
+    .settings-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ctl-box {
+    background-color: #151821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ctl-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    border-left: 3px solid var(--accent-color);
+    padding-left: 8px;
+}
+
+.set-row {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--text-main);
+}
+
+.set-label {
+    color: var(--text-muted);
+}
+
+.set-value {
+    overflow-wrap: anywhere;
+}
+
+.set-hint {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.inline-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.num-input {
+    width: 90px;
+}
+
+.bt-link {
+    align-self: flex-start;
+    margin-top: 2px;
+    font-size: 0.8rem;
+    color: var(--accent-color);
+    text-decoration: none;
+}
+
+    .bt-link:hover {
+        text-decoration: underline;
+    }
+
+.alert-box {
+    margin-bottom: 10px;
+}
+
+/* 回測中的過場 */
+.scan-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 48px 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.spinner {
+    width: 22px;
+    height: 22px;
+    border: 3px solid var(--border-color);
+    border-top-color: var(--accent-color);
+    border-radius: 50%;
+    animation: bt-spin 0.8s linear infinite;
+}
+
+@keyframes bt-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* 績效統計 */
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.stat-tile {
+    background-color: #151821;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.stat-label {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.stat-main {
+    color: #ffffff;
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-sub {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+/* 台股配色：賺紅、賠綠 */
+.ret-up {
+    color: #ef5350;
+    font-weight: 600;
+}
+
+.ret-down {
+    color: #26a69a;
+    font-weight: 600;
+}
+
+.exit-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+
+.exit-chip {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1px 10px;
+    color: var(--text-main);
+}
+
+    .exit-chip.dim {
+        color: var(--text-muted);
+    }
+
+.empty-hint {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    padding: 12px 0;
+}
+
+/* 圖表列：兩張圖並排，窄螢幕改直排 */
+.chart-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+@media (max-width: 1000px) {
+    .chart-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.bt-chart {
+    height: 260px;
+    width: 100%;
+}
+
+.yearly-box {
+    margin-bottom: 10px;
+}
+
+.trades-box {
+    margin-bottom: 10px;
+}
+
+.list-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 400;
+}
+
+.sort-select {
+    width: 140px;
+}
+
+.pager {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+    font-size: 0.8rem;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+
+    .data-table th {
+        background-color: #1b1f2b;
+        color: var(--text-muted);
+        font-weight: 500;
+        padding: 4px 8px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .data-table td {
+        padding: 3px 8px;
+        text-align: right;
+        color: var(--text-main);
+        white-space: nowrap;
+    }
+
+    .data-table th:first-child, .data-table td:first-child,
+    .data-table th.text-left, .data-table td.text-left {
+        text-align: left;
+    }
+
+    .data-table a {
+        color: var(--accent-color);
+        text-decoration: none;
+    }
+
+    .data-table tr.open-row td {
+        opacity: 0.65;
+    }
+
+.yearly-box .data-table {
+    max-width: 520px;
+}
+
+/* 翻頁小按鈕 (同型態掃描頁的 link-btn 外觀) */
+.link-btn {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+    .link-btn:hover:not(:disabled) {
+        border-color: var(--accent-color);
+        color: #ffffff;
+    }
+
+    .link-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }

@@ -1,0 +1,209 @@
+@page "/backtest"
+@using StockDashboard.Models.Backtest
+
+<PageTitle>QUANT STACK | 策略回測</PageTitle>
+
+<div class="dashboard-panel panel-standard fluid-page bt-page">
+    <div class="panel-header bt-header">
+        <h2 class="panel-title">📈 策略回測</h2>
+        <span class="panel-subtitle">把型態掃描的多頭型態訊號當進場點，依規則模擬進出場，統計歷史績效（每筆訊號各一單位，不模擬資金）</span>
+        <div class="header-actions">
+            <button @onclick="RunAsync" class="action-btn" disabled="@IsRunning">▶ @(IsRunning ? "回測中..." : "開始回測")</button>
+        </div>
+    </div>
+
+    <div class="settings-row">
+        <div class="ctl-box">
+            <div class="ctl-title">訊號設定（沿用型態掃描頁）</div>
+            @foreach (var (label, value) in SignalLines())
+            {
+                <div class="set-row"><span class="set-label">@label</span><span class="set-value">@value</span></div>
+            }
+            <a class="bt-link" href="pattern-scan">調整訊號設定 → 型態掃描頁</a>
+        </div>
+
+        <div class="ctl-box">
+            <div class="ctl-title">進出場規則</div>
+            <div class="set-row" title="訊號出現當天收盤後才確定，所以隔天開盤價進場 (不偷看未來)">
+                <span class="set-label">進場</span><span class="set-value">訊號隔天開盤價</span>
+            </div>
+            <label class="set-row" title="進場當天算第 1 天，第 N 天收盤賣出 (等於訊號日之後第 N 天收盤)；其他出場條件先到先出">
+                <span class="set-label">持有天數</span>
+                <span class="inline-box"><input type="number" min="1" max="250" step="1" class="dark-input num-input" @bind="State.HoldDays" /> 個交易日</span>
+            </label>
+            <label class="set-row" title="相對進場價下跌達此 % 就賣：盤中最低價觸及以停損價成交，開盤跳空跌破以開盤價成交；留白 = 不設">
+                <span class="set-label">停損</span>
+                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不設" @bind="State.StopLossPct" /> %</span>
+            </label>
+            <label class="set-row" title="相對進場價上漲達此 % 就賣：盤中最高價觸及以停利價成交，開盤跳空以開盤價成交；同一天同時觸及停損與停利時算停損；留白 = 不設">
+                <span class="set-label">停利</span>
+                <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不設" @bind="State.TakeProfitPct" /> %</span>
+            </label>
+            <label class="set-row" title="持有期間出現空頭型態 (用目前各空頭型態的參數，不套用訊號篩選)，隔天開盤賣出">
+                <span class="set-label">反向型態</span>
+                <span class="inline-box"><input type="checkbox" @bind="State.ExitOnOpposite" /> 出現空頭型態就出場</span>
+            </label>
+        </div>
+
+        <div class="ctl-box">
+            <div class="ctl-title">交易成本</div>
+            <div class="set-row"><span class="set-label">手續費</span><span class="set-value">@((BacktestRules.FeeRate * 100).ToString("0.####"))%（買、賣各一次，無折扣價）</span></div>
+            <label class="set-row" title="實際手續費 = 0.1425% × 折數 ÷ 10；例如 2 = 兩折、6 = 六折、10 = 無折扣。不含手續費最低 20 元的限制 (每筆以一單位計)">
+                <span class="set-label">券商折扣</span>
+                <span class="inline-box"><input type="number" min="0" max="10" step="0.1" class="dark-input num-input" @bind="State.FeeDiscountText" /> 折</span>
+            </label>
+            <div class="set-row"><span class="set-label">證交稅</span><span class="set-value">賣出 @((BacktestRules.TaxRate * 100).ToString("0.##"))%（ETF 代號 00 開頭 @((BacktestRules.EtfTaxRate * 100).ToString("0.##"))%）</span></div>
+            <div class="set-hint">報酬與勝率都是扣掉成本後的結果</div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(State.Message))
+    {
+        <div class="alert-box">⚠️ @State.Message</div>
+    }
+
+    @if (IsRunning)
+    {
+        <div class="scan-loading">
+            <span class="spinner"></span>
+            <span>回測中…正在掃描訊號並模擬交易（全部產業可能需要一段時間）</span>
+        </div>
+    }
+
+    @if (State.Result is { } result)
+    {
+        var s = result.Stats;
+        <div class="stat-grid">
+            <div class="stat-tile" title="已出場的交易筆數 (不含未平倉與無法進場)">
+                <span class="stat-label">交易筆數</span>
+                <span class="stat-main">@s.Count.ToString("N0")</span>
+                <span class="stat-sub">訊號 @result.SignalCount.ToString("N0")@(result.OpenCount > 0 ? $"．未平倉 {result.OpenCount}" : "")@(result.NoEntryCount > 0 ? $"．無法進場 {result.NoEntryCount}" : "")</span>
+            </div>
+            <div class="stat-tile" title="扣成本後報酬 > 0 算勝">
+                <span class="stat-label">勝率</span>
+                <span class="stat-main">@s.WinRate.ToString("0.0")%</span>
+                <span class="stat-sub">@s.Wins / @s.Count</span>
+            </div>
+            <div class="stat-tile" title="每筆扣成本後報酬的平均 (期望值)">
+                <span class="stat-label">平均報酬</span>
+                <span class="stat-main @Tone(s.AvgReturn)">@Pct(s.AvgReturn)</span>
+                <span class="stat-sub">中位數 @Pct(s.MedianReturn)</span>
+            </div>
+            <div class="stat-tile" title="賺賠比 = 平均獲利 ÷ 平均虧損；獲利因子 = 總獲利 ÷ 總虧損 (沒有虧損時不計)">
+                <span class="stat-label">平均獲利 / 虧損</span>
+                <span class="stat-main"><span class="ret-up">@Pct(s.AvgWin)</span> / <span class="ret-down">@Pct(s.AvgLoss)</span></span>
+                <span class="stat-sub">賺賠比 @(s.PayoffRatio?.ToString("0.00") ?? "-")．獲利因子 @(s.ProfitFactor?.ToString("0.00") ?? "-")</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">單筆最大獲利 / 虧損</span>
+                <span class="stat-main"><span class="ret-up">@Pct(s.MaxWin)</span> / <span class="ret-down">@Pct(s.MaxLoss)</span></span>
+                <span class="stat-sub">平均持有 @s.AvgHoldDays.ToString("0.0") 個交易日</span>
+            </div>
+            <div class="stat-tile" title="每筆等額、報酬 % 直接加總 (不是資金複利)；最大回落 = 累積曲線由前高往下掉的最大百分點">
+                <span class="stat-label">累積報酬（單利）</span>
+                <span class="stat-main @Tone(s.TotalReturn)">@Pct(s.TotalReturn)</span>
+                <span class="stat-sub">最大回落 -@s.MaxDrawdown.ToString("0.0")</span>
+            </div>
+        </div>
+
+        <div class="exit-line">
+            出場原因：
+            @foreach (var (reason, text) in ExitLabels)
+            {
+                if (result.ExitCounts.TryGetValue(reason, out int n))
+                {
+                    <span class="exit-chip">@text <b>@n</b></span>
+                }
+            }
+            <span class="exit-chip dim">價格：@result.Adjusted</span>
+        </div>
+
+        @if (s.Count == 0)
+        {
+            <div class="empty-hint">沒有已出場的交易：訊號太少或都還沒到出場日，請放寬訊號設定或縮短持有天數。</div>
+        }
+        else
+        {
+            <div class="chart-row">
+                <div class="chart-box">
+                    <div class="ctl-title">累積報酬曲線（依出場日，每筆等額單利加總）</div>
+                    <div id="bt-equity" class="bt-chart"></div>
+                </div>
+                <div class="chart-box">
+                    <div class="ctl-title">單筆報酬分布（扣成本後）</div>
+                    <div id="bt-hist" class="bt-chart"></div>
+                </div>
+            </div>
+
+            <div class="ctl-box yearly-box">
+                <div class="ctl-title">逐年績效（依進場年份）</div>
+                <table class="data-table">
+                    <thead><tr><th>年份</th><th>筆數</th><th>勝率</th><th>平均報酬</th></tr></thead>
+                    <tbody>
+                        @foreach (var y in result.Yearly)
+                        {
+                            <tr>
+                                <td>@y.Year</td>
+                                <td>@y.Count.ToString("N0")</td>
+                                <td>@y.WinRate.ToString("0.0")%</td>
+                                <td class="@Tone(y.AvgReturn)">@Pct(y.AvgReturn)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (result.Trades.Count > 0)
+        {
+            <div class="ctl-box trades-box">
+                <div class="ctl-title">
+                    <span>交易清單（@Sorted.Count.ToString("N0") 筆）</span>
+                    <span class="list-tools">
+                        <select class="dark-input sort-select" value="@State.SortKey" @onchange="OnSortChanged">
+                            <option value="date-desc">進場日 新→舊</option>
+                            <option value="date-asc">進場日 舊→新</option>
+                            <option value="ret-desc">報酬 高→低</option>
+                            <option value="ret-asc">報酬 低→高</option>
+                        </select>
+                        <span class="pager">
+                            <button class="link-btn" disabled="@(State.PageIndex <= 0)" @onclick="() => GoToPage(State.PageIndex - 1)">◀</button>
+                            <span>@(State.PageIndex + 1) / @Math.Max(1, TotalPages)</span>
+                            <button class="link-btn" disabled="@(State.PageIndex >= TotalPages - 1)" @onclick="() => GoToPage(State.PageIndex + 1)">▶</button>
+                        </span>
+                    </span>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table trade-table">
+                        <thead>
+                            <tr><th>代號</th><th class="text-left">名稱</th><th class="text-left">型態</th><th>強度</th><th>訊號日</th><th>進場日</th><th>進場價</th><th>出場日</th><th>出場價</th><th class="text-left">原因</th><th>持有</th><th>報酬</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var t in PagedTrades)
+                            {
+                                <tr class="@(t.IsOpen ? "open-row" : "")">
+                                    <td><a href="@ChartLink(t)" title="到技術圖表看這個訊號">@t.StockId</a></td>
+                                    <td class="text-left">@t.StockName</td>
+                                    <td class="text-left">@t.PatternName</td>
+                                    <td>@t.Strength.ToString("0.00")</td>
+                                    <td>@t.SignalDate</td>
+                                    <td>@t.EntryDate</td>
+                                    <td>@t.EntryPrice.ToString("0.##")</td>
+                                    <td>@(t.IsOpen ? "未平倉" : t.ExitDate)</td>
+                                    <td>@t.ExitPrice.ToString("0.##")</td>
+                                    <td class="text-left">@ReasonText(t.Reason)</td>
+                                    <td>@t.HoldTradingDays</td>
+                                    <td class="@Tone(t.NetReturnPct)">@Pct(t.NetReturnPct)@(t.IsOpen ? "*" : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (result.OpenCount > 0)
+                {
+                    <div class="set-hint">* 未平倉：資料到最後一天還沒出場，報酬以最後收盤價估算，不計入上面的統計。</div>
+                }
+            </div>
+        }
+    }
+</div>

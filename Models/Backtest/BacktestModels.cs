@@ -1,0 +1,92 @@
+namespace StockDashboard.Models.Backtest
+{
+    /// <summary>出場原因</summary>
+    public enum ExitReason { Time, StopLoss, TakeProfit, Opposite, Open }
+
+    /// <summary>
+    /// 回測規則 (使用者指定)：訊號隔天開盤價進場；出場為「持有滿 N 日收盤」「停損」「停利」「反向型態」先到先出。
+    /// 成本：手續費 0.1425% 買賣各一次 × 券商折扣、賣出證交稅 0.3% (ETF 0.1%)。
+    /// </summary>
+    public class BacktestRules
+    {
+        public const double FeeRate = 0.001425;       // 手續費 (無折扣)
+        public const double TaxRate = 0.003;          // 證交稅 (股票)
+        public const double EtfTaxRate = 0.001;       // 證交稅 (ETF，代號 00 開頭)
+
+        // 持有幾個交易日 (含進場當天；進場日開盤買、第 N 天收盤賣，等於訊號日之後第 N 天收盤，與型態掃描的 N 日報酬一致)
+        public int HoldDays { get; set; } = 10;
+
+        // 停損 / 停利 % (相對進場價；null = 不設)
+        public double? StopLossPct { get; set; }
+        public double? TakeProfitPct { get; set; }
+
+        // 反向型態出場：持有期間出現空頭型態，隔天開盤賣出
+        public bool ExitOnOpposite { get; set; }
+
+        // 券商折扣 (0 ~ 1；0.2 = 兩折)
+        public double FeeDiscount { get; set; } = 0.2;
+
+        public static double TaxRateOf(string stockId) => stockId.StartsWith("00", StringComparison.Ordinal) ? EtfTaxRate : TaxRate;
+    }
+
+    /// <summary>一筆模擬交易 (每筆訊號獨立一單位，不考慮資金)</summary>
+    public class BacktestTrade
+    {
+        public string StockId { get; set; } = string.Empty;
+        public string? StockName { get; set; }
+        public string PatternName { get; set; } = string.Empty;
+        public double Strength { get; set; }
+        public string SignalDate { get; set; } = string.Empty;
+        public string EntryDate { get; set; } = string.Empty;
+        public double EntryPrice { get; set; }
+        public string ExitDate { get; set; } = string.Empty;
+        public double ExitPrice { get; set; }
+        public ExitReason Reason { get; set; }
+        public int HoldTradingDays { get; set; }
+
+        // 扣成本前後的報酬 %
+        public double GrossReturnPct { get; set; }
+        public double NetReturnPct { get; set; }
+
+        // 資料到最後一天還沒出場 (以最後收盤價估算)；不計入績效統計
+        public bool IsOpen => Reason == ExitReason.Open;
+    }
+
+    public class BacktestStats
+    {
+        public int Count { get; set; }
+        public int Wins { get; set; }
+        public double WinRate => Count == 0 ? 0 : Wins * 100.0 / Count;
+        public double AvgReturn { get; set; }
+        public double MedianReturn { get; set; }
+        public double AvgWin { get; set; }
+        public double AvgLoss { get; set; }
+        public double? PayoffRatio { get; set; }       // 平均獲利 / 平均虧損
+        public double? ProfitFactor { get; set; }      // 總獲利 / 總虧損
+        public double MaxWin { get; set; }
+        public double MaxLoss { get; set; }
+        public double AvgHoldDays { get; set; }
+        public double TotalReturn { get; set; }        // 每筆等額、報酬 % 直接加總
+        public double MaxDrawdown { get; set; }        // 累積報酬曲線的最大回落 (百分點)
+    }
+
+    public record EquityPoint(string Date, double Cumulative);
+    public record HistogramBin(string Label, int Count, bool IsLoss);
+    public record YearRow(string Year, int Count, double WinRate, double AvgReturn);
+
+    public class BacktestResult
+    {
+        public List<BacktestTrade> Trades { get; set; } = new();     // 全部 (含未平倉)，依進場日由新到舊
+        public BacktestStats Stats { get; set; } = new();
+        public List<EquityPoint> Equity { get; set; } = new();
+        public List<HistogramBin> Histogram { get; set; } = new();
+        public List<YearRow> Yearly { get; set; } = new();
+        public Dictionary<ExitReason, int> ExitCounts { get; set; } = new();
+
+        public int SignalCount { get; set; }           // 多頭型態訊號數 (已套用所有訊號篩選)
+        public int NoEntryCount { get; set; }          // 訊號是最後一天，還沒有隔天開盤價可進場
+        public int OpenCount => Trades.Count(t => t.IsOpen);
+        public List<string> StocksWithoutData { get; set; } = new();
+        public string Adjusted { get; set; } = string.Empty;
+    }
+}
