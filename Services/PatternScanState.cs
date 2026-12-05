@@ -12,7 +12,7 @@ namespace StockDashboard.Services
     {
         public string StockIdsInput { get; set; } = "2330,0050,006208";
         // 產業分類下拉選單目前的選擇：空 = 自訂股票代號 (用上面的輸入)；"all" = 全部產業 (StockList 全部股票與 ETF)；其他為產業別代碼
-        public string IndustryCode { get; set; } = string.Empty;
+        public string IndustryCode { get; set; } = "all";   // 預設全部產業 (使用者指定)
 
         // 自訂範圍 (使用者指定是「日期」)：只列型態成立日在這個範圍內的結果；yyyy-MM-dd，空白 = 該端不限
         // RangePreset：空 = 不限、"20"/"60"/"120" = 每檔最近 N 個交易日、"custom" = 用 DateFrom／DateTo
