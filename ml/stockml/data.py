@@ -56,8 +56,13 @@ class Dataset:
         return int(self.meta.get("feature_version", "0") or 0)
 
 
+def _ro_uri(path: Path) -> str:
+    """唯讀 SQLite URI；路徑要做百分比編碼 (資料夾名稱含 # 或 ? 時，直接串字串會被當成 URI 的片段而打不開)"""
+    return path.resolve().as_uri() + "?mode=ro"
+
+
 def _read_meta(path: Path) -> dict[str, str]:
-    with sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True) as con:
+    with sqlite3.connect(_ro_uri(path), uri=True) as con:
         return dict(con.execute("SELECT key, value FROM Meta").fetchall())
 
 
@@ -77,7 +82,7 @@ def list_datasets(data_dir: Path | None = None) -> list[Dataset]:
 
 def load_features(dataset: Dataset) -> pd.DataFrame:
     """讀整份特徵資料：特徵欄位轉 float32 (省記憶體；ONNX 推論本來就是 float32)，缺值為 NaN"""
-    with sqlite3.connect(f"file:{dataset.path.as_posix()}?mode=ro", uri=True) as con:
+    with sqlite3.connect(_ro_uri(dataset.path), uri=True) as con:
         df = pd.read_sql_query("SELECT * FROM Features", con)
     cols = [c for c in dataset.features if c in df.columns]
     df[cols] = df[cols].astype("float32")

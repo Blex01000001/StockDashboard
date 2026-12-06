@@ -62,3 +62,18 @@ def test_threshold_table():
     t = metrics.threshold_table(p, ret, np.array([0.5]))
     assert t.iloc[0]["訊號數"] == 2 and t.iloc[0]["平均報酬 %"] == 3.0 and t.iloc[0]["勝率 %"] == 100.0
     assert metrics.suggest_threshold(p, ret, min_share=0.2) >= 0.6
+
+
+def test_list_datasets_path_with_hash(tmp_path):
+    """資料夾名稱含 # 時 (例如 E:\\Code\\C#\\...) 也要讀得到資料集 (SQLite URI 裡 # 是片段符號)"""
+    import sqlite3
+    from stockml.data import list_datasets
+
+    folder = tmp_path / "C#" / "data"
+    folder.mkdir(parents=True)
+    con = sqlite3.connect(folder / "x.db")
+    con.execute("CREATE TABLE Meta(key TEXT, value TEXT)")
+    con.execute("INSERT INTO Meta VALUES('hold_days','10')")
+    con.commit()
+    con.close()
+    assert [d.name for d in list_datasets(folder)] == ["x"]
