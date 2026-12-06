@@ -24,8 +24,15 @@ has_test = len(p_te) > 0
 # ── 門檻 ──
 suggested = metrics.suggest_threshold(p_va, r_va)
 with theme.panel("threshold"):
-    theme.section("門檻", "分數（淨報酬 > 0 的機率）達到門檻才算模型訊號；預設是驗證集上平均報酬最高的門檻")
-    threshold = st.slider("門檻", 0.30, 0.90, float(min(max(suggested, 0.30), 0.90)), 0.01, key="threshold")
+    theme.section("門檻", "分數（淨報酬 > 0 的機率）達到門檻才算模型訊號；預設是驗證集上平均報酬最高的門檻（訊號至少占 5% 且 300 筆，避免挑到小樣本的巧合）")
+    mode = st.radio("門檻設定方式", ["直接指定分數", "驗證集分數前 N%"], horizontal=True, key="threshold_mode",
+                    help="模型分數常擠在很窄的範圍（例如 0.40 ~ 0.50）；用「前 N%」比猜絕對分數直觀，而且只用驗證集決定，不偷看測試集")
+    if mode == "直接指定分數":
+        threshold = st.slider("門檻", 0.30, 0.90, float(min(max(suggested, 0.30), 0.90)), 0.01, key="threshold")
+    else:
+        top_pct = st.slider("驗證集分數前 N%", 1, 50, 10, 1, key="threshold_pct", format="%d%%")
+        threshold = metrics.quantile_threshold(p_va, float(top_pct))
+        st.caption(f"對應的分數門檻 = {threshold:.4f}")
 
     def row(p, ret, label):
         mask = p >= threshold
@@ -43,6 +50,12 @@ with theme.panel("threshold"):
             ("訊號勝率", "—" if n == 0 else f"{win:.1f}%", f"基準 {base_win:.1f}%", "" if n == 0 else theme.tone_of(win, base_win)),
             ("訊號平均淨報酬", "—" if n == 0 else f"{avg:+.2f}%", f"基準 {base_avg:+.2f}%", "" if n == 0 else theme.tone_of(avg, base_avg)),
         ])
+
+with theme.panel("quantile"):
+    theme.section("依分位數的門檻", "門檻由驗證集分數的前 N% 決定；看測試欄位是否仍比基準好（基準 = 全部樣本）")
+    qt = metrics.quantile_table(p_va, r_va, p_te, r_te)
+    st.dataframe(qt, hide_index=True, width="stretch", column_config={c: st.column_config.NumberColumn(format="%.2f") for c in qt.columns if "%" in c and c != "驗證集前 %"})
+    st.caption(f"基準：驗證 勝率 {(r_va > 0).mean() * 100:.1f}%、平均 {r_va.mean():+.2f}%" + (f"；測試 勝率 {(r_te > 0).mean() * 100:.1f}%、平均 {r_te.mean():+.2f}%" if has_test else ""))
 
 theme.tiles([("驗證 AUC", f'{run["auc_valid"]:.3f}', "", "accent"), ("測試 AUC", f'{run["auc_test"]:.3f}', "樣本外", theme.tone_of(run["auc_test"], 0.5))])
 

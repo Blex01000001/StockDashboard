@@ -105,3 +105,29 @@ def test_llm_reports(dataset):
     run["split"] = splits.time_split(df, train_end, df["trade_date"].max())
     run["p_valid"] = trainer.predict_proba(feature_matrix(run["split"].valid, FEATURES))
     assert "門檻掃描：驗證集" in llm_report.evaluation_report(run, dataset, 0.5)
+
+
+def test_suggest_threshold_avoids_tiny_sample():
+    """預設門檻不能挑到只有幾十筆的高點 (訊號少於 300 筆或占比 < 5%)"""
+    rng = np.random.default_rng(1)
+    p = rng.uniform(0.3, 0.7, 10000)
+    r = rng.normal(0, 10, 10000)
+    r[p >= 0.66] += 400   # 分數最高的約 800 筆之外，再把最高約 100 筆灌成極端高報酬 → 純小樣本的假高點
+    r[p >= 0.69] += 4000
+    t = metrics.suggest_threshold(p, r)
+    assert (p >= t).sum() >= 300
+    # 樣本太少湊不到 300 筆時仍要有結果 (只要求占比)；完全沒有資料回傳 0.5
+    assert 0.3 <= metrics.suggest_threshold(p[:1000], r[:1000]) <= 0.86
+    assert metrics.suggest_threshold(np.array([]), np.array([])) == 0.5
+
+
+def test_quantile_table():
+    rng = np.random.default_rng(2)
+    pv, pt = rng.uniform(0.4, 0.5, 1000), rng.uniform(0.4, 0.5, 500)
+    rv, rt = rng.normal(0, 5, 1000), rng.normal(0, 5, 500)
+    tbl = metrics.quantile_table(pv, rv, pt, rt)
+    assert list(tbl["驗證集前 %"]) == [5, 10, 20, 30, 50]
+    assert tbl["驗證訊號數"].iloc[0] == pytest.approx(50, abs=2)   # 驗證集前 5% ≈ 50 筆
+    assert tbl["門檻分數"].is_monotonic_decreasing
+    assert "測試平均報酬 %" in tbl.columns
+    assert metrics.quantile_threshold(pv, 10) == pytest.approx(float(np.quantile(pv, 0.9)))

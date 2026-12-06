@@ -119,6 +119,7 @@ def evaluation_report(run: dict, ds, threshold: float) -> str:
     if has_test:
         parts.append(stat(p_te, r_te, "測試集（樣本外）"))
         parts += ["", "## 門檻掃描：測試集", _md_table(metrics.threshold_table(p_te, r_te, grid))]
+    parts += ["", "## 依驗證集分位數的門檻（分數常擠在很窄的範圍，用前 N% 比較直觀）", _md_table(metrics.quantile_table(p_va, r_va, p_te, r_te), floats=2)]
     parts += ["", "## 門檻掃描：驗證集", _md_table(metrics.threshold_table(p_va, r_va, grid))]
     if has_test:
         parts += ["", "## 測試集逐年（訊號 = 分數 ≥ 門檻）", _md_table(metrics.yearly_table(sp.test["trade_date"], p_te, r_te, threshold))]
@@ -129,7 +130,7 @@ def evaluation_report(run: dict, ds, threshold: float) -> str:
         parts += ["", "## 特徵重要度前 15", "、".join(f"{k} {v * 100:.1f}%" for k, v in top)]
     parts += ["", "# 請你判斷",
               "1. 這個模型在樣本外有沒有真的比基準好？差異是否大到不像運氣（考慮訊號筆數與逐年是否一致）？",
-              "2. 門檻選得合理嗎？驗證集與測試集在各門檻下的趨勢一致嗎？有沒有過擬合門檻的跡象？",
+              "2. 門檻選得合理嗎（訊號筆數夠不夠、有沒有挑到小樣本的巧合）？驗證集與測試集在各門檻下的趨勢一致嗎？有沒有過擬合門檻的跡象？",
               "3. 校準是否大致單調（預測機率越高、實際勝率越高）？",
               "4. 要不要匯出到 dashboard 回測？如果要，建議的回測驗證方式與要注意什麼？如果不要，下一步怎麼改？"]
     return "\n".join(parts)
