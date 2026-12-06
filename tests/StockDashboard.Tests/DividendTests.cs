@@ -483,4 +483,22 @@ public class EpsYearTableTests
         eps.Remove(eps.First(e => e.Year == 2022 && e.Quarter == 3));       // 去年缺一季：全年年增率不算
         Assert.Null(EpsReport.BuildYears(eps)[0].YearYoyPct);
     }
+
+    [Fact]
+    public void 盈餘年度表_年度小標籤與標題摘要()
+    {
+        // 2025：Q1 虧損、全年為正 = 轉虧為盈；2026 只有三季 = 累計至 Q3；2024 完整年度
+        var eps = new List<StockEpsEntity>();
+        foreach (var (y, v) in new[] { (2024, new[] { 1.0, 1, 1, 1 }), (2025, new[] { -1.5, 0.3, 0.9, 2.1 }), (2026, new[] { 1.0, 1.7, 2.17 }) })
+            for (int q = 0; q < v.Length; q++) eps.Add(E(y, q + 1, v[q]));
+
+        var years = EpsReport.BuildYears(eps);
+
+        Assert.Equal(new EpsYearBadge("累計至 Q3", "cyan"), EpsReport.Badge(years[0], isLatest: true));
+        Assert.Equal(new EpsYearBadge("轉虧為盈", "up"), EpsReport.Badge(years[1], isLatest: false));
+        Assert.Equal(new EpsYearBadge("完整年度", "muted"), EpsReport.Badge(years[2], isLatest: false));
+        var s = EpsReport.Summary(years)!.Value;
+        Assert.Equal(("2026 前三季累計", 4.87, 3), (s.Label, Math.Round(s.Cumulative, 2), s.Quarter));
+        Assert.Equal(141.1, s.YoyPct!.Value, 1);                            // (2.17 - 0.9) / 0.9
+    }
 }

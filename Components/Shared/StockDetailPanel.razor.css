@@ -239,12 +239,11 @@
 }
 
 /* 盈餘表 */
-.dp-eps-scroll {
-    max-height: 340px;
-    overflow: auto;
+.dp-eps-box {
     border: 1px solid #1e2634;
     border-radius: 6px;
     background-color: #0e131b;
+    overflow: hidden;
 }
 
 .dp-table {
@@ -254,8 +253,6 @@
 }
 
     .dp-table thead th {
-        position: sticky;
-        top: 0;
         padding: 6px 12px;
         background-color: #0b0f17;
         border-bottom: 1px solid #1e2634;
@@ -317,3 +314,165 @@
     border-left: 1px solid #1e2634;
     background-color: rgba(255, 255, 255, .03);
 }
+
+/* 盈餘表標題列 (摘要小標、完整／精簡切換) */
+.dp-eps-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background-color: #131924;
+    border-bottom: 1px solid #1e2634;
+}
+
+.dp-kpis, .dp-eps-mode {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dp-kpi {
+    padding: 2px 8px;
+    border: 1px solid #1e2634;
+    border-radius: 4px;
+    background-color: #090d14;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: #cbd5e1;
+}
+
+    .dp-kpi strong { color: #fff; }
+    .dp-kpi.up { color: #ef5350; border-color: rgba(239, 83, 80, .4); background-color: rgba(239, 83, 80, .1); }
+    .dp-kpi.down { color: #26a69a; border-color: rgba(38, 166, 154, .4); background-color: rgba(38, 166, 154, .1); }
+
+.dp-unit {
+    padding: 2px 8px;
+    border: 1px solid #1e2634;
+    border-radius: 4px;
+    background-color: #090d14;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    font-size: 10.5px;
+    color: #78849a;
+}
+
+/* 年度格：年份加小標籤 (橫向不換行；完整模式上下排、精簡模式左右排) */
+.dp-year-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+}
+
+.dp-year-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.dp-badge {
+    padding: 2px 6px;
+    border: 1px solid #1e2634;
+    border-radius: 3px;
+    font-family: system-ui, "Noto Sans TC", sans-serif;
+    font-size: 9.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    color: #78849a;
+    background-color: rgba(255, 255, 255, .04);
+}
+
+    .dp-badge.cyan { color: #38bdf8; border-color: rgba(56, 189, 248, .35); background-color: rgba(41, 98, 255, .15); }
+    .dp-badge.up { color: #ef5350; border-color: rgba(239, 83, 80, .35); background-color: rgba(239, 83, 80, .15); }
+    .dp-badge.down { color: #26a69a; border-color: rgba(38, 166, 154, .35); background-color: rgba(38, 166, 154, .12); }
+
+.dp-eps .strong-item { color: #e2e8f0; font-weight: 500; }
+
+.dp-eps td.num .strong { font-weight: 700; color: #fff; }
+.dp-eps td.num .strong.down { color: #26a69a; }
+.dp-eps td.num.down { color: #26a69a; }
+
+.dp-yoy-inline {
+    margin-left: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+    .dp-yoy-inline.up { color: #ef5350; }
+    .dp-yoy-inline.down { color: #26a69a; }
+
+/* 年增率小膠囊：正成長紅底 (>=100% 或全年加框)、負成長綠字 */
+.dp-pill {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+    .dp-pill.up { background-color: rgba(239, 83, 80, .1); color: #ef5350; }
+    .dp-pill.up.surge { background-color: rgba(239, 83, 80, .15); border: 1px solid rgba(239, 83, 80, .35); }
+    .dp-pill.down { color: #26a69a; }
+
+/* 游標所在的那一欄高亮 */
+.dp-eps th.hl, .dp-eps td.hl { background-color: rgba(41, 98, 255, .1); }
+
+/* 下方說明列 */
+.dp-audit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid #1e2634;
+    background-color: #090c12;
+    font-size: 11px;
+}
+
+.dp-audit-tag {
+    padding: 2px 6px;
+    border: 1px solid rgba(56, 189, 248, .35);
+    border-radius: 3px;
+    background-color: rgba(41, 98, 255, .15);
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    font-size: 10px;
+    font-weight: 600;
+    color: #38bdf8;
+    white-space: nowrap;
+}
+
+.dp-audit-text {
+    flex: 1;
+    min-width: 0;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    color: #cbd5e1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dp-legend {
+    display: flex;
+    gap: 10px;
+    font-size: 10.5px;
+    white-space: nowrap;
+}
+
+    .dp-legend .up { color: #ef5350; }
+    .dp-legend .down { color: #26a69a; }
+
+.dp-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding: 6px 12px 8px;
+    border-top: 1px solid rgba(30, 38, 52, .6);
+    background-color: #090c12;
+    font-size: 10.5px;
+    color: #78849a;
+}
+
+    .dp-foot strong { color: #cbd5e1; font-weight: 500; }

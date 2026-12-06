@@ -23,44 +23,107 @@
             }
             else
             {
-                <div class="dp-eps-scroll">
+                <div class="dp-eps-box">
+                    <div class="dp-eps-head">
+                        <div class="dp-kpis">
+                            @if (EpsReport.Summary(EpsYears) is { } sm)
+                            {
+                                <span class="dp-kpi">@sm.Label <strong>@sm.Cumulative.ToString("0.00")</strong> 元</span>
+                                @if (sm.YoyPct is { } yy)
+                                {
+                                    <span class="dp-kpi @YoyClass(yy)">Q@(sm.Quarter) YoY @YoyText(yy)</span>
+                                }
+                            }
+                        </div>
+                        <div class="dp-eps-mode">
+                            <span class="dp-seg">
+                                <button class="dp-seg-btn @(!_compact ? "active" : "")" @onclick="() => _compact = false">完整三列</button>
+                                <button class="dp-seg-btn @(_compact ? "active" : "")" @onclick="() => _compact = true">單季精簡</button>
+                            </span>
+                            <span class="dp-unit">單位：元 / %</span>
+                        </div>
+                    </div>
                     <table class="dp-table dp-eps">
                         <thead>
-                            <tr><th class="first">年度</th><th class="item"></th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th class="year-col">全年</th></tr>
+                            <tr>
+                                <th class="first">年度</th><th class="item">指標項目</th>
+                                @for (int c = 0; c < 5; c++)
+                                {
+                                    <th class="@ColClass(c)">@(c < 4 ? "Q" + (c + 1) : "全年")</th>
+                                }
+                            </tr>
                         </thead>
                         @foreach (var (y, i) in EpsYears.Select((y, i) => (y, i)))
                         {
-                            <tbody class="year-block @(i % 2 == 0 ? "odd" : "")">
-                                <tr class="first-row">
-                                    <td class="first year" rowspan="3">@y.Year</td>
-                                    <td class="item">單季 EPS</td>
-                                    @foreach (var q in y.Quarters)
-                                    {
-                                        <td class="num strong">@(q == null ? "—" : q.Eps.ToString("0.00"))</td>
-                                    }
-                                    <td class="num strong year-col">@(y.YearEps is { } t ? t.ToString("0.00") : "—")</td>
-                                </tr>
-                                <tr>
-                                    <td class="item">累計 EPS</td>
-                                    @foreach (var q in y.Quarters)
-                                    {
-                                        <td class="num">@(q?.Cumulative is { } c ? c.ToString("0.00") : "—")</td>
-                                    }
-                                    <td class="num year-col">@(y.YearEps is { } t2 ? t2.ToString("0.00") : "—")</td>
-                                </tr>
-                                <tr>
-                                    <td class="item">年增率</td>
-                                    @foreach (var q in y.Quarters)
-                                    {
-                                        <td class="num @YoyClass(q?.YoyPct)">@YoyText(q?.YoyPct)</td>
-                                    }
-                                    <td class="num year-col @YoyClass(y.YearYoyPct)">@YoyText(y.YearYoyPct)</td>
-                                </tr>
-                            </tbody>
+                            var badge = EpsReport.Badge(y, i == 0);
+                            @if (_compact)
+                            {
+                                <tbody class="year-block @(i % 2 == 0 ? "odd" : "")">
+                                    <tr class="first-row">
+                                        <td class="first year"><span class="dp-year-line">@y.Year<span class="dp-badge @badge.Tone">@badge.Text</span></span></td>
+                                        <td class="item">單季 / YoY</td>
+                                        @for (int c = 0; c < 5; c++)
+                                        {
+                                            int col = c;
+                                            double? eps = EpsAt(y, c), yoy = YoyAt(y, c);
+                                            <td class="num @ColClass(c)" @onmouseenter="() => Hover(i, col)" @onmouseleave="Leave">
+                                                <span class="strong @(eps < 0 ? "down" : "")">@EpsText(eps)</span>
+                                                @if (yoy != null) { <span class="dp-yoy-inline @YoyClass(yoy)">@YoyText(yoy)</span> }
+                                            </td>
+                                        }
+                                    </tr>
+                                </tbody>
+                            }
+                            else
+                            {
+                                <tbody class="year-block @(i % 2 == 0 ? "odd" : "")">
+                                    <tr class="first-row">
+                                        <td class="first year" rowspan="3">
+                                            <div class="dp-year-box">@y.Year<span class="dp-badge @badge.Tone">@badge.Text</span></div>
+                                        </td>
+                                        <td class="item strong-item">單季 EPS</td>
+                                        @for (int c = 0; c < 5; c++)
+                                        {
+                                            int col = c;
+                                            double? eps = EpsAt(y, c);
+                                            <td class="num strong @(eps < 0 ? "down" : "") @ColClass(c)" @onmouseenter="() => Hover(i, col)" @onmouseleave="Leave">@EpsText(eps)</td>
+                                        }
+                                    </tr>
+                                    <tr>
+                                        <td class="item">累計 EPS</td>
+                                        @for (int c = 0; c < 5; c++)
+                                        {
+                                            int col = c;
+                                            double? cum = CumAt(y, c);
+                                            <td class="num @(cum < 0 ? "down" : "") @ColClass(c)" @onmouseenter="() => Hover(i, col)" @onmouseleave="Leave">@EpsText(cum)</td>
+                                        }
+                                    </tr>
+                                    <tr>
+                                        <td class="item">年增率</td>
+                                        @for (int c = 0; c < 5; c++)
+                                        {
+                                            int col = c;
+                                            double? yoy = YoyAt(y, c);
+                                            <td class="num @ColClass(c)" @onmouseenter="() => Hover(i, col)" @onmouseleave="Leave">
+                                                <span class="dp-pill @YoyClass(yoy) @(yoy >= 100 || (c == 4 && yoy > 0) ? "surge" : "")">@YoyText(yoy)</span>
+                                            </td>
+                                        }
+                                    </tr>
+                                </tbody>
+                            }
                         }
                     </table>
+                    <div class="dp-audit">
+                        <span class="dp-audit-tag">DATA AUDIT</span>
+                        <span class="dp-audit-text">@AuditText</span>
+                        <span class="dp-legend"><span class="up">● 正成長</span><span class="down">● 衰退/負值</span></span>
+                    </div>
+                    <div class="dp-foot">
+                        <span><strong>累計 EPS</strong>：當年 Q1 到本季加總（前面缺季不算）</span>
+                        <span><strong>年增率</strong>：當季對去年同季（去年同季為負時以絕對值為分母）</span>
+                        <span><strong>全年</strong>：四季合計（四季都有才算；全年年增率對去年全年，紅漲綠跌）</span>
+                    </div>
                 </div>
-                <p class="dp-note">一年一組：單季 EPS、累計 EPS（當年 Q1 到本季加總，前面缺季不算）、年增率（單季對去年同季；去年同季為負時以絕對值為分母）。全年 = 四季合計，四季都有才算，全年年增率對去年全年。漲紅跌綠。</p>
             }
         }
         else
@@ -161,6 +224,37 @@
 
     // 開關：打開這一張 = 改畫這一組 (其他張自動關)；關掉 = 不畫任何估價線
     private Task OnValuationSwitch(string key, ChangeEventArgs e) => ActiveValuationChanged.InvokeAsync(e.Value is true ? key : null);
+
+    // ── 盈餘表：精簡／完整切換、游標停在某格時的欄位高亮與下方說明列 ──
+    private bool _compact;
+    private int _hoverYear = -1, _hoverCol = -1;
+    private const string DefaultAudit = "將游標移至任一季度數值上，檢視單季、累計與去年同期（YoY）比較基準";
+
+    private void Hover(int yearIdx, int col) { _hoverYear = yearIdx; _hoverCol = col; }
+    private void Leave() { _hoverYear = -1; _hoverCol = -1; }
+    private string ColClass(int c) => c == 4 ? (_hoverCol == 4 ? "year-col hl" : "year-col") : (_hoverCol == c ? "hl" : "");
+
+    // c = 0~3 為 Q1~Q4、4 為全年
+    private static double? EpsAt(EpsYearRow y, int c) => c == 4 ? y.YearEps : y.Quarters[c]?.Eps;
+    private static double? CumAt(EpsYearRow y, int c) => c == 4 ? y.YearEps : y.Quarters[c]?.Cumulative;
+    private static double? YoyAt(EpsYearRow y, int c) => c == 4 ? y.YearYoyPct : y.Quarters[c]?.YoyPct;
+    private static string EpsText(double? v) => v is { } x ? x.ToString("0.00") : "—";
+
+    private string AuditText
+    {
+        get
+        {
+            if (_hoverYear < 0 || _hoverYear >= EpsYears.Count) return DefaultAudit;
+            var y = EpsYears[_hoverYear];
+            string col = _hoverCol == 4 ? "全年" : $"Q{_hoverCol + 1}";
+            if (EpsAt(y, _hoverCol) is not { } eps) return $"{y.Year} {col}：財報尚未公布（缺季不列入累計與全年合計）";
+            string text = $"{y.Year} {col}｜單季 EPS：{eps:0.00} 元" + (_hoverCol == 4 ? "" : $" ｜ 累計 EPS：{EpsText(CumAt(y, _hoverCol))} 元")
+                + $" ｜ 年增率：{YoyText(YoyAt(y, _hoverCol))}";
+            var prev = EpsYears.FirstOrDefault(p => p.Year == y.Year - 1);
+            if (prev != null && EpsAt(prev, _hoverCol) is { } pv) text += $" ｜ 去年同期 ({prev.Year} {col})：{pv:0.00} 元";
+            return text;
+        }
+    }
 
     // 台股配色：漲紅跌綠
     private static string YoyClass(double? yoy) => yoy > 0 ? "up" : yoy < 0 ? "down" : "";
