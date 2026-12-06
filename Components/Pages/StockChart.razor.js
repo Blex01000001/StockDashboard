@@ -245,6 +245,13 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
         headerInfo: true,
         subAxes: true      // 每個附圖都顯示 Y 軸刻度
     });
+    // 畫估價線時價格軸放大到涵蓋三條線 (估價可能離現價很遠；ECharts 的 markLine 不會撐開價格軸，所以自己把主圖 Y 軸的範圍與線的價位取聯集，上下各留 4%)
+    const linePrices = (view?.valuation || []).map(v => v.price);
+    if (linePrices.length) {
+        const span = v => { const lo = Math.min(v.min, ...linePrices), hi = Math.max(v.max, ...linePrices); return { lo, hi, pad: (hi - lo) * 0.04 }; };
+        option.yAxis[0].min = v => { const r = span(v); return Math.floor(r.lo - r.pad); };
+        option.yAxis[0].max = v => { const r = span(v); return Math.ceil(r.hi + r.pad); };
+    }
     option.title = { text: `${stockLabel} 技術分析圖`, left: 'center', textStyle: { color: '#fff' } };
     if (view?.axisRight) for (const y of option.yAxis) y.position = y.position === 'right' ? 'left' : 'right';   // 價格軸移到右側 (原本在右側的第二軸換到左側)
     option.legend[0].selected = Object.fromEntries(MA_LINES.map(m => [m.name, (visibleMas || []).includes(m.name)]));

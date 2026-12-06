@@ -182,7 +182,7 @@ namespace StockDashboard.Components.Pages
             if (State.Data != null) _chartNeedsRender = true;
         }
 
-        private List<EpsRow> EpsRows => EpsReport.Build(State.Eps);
+        private List<EpsYearRow> EpsYears => EpsReport.BuildYears(State.Eps);
         private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends);
         private PeRange? PeRange => PeValuation.Build(State.Eps);
 

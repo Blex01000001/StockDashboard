@@ -433,3 +433,40 @@ public class StockDividendSyncTests : IDisposable
         Assert.Equal((2.75, "2023-03-16"), (row.CashDividend, row.CashExDate));
     }
 }
+
+public class EpsYearTableTests
+{
+    private static StockEpsEntity E(int year, int quarter, double eps) => new() { StockId = "2330", Year = year, Quarter = quarter, Eps = eps };
+
+    [Fact]
+    public void 盈餘年度表_一年一組_全年EPS與全年年增率()
+    {
+        var eps = new[] { E(2023, 1, 8), E(2023, 2, 10), E(2023, 3, 12), E(2023, 4, 10), E(2024, 1, 10), E(2024, 2, 12) };
+
+        var years = EpsReport.BuildYears(eps);
+
+        Assert.Equal(new[] { 2024, 2023 }, years.Select(y => y.Year));
+        var y2023 = years[1];
+        Assert.Equal(40.0, y2023.YearEps);
+        Assert.Null(y2023.YearYoyPct);                                      // 沒有 2022
+        Assert.Equal(new double?[] { 8, 10, 12, 10 }, y2023.Quarters.Select(q => q?.Eps));
+        Assert.Equal(30.0, y2023.Quarters[2]!.Cumulative);                  // 累計 EPS 放在各季格子裡
+        var y2024 = years[0];
+        Assert.Null(y2024.YearEps);                                         // 只有兩季：全年不算
+        Assert.Null(y2024.Quarters[2]);
+        Assert.Equal(25.0, y2024.Quarters[0]!.YoyPct!.Value, 10);           // (10 - 8) / 8
+    }
+
+    [Fact]
+    public void 盈餘年度表_全年年增率要連續兩年四季都有()
+    {
+        var eps = Enumerable.Range(1, 4).Select(q => E(2022, q, 5)).Concat(Enumerable.Range(1, 4).Select(q => E(2023, q, 6))).ToList();
+
+        var years = EpsReport.BuildYears(eps);
+
+        Assert.Equal((24.0, 20.0), (years[0].YearEps!.Value, years[1].YearEps!.Value));
+        Assert.Equal(20.0, years[0].YearYoyPct!.Value, 10);                 // (24 - 20) / 20
+        eps.Remove(eps.First(e => e.Year == 2022 && e.Quarter == 3));       // 去年缺一季：全年年增率不算
+        Assert.Null(EpsReport.BuildYears(eps)[0].YearYoyPct);
+    }
+}

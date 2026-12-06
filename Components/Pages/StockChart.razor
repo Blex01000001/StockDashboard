@@ -65,7 +65,7 @@
         <StockDetailPanel StockId="@State.TargetStockId.Trim()" StockName="@StockName"
                           ActiveTab="@State.DetailTab" ActiveTabChanged="OnDetailTabChanged"
                           DividendRows="DividendTable" ShowMarkers="State.ShowDividends" ShowMarkersChanged="OnShowDividendsChanged"
-                          EpsRows="EpsRows"
+                          EpsYears="EpsYears"
                           Range="PriceRange" PeRange="PeRange" ActiveValuation="@State.ValuationLines" ActiveValuationChanged="OnValuationLinesChanged"
                           RangeLinesAvailable="!State.Adjusted" />
     </Below>

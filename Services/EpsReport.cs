@@ -8,6 +8,12 @@ namespace StockDashboard.Services
     /// </summary>
     public record EpsRow(int Year, int Quarter, double Eps, double? Cumulative, double? YoyPct);
 
+    /// <summary>
+    /// 盈餘表的一年 (一年一組，同一年的四季與全年一眼看完)：Quarters[0..3] = Q1~Q4 (該季沒有資料為 null)；
+    /// YearEps = 全年 EPS (四季都有才算，缺季為 null)；YearYoyPct = 全年 EPS 對去年全年的年增率 (%，去年沒有四季或為 0 為 null)
+    /// </summary>
+    public record EpsYearRow(int Year, EpsRow?[] Quarters, double? YearEps, double? YearYoyPct);
+
     /// <summary>盈餘 (單季 EPS) 的計算 (純函式，不查資料庫)。</summary>
     public static class EpsReport
     {
@@ -27,6 +33,22 @@ namespace StockDashboard.Services
                 rows.Add(new EpsRow(year, quarter, value, cumulative, yoy));
             }
             return rows;
+        }
+
+        /// <summary>由新到舊的年度列 (每年一列，含 Q1~Q4 各季的單季 EPS、累計 EPS、年增率，以及全年 EPS 與全年年增率)</summary>
+        public static List<EpsYearRow> BuildYears(IEnumerable<StockEpsEntity> eps)
+        {
+            var quarters = Build(eps).ToDictionary(r => (r.Year, r.Quarter));
+            static double? Total(Dictionary<(int, int), EpsRow> q, int year) =>
+                Enumerable.Range(1, 4).All(i => q.ContainsKey((year, i))) ? Enumerable.Range(1, 4).Sum(i => q[(year, i)].Eps) : null;
+
+            return quarters.Keys.Select(k => k.Year).Distinct().OrderByDescending(y => y).Select(year =>
+            {
+                var cells = Enumerable.Range(1, 4).Select(i => quarters.TryGetValue((year, i), out var r) ? r : null).ToArray();
+                double? total = Total(quarters, year), prev = Total(quarters, year - 1);
+                double? yoy = total != null && prev is { } p && p != 0 ? (total.Value - p) / Math.Abs(p) * 100 : null;
+                return new EpsYearRow(year, cells, total, yoy);
+            }).ToList();
         }
     }
 }
