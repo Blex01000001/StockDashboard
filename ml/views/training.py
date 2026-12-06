@@ -3,7 +3,7 @@ import time
 import numpy as np
 import streamlit as st
 
-from stockml import metrics, splits, theme
+from stockml import llm_report, metrics, splits, theme
 from stockml.data import FEATURE_GROUPS, feature_matrix
 from stockml.trainers import TRAINERS
 from views._common import load_dataset_df, no_data_message, pick_dataset
@@ -116,6 +116,7 @@ if run_clicked:
         "trainer": trainer, "dataset": ds.name, "features": ordered, "params": params, "split": sp,
         "train_end": train_end, "valid_end": valid_end,
         "p_valid": p_va, "p_test": p_te,
+        "auc_train": metrics.safe_auc(y_tr, trainer.predict_proba(x_tr)),
         "auc_valid": metrics.safe_auc(y_va, p_va),
         "auc_test": metrics.safe_auc(sp.test["win"].to_numpy(), p_te) if len(p_te) else float("nan"),
         "duration": time.time() - started,
@@ -130,3 +131,4 @@ if run and run["dataset"] == ds.name:
             ("測試 AUC", f'{run["auc_test"]:.3f}', "樣本外", theme.tone_of(run["auc_test"], 0.5)),
         ])
         st.info("到左側「評估與匯出」看門檻、報酬、特徵重要度，並把模型匯出給回測使用。")
+    theme.copy_panel("llm_train", "給 LLM 判斷：訓練結果", llm_report.training_report(run, ds))

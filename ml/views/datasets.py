@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from stockml import theme
+from stockml import llm_report, theme
 from stockml.data import FEATURE_GROUPS, list_datasets
 from views._common import load_dataset_df, no_data_message, pick_dataset
 
@@ -70,3 +70,5 @@ with theme.panel("missing"):
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(ticksuffix="%")
     st.plotly_chart(theme.style_figure(fig, max(260, 22 * len(top) + 60), legend=False), width="stretch")
+
+theme.copy_panel("llm_data", "給 LLM 判斷：資料集夠不夠用", llm_report.dataset_report(ds, df))

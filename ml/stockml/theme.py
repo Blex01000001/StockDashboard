@@ -122,3 +122,37 @@ def style_figure(fig: go.Figure, height: int = 320, legend: bool = True) -> go.F
     fig.update_xaxes(gridcolor=BORDER, zerolinecolor=BORDER, linecolor=BORDER)
     fig.update_yaxes(gridcolor=BORDER, zerolinecolor=BORDER, linecolor=BORDER)
     return fig
+
+
+def copy_panel(key: str, title: str, text: str, hint: str = "按「複製」後直接貼給 LLM（內容含任務背景與要它回答的問題）") -> None:
+    """「給 LLM 判斷」面板：複製到剪貼簿的按鈕＋可展開預覽。
+    複製用瀏覽器剪貼簿；iframe 不允許時退回 execCommand (都需要在按下按鈕當下執行)。"""
+    import json
+
+    import streamlit.components.v1 as components
+
+    with panel(key):
+        section(title, hint)
+        payload = json.dumps(text).replace("</", "<\\/")
+        components.html(
+            f"""<button id="b" style="background:#2962ff;color:#fff;border:none;border-radius:6px;height:32px;padding:0 18px;font-size:14px;cursor:pointer;font-family:sans-serif">📋 複製給 LLM</button>
+<span id="m" style="margin-left:10px;color:#9aa0ad;font:13px sans-serif"></span>
+<script>
+const text = {payload};
+const b = document.getElementById('b'), m = document.getElementById('m');
+function fallback() {{
+  const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+  let ok = false; try {{ ok = document.execCommand('copy'); }} catch (e) {{}}
+  document.body.removeChild(t); return ok;
+}}
+b.onclick = async () => {{
+  let ok = false;
+  try {{ await navigator.clipboard.writeText(text); ok = true; }} catch (e) {{ ok = fallback(); }}
+  m.textContent = ok ? '已複製（' + text.length + ' 字）' : '複製失敗，請展開預覽手動複製';
+  m.style.color = ok ? '#26a69a' : '#ef5350';
+}};
+</script>""",
+            height=44,
+        )
+        with st.expander("預覽要複製的內容"):
+            st.code(text, language="markdown")

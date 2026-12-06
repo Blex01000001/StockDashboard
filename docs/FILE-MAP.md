@@ -75,7 +75,7 @@
 | `Services/Ml/ModelSignalService.cs` | 模型當回測訊號：單獨（逐日打分、門檻、冷卻）／型態＋模型（過濾型態訊號） | 訊號規則 |
 | `Services/Ml/MlUiLauncher.cs`、`MlPaths.cs`、`MlLabState.cs`、`CandleLoader.cs` | 從網站啟動／停止 Python 訓練介面（`ml/start-ml-ui.*`）、資料夾設定（`Ml:*`）、頁面狀態、讀（還原）日線 | |
 | `Components/Pages/MlLab.*` | `/ml-lab` 機器學習頁：匯出特徵（沿用 `ScanSignalSettings` 的範圍）、啟動訓練介面、資料集與模型清單 | |
-| `ml/` | **Python 訓練端（Streamlit）**：`app.py`、`views/`（資料集／訓練／評估與匯出／模型庫）、`stockml/`（`data`、`splits`、`metrics`、`exporter`、`theme`、`trainers/`）、`make_demo_data.py`、`make_test_fixture.py`、`tests/`（pytest）；已排除於主專案編譯 | 新增模型類型＝寫 `Trainer` 子類別並加進 `trainers/__init__.py` |
+| `ml/` | **Python 訓練端（Streamlit）**：`app.py`、`views/`（資料集／訓練／評估與匯出／模型庫）、`stockml/`（`data`、`splits`、`metrics`、`exporter`、`theme`、`llm_report`＝產生「複製給 LLM 判斷」的報告文字、`trainers/`）、`make_demo_data.py`、`make_test_fixture.py`、`tests/`（pytest）；已排除於主專案編譯 | 新增模型類型＝寫 `Trainer` 子類別並加進 `trainers/__init__.py` |
 | `Services/PatternScanState.cs` | 型態掃描頁的畫面狀態（Scoped）：產業分類、自訂日期範圍、型態（`PatternKeyAll`）、結果篩選；附圖／均線／指標設定在 `Display`（`ChartDisplaySettings`） | 新增要保留的輸入時 |
 | `Services/ChartDisplaySettings.cs` | 附圖選項、顯示順序（`SubChartOrder`，預設 = `SubChartOptions` 順序，技術圖表頁 `MoveSubChart` 拖曳重排）、均線選項與預設、指標參數 | 新增附圖時加到 `SubChartOptions` |
 | `Services/StockChartService.cs` | 技術圖表資料：完整日線算指標，取最近 N 根（`SetWindow`，0 = 全部），填三大法人；`CountToInclude` 確保標示日在範圍內 | |

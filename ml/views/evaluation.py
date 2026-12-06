@@ -4,7 +4,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
-from stockml import exporter, metrics, theme
+from stockml import exporter, llm_report, metrics, theme
 from stockml.data import feature_matrix, list_datasets
 
 theme.page_header("評估與匯出", "用驗證集挑門檻、用測試集檢查樣本外表現，再匯出給 dashboard 回測")
@@ -109,6 +109,11 @@ if has_test:
         theme.section("測試集逐年表現", "訊號 = 分數 ≥ 門檻；看是否每年都贏過全部樣本")
         st.dataframe(metrics.yearly_table(sp.test["trade_date"], p_te, r_te, threshold), hide_index=True, width="stretch",
                      column_config={c: st.column_config.NumberColumn(format="%.2f") for c in ("全部勝率 %", "全部平均報酬 %", "訊號勝率 %", "訊號平均報酬 %")})
+
+# ── 給 LLM 判斷 ──
+_ds = next((d for d in list_datasets() if d.name == run["dataset"]), None)
+if _ds is not None:
+    theme.copy_panel("llm_eval", "給 LLM 判斷：這個模型值不值得用", llm_report.evaluation_report(run, _ds, float(threshold)))
 
 # ── 匯出 ──
 with theme.panel("export"):

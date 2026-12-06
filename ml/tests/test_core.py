@@ -77,3 +77,31 @@ def test_list_datasets_path_with_hash(tmp_path):
     con.commit()
     con.close()
     assert [d.name for d in list_datasets(folder)] == ["x"]
+
+
+def test_llm_reports(dataset):
+    """三份「貼給 LLM」的報告：含背景、關鍵數字與問題，且不會因缺值或沒有測試集而出錯"""
+    from stockml import llm_report
+
+    df = load_features(dataset)
+    text = llm_report.dataset_report(dataset, df)
+    assert "# 背景" in text and "# 請你判斷" in text and "基準勝率" in text and "每年樣本數" in text
+
+    train_end, valid_end = splits.default_dates(df)
+    sp = splits.time_split(df, train_end, valid_end)
+    trainer = TRAINERS["lightgbm"]()
+    xs = [feature_matrix(d, FEATURES) for d in (sp.train, sp.valid, sp.test)]
+    trainer.fit(xs[0], sp.train["win"].to_numpy(), xs[1], sp.valid["win"].to_numpy(), FEATURES, {"n_estimators": 30})
+    p_va, p_te = trainer.predict_proba(xs[1]), trainer.predict_proba(xs[2])
+    run = {"trainer": trainer, "dataset": dataset.name, "features": FEATURES, "params": {"n_estimators": 30}, "split": sp,
+           "train_end": train_end, "valid_end": valid_end, "p_valid": p_va, "p_test": p_te, "auc_train": 0.6,
+           "auc_valid": metrics.safe_auc(sp.valid["win"].to_numpy(), p_va), "auc_test": metrics.safe_auc(sp.test["win"].to_numpy(), p_te), "duration": 1.0}
+    train_text = llm_report.training_report(run, dataset)
+    assert "訓練 AUC：0.600" in train_text and "特徵重要度前 10" in train_text
+    eval_text = llm_report.evaluation_report(run, dataset, 0.5)
+    assert "門檻掃描：測試集" in eval_text and "校準" in eval_text and "逐年" in eval_text
+
+    run["p_test"] = np.array([])   # 沒有測試集也要能產生
+    run["split"] = splits.time_split(df, train_end, df["trade_date"].max())
+    run["p_valid"] = trainer.predict_proba(feature_matrix(run["split"].valid, FEATURES))
+    assert "門檻掃描：驗證集" in llm_report.evaluation_report(run, dataset, 0.5)
