@@ -8,6 +8,8 @@ export { exportPng, exportCsv, setDrawConfig, clearDrawings, resetZoom, toggleFu
 const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRows, SUB_BG, infoWidths, infoTexts, infoRich, EVENT_COLOR, eventMarkLineData, bindEventLabelLayout, groupEventsByDate, changeInfos } = await import('../../js/candle-chart.js' + new URL(import.meta.url).search);
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
+const DIVIDEND_COLOR = '#4dd0e1';   // 除權息標記 (青色)
+
 const LAYOUT = {
     top: 60,           // 標題與均線圖例
     candleHeight: 340,
@@ -170,7 +172,7 @@ function showEventTip(dom, byDate, date) {
 // dotNetRef：頁面的 DotNetObjectReference (拖曳標題列重排附圖時回呼 OnSubChartMoved)
 // events：事件標記 (已對齊到這張圖的交易日)，不顯示時傳空陣列
 // gaps：尚未回補的跳空缺口 [{ date, isUp, bottom, top }] (null = 不顯示)；rulerOn：是否開啟區間測距 (頁面要有 [JSInvokable] MeasureRange)
-// view：加權指數頁的看盤終端用 { axisRight: 價格軸移到右側, draw: { tool, magnet, locked } 繪圖工具 }；沒給 = 原本的版面
+// view：加權指數頁的看盤終端用 { axisRight: 價格軸移到右側, dividends: 除權息標記 [{ date, text }] (技術圖表頁；不顯示傳空陣列), draw: { tool, magnet, locked } 繪圖工具 }；沒給 = 原本的版面
 export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events, gaps, rulerOn, view) {
     const dom = document.getElementById(containerId);
     if (!dom) return;
@@ -203,6 +205,11 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
     const focusLines = focusDate && candles.some(c => c.date === focusDate) ? [{ xAxis: focusDate }] : [];
     const markLines = [...focusLines, ...eventMarkLineData(events)];
     const eventsByDate = groupEventsByDate(events);
+    // 除權息標記：該日 K 棒最高點上方的小圓點與「息 2.75」「權 0.5」標籤 (青色，與事件的橘黃、型態的黃色區別)
+    const high = new Map(candles.map(c => [c.date, c.high]));
+    const dividendMarks = (view?.dividends || []).filter(d => high.has(d.date)).map(d => ({
+        coord: [d.date, high.get(d.date)], value: d.text
+    }));
     const option = buildStackedOption({
         candles, subs, settings: settings || {}, layout: L,
         mainSeries: {
@@ -214,6 +221,15 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
                 silent: true, symbol: 'none', lineStyle: { color: FOCUS_COLOR, type: 'dashed', width: 1 },
                 label: { show: true, formatter: '型態成立', position: 'end', color: FOCUS_COLOR, fontSize: 10 },
                 data: markLines
+            } : undefined,
+            markPoint: dividendMarks.length ? {
+                silent: true, symbol: 'circle', symbolSize: 6, symbolOffset: [0, -8],
+                itemStyle: { color: DIVIDEND_COLOR },
+                label: {
+                    show: true, position: 'top', distance: 2, formatter: p => p.value, color: DIVIDEND_COLOR, fontSize: 10,
+                    backgroundColor: 'rgba(30, 34, 45, 0.85)', padding: [1, 3], borderRadius: 2
+                },
+                data: dividendMarks
             } : undefined
         },
         tooltipTitle: c => `日期：${c.date}${c.date === focusDate ? '（型態成立）' : ''}`,

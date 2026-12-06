@@ -42,6 +42,45 @@
             <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
             <span>顯示事件標記</span>
         </label>
+        <span class="bar-anchor">
+            <button class="plain-btn @(_dividendsOpen ? "active" : "")" title="除權息：K 線標記開關，與每年 Q1~Q4 及合計的現金股利、股票股利、殖利率" @onclick="() => _dividendsOpen = !_dividendsOpen">除權息</button>
+            @if (_dividendsOpen)
+            {
+                <div class="pop-backdrop" @onclick="() => _dividendsOpen = false"></div>
+                <div class="popover-box right dividend-pop">
+                    <label class="side-check" title="在 K 線上標出除權息日 (息 = 現金股利、權 = 股票股利，元／股)">
+                        <input type="checkbox" checked="@State.ShowDividends" @onchange="OnShowDividendsChanged" />
+                        <span>在 K 線標示除權息日</span>
+                    </label>
+                    @if (DividendTable.Count == 0)
+                    {
+                        <span class="pop-note">尚無除權息資料。請到「API 資料更新」按「除權除息同步」(FinMind)。</span>
+                    }
+                    else
+                    {
+                        <table class="dividend-table">
+                            <thead>
+                                <tr><th>年度</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>合計</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in DividendTable.AsEnumerable().Reverse())
+                                {
+                                    <tr>
+                                        <th>@row.Year</th>
+                                        @foreach (var cell in row.Quarters)
+                                        {
+                                            <td>@DividendCellView(cell)</td>
+                                        }
+                                        <td class="total">@DividendCellView(row.Total)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <span class="pop-note">每格：現金股利／股票股利 (元／股)、殖利率 (現金股利 ÷ 除息前一日收盤)。季別是股利所屬季度，年配、半年配的只計入合計。</span>
+                    }
+                </div>
+            }
+        </span>
     </TopRight>
 
     <PeriodBar>
@@ -61,3 +100,19 @@
         </div>
     </PeriodBar>
 </ChartTerminalSurface>
+
+@code {
+    // 歷史表的一格：現金股利、股票股利、殖利率三行 (沒有股利的季別顯示 —)
+    private static readonly RenderFragment<StockDashboard.Services.DividendCell?> DividendCellView = cell => @<text>
+        @if (cell == null)
+        {
+            <span>—</span>
+        }
+        else
+        {
+            <div>現金 @cell.Cash.ToString("0.00")</div>
+            <div>股票 @cell.Stock.ToString("0.00")</div>
+            <div class="yield">殖利率 @(cell.Yield is { } y ? y.ToString("P2") : "—")</div>
+        }
+    </text>;
+}
