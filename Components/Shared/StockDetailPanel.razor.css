@@ -48,46 +48,59 @@
     color: #78849a;
 }
 
+/* 小卡：合理價大字，高價、低價小字 */
 .dp-range {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 10px 12px;
 }
 
-.dp-range-item {
+.dp-fair {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 10px 12px;
-    border-left: 3px solid transparent;
+    padding-left: 10px;
+    border-left: 3px solid #cfd8dc;
 }
 
-    .dp-range-item + .dp-range-item {
-        border-top: none;
-    }
-
-    .dp-range-item b {
+    .dp-fair b {
         font-family: ui-monospace, "JetBrains Mono", monospace;
-        font-size: 18px;
+        font-size: 22px;
         font-variant-numeric: tabular-nums;
+        color: #cfd8dc;
     }
 
-    .dp-range-item.high { border-left-color: #f06292; }
-    .dp-range-item.high b { color: #f06292; }
-    .dp-range-item.fair { border-left-color: #cfd8dc; }
-    .dp-range-item.fair b { color: #cfd8dc; }
-    .dp-range-item.low { border-left-color: #81c784; }
-    .dp-range-item.low b { color: #81c784; }
-
-.dp-range-label {
+.dp-fair-label {
     font-size: 11px;
     color: #cbd5e1;
 }
 
-    .dp-range-label small {
+    .dp-fair-label small,
+    .dp-sides small {
         margin-left: 4px;
         font-size: 9.5px;
         color: #64748b;
     }
+
+.dp-sides {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10.5px;
+    color: #94a3b8;
+}
+
+    .dp-sides b {
+        font-family: ui-monospace, "JetBrains Mono", monospace;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .dp-sides .high b { color: #f06292; }
+    .dp-sides .low b { color: #81c784; }
 
 .dp-note {
     margin: 0;
@@ -101,6 +114,37 @@
     padding: 14px 12px;
     color: #78849a;
 }
+
+/* 平均年數 (5／10 年) 切換 */
+.dp-seg {
+    display: inline-flex;
+    border: 1px solid #1e2634;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.dp-seg-btn {
+    padding: 3px 9px;
+    border: none;
+    border-right: 1px solid #1e2634;
+    background-color: #090d14;
+    color: #94a3b8;
+    font-size: 10.5px;
+    cursor: pointer;
+}
+
+    .dp-seg-btn:last-child {
+        border-right: none;
+    }
+
+    .dp-seg-btn:hover {
+        color: #fff;
+    }
+
+    .dp-seg-btn.active {
+        background-color: #2962ff;
+        color: #fff;
+    }
 
 /* K 線高低價線開關 (外觀同除權息小卡的開關) */
 .dp-switch {
@@ -244,3 +288,32 @@
 
         .dp-table td.num.up { color: #ef5350; }
         .dp-table td.num.down { color: #26a69a; }
+
+/* 盈餘表：一年一組 (年度格跨三列、每年一塊、奇偶年交錯底色、年與年之間加粗分隔線，同一年的 EPS 一眼看完) */
+.dp-eps .year-block.odd {
+    background-color: rgba(41, 98, 255, .07);
+}
+
+.dp-eps .year-block:not(:first-of-type) .first-row td {
+    border-top: 2px solid #2a3547;
+}
+
+.dp-eps td.year {
+    vertical-align: middle;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    border-right: 1px solid #1e2634;
+}
+
+.dp-eps td.item,
+.dp-eps th.item {
+    text-align: left;
+    color: #78849a;
+    font-size: 11px;
+}
+
+.dp-eps .year-col {
+    border-left: 1px solid #1e2634;
+    background-color: rgba(255, 255, 255, .03);
+}

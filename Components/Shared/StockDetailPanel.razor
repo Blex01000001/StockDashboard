@@ -17,31 +17,50 @@
     <div class="dp-body">
         @if (ActiveTab == "eps")
         {
-            @if (EpsRows.Count == 0)
+            @if (EpsYears.Count == 0)
             {
                 <p class="dp-empty">尚無盈餘資料。請到「API 資料更新」按「除權除息同步」（FinMind；會一併取得單季 EPS）。</p>
             }
             else
             {
                 <div class="dp-eps-scroll">
-                    <table class="dp-table">
+                    <table class="dp-table dp-eps">
                         <thead>
-                            <tr><th class="first">季別</th><th>單季 EPS</th><th>累計 EPS</th><th>年增率</th></tr>
+                            <tr><th class="first">年度</th><th class="item"></th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th class="year-col">全年</th></tr>
                         </thead>
-                        <tbody>
-                            @foreach (var r in EpsRows)
-                            {
-                                <tr>
-                                    <td class="first"><b>@r.Year</b> Q@(r.Quarter)</td>
-                                    <td class="num strong">@r.Eps.ToString("0.00")</td>
-                                    <td class="num">@(r.Cumulative is { } c ? c.ToString("0.00") : "—")</td>
-                                    <td class="num @YoyClass(r.YoyPct)">@(r.YoyPct is { } y ? $"{(y > 0 ? "+" : "")}{y:0.0}%" : "—")</td>
+                        @foreach (var (y, i) in EpsYears.Select((y, i) => (y, i)))
+                        {
+                            <tbody class="year-block @(i % 2 == 0 ? "odd" : "")">
+                                <tr class="first-row">
+                                    <td class="first year" rowspan="3">@y.Year</td>
+                                    <td class="item">單季 EPS</td>
+                                    @foreach (var q in y.Quarters)
+                                    {
+                                        <td class="num strong">@(q == null ? "—" : q.Eps.ToString("0.00"))</td>
+                                    }
+                                    <td class="num strong year-col">@(y.YearEps is { } t ? t.ToString("0.00") : "—")</td>
                                 </tr>
-                            }
-                        </tbody>
+                                <tr>
+                                    <td class="item">累計 EPS</td>
+                                    @foreach (var q in y.Quarters)
+                                    {
+                                        <td class="num">@(q?.Cumulative is { } c ? c.ToString("0.00") : "—")</td>
+                                    }
+                                    <td class="num year-col">@(y.YearEps is { } t2 ? t2.ToString("0.00") : "—")</td>
+                                </tr>
+                                <tr>
+                                    <td class="item">年增率</td>
+                                    @foreach (var q in y.Quarters)
+                                    {
+                                        <td class="num @YoyClass(q?.YoyPct)">@YoyText(q?.YoyPct)</td>
+                                    }
+                                    <td class="num year-col @YoyClass(y.YearYoyPct)">@YoyText(y.YearYoyPct)</td>
+                                </tr>
+                            </tbody>
+                        }
                     </table>
                 </div>
-                <p class="dp-note">單季 EPS 取自財報；累計 EPS = 當年 Q1 到本季加總（前面缺季不算）；年增率 = 單季對去年同季（去年同季為負時以絕對值為分母）。漲紅跌綠。</p>
+                <p class="dp-note">一年一組：單季 EPS、累計 EPS（當年 Q1 到本季加總，前面缺季不算）、年增率（單季對去年同季；去年同季為負時以絕對值為分母）。全年 = 四季合計，四季都有才算，全年年增率對去年全年。漲紅跌綠。</p>
             }
         }
         else
@@ -62,10 +81,15 @@
     [Parameter] public bool ShowMarkers { get; set; }
     [Parameter] public EventCallback<bool> ShowMarkersChanged { get; set; }
 
-    [Parameter] public List<EpsRow> EpsRows { get; set; } = new();
+    [Parameter] public List<EpsYearRow> EpsYears { get; set; } = new();
 
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }
+
+    // 股利法的平均年數選項 (5、10 年)
+    [Parameter] public int AvgYears { get; set; } = 5;
+    [Parameter] public EventCallback<int> AvgYearsChanged { get; set; }
+    private static readonly int[] AvgYearOptions = { 5, 10 };
 
     // K 線上畫哪一組估價線：null = 不畫、dividend = 股利法、pe = 本益比法 (一次只能一組)
     [Parameter] public string? ActiveValuation { get; set; }
@@ -83,7 +107,7 @@
         "需要先到「API 資料更新」同步除權除息（FinMind）。",
         Range == null ? null : (Range.High, Range.Fair, Range.Low),
         $"平均股利 × {DividendReport.HighMultiple}", $"平均股利 × {DividendReport.FairMultiple}", $"平均股利 × {DividendReport.LowMultiple}",
-        Range is { Years: < 5 } ? $"股利資料只有 {Range.Years} 年，平均值僅供參考。" : null);
+        Range != null && Range.Years < AvgYears ? $"股利資料只有 {Range.Years} 年（想取 {AvgYears} 年），平均值僅供參考。" : null);
 
     private ValCard PeCardModel => new("pe", "本益比法",
         PeRange == null ? "近四季 EPS 不適用" : $"近四季 EPS 合計 {PeRange.TtmEps:0.00} 元（{PeRange.FromYear} Q{PeRange.FromQuarter}–{PeRange.ToYear} Q{PeRange.ToQuarter}）",
@@ -96,7 +120,17 @@
         <header class="dp-card-head">
             <h3 class="dp-card-title">@c.Title</h3>
             <span class="dp-card-sub">@c.Sub</span>
-            <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線（一次只能畫一組估價線）" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
+            @if (c.Key == "dividend")
+            {
+                <span class="dp-seg" title="股利法取最近幾年的平均年現金股利">
+                    @foreach (int y in AvgYearOptions)
+                    {
+                        int years = y;
+                        <button class="dp-seg-btn @(AvgYears == years ? "active" : "")" @onclick="() => AvgYearsChanged.InvokeAsync(years)">@(years) 年</button>
+                    }
+                </span>
+            }
+            <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線，並把價格軸放大到看得到這三條線（一次只能畫一組估價線）" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
                 <input type="checkbox" class="dp-switch-input" checked="@(ActiveValuation == c.Key && RangeLinesAvailable)" disabled="@(!RangeLinesAvailable || c.Prices == null)"
                        @onchange="e => OnValuationSwitch(c.Key, e)" />
                 <span class="dp-switch-track"><span class="dp-switch-thumb"></span></span>
@@ -106,9 +140,14 @@
         @if (c.Prices is { } p)
         {
             <div class="dp-range">
-                <div class="dp-range-item high"><span class="dp-range-label">高價 <small>@c.HighNote</small></span><b>@p.High.ToString("N2")</b></div>
-                <div class="dp-range-item fair"><span class="dp-range-label">合理價 <small>@c.FairNote</small></span><b>@p.Fair.ToString("N2")</b></div>
-                <div class="dp-range-item low"><span class="dp-range-label">低價 <small>@c.LowNote</small></span><b>@p.Low.ToString("N2")</b></div>
+                <div class="dp-fair">
+                    <span class="dp-fair-label">合理價 <small>@c.FairNote</small></span>
+                    <b>@p.Fair.ToString("N2")</b>
+                </div>
+                <div class="dp-sides">
+                    <span class="high">高價 <b>@p.High.ToString("N2")</b> <small>@c.HighNote</small></span>
+                    <span class="low">低價 <b>@p.Low.ToString("N2")</b> <small>@c.LowNote</small></span>
+                </div>
             </div>
             @if (c.ExtraNote != null)
             {
@@ -132,4 +171,6 @@
 
     // 台股配色：漲紅跌綠
     private static string YoyClass(double? yoy) => yoy > 0 ? "up" : yoy < 0 ? "down" : "";
+
+    private static string YoyText(double? yoy) => yoy is { } y ? $"{(y > 0 ? "+" : "")}{y:0.0}%" : "—";
 }
