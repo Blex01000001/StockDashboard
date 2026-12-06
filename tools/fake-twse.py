@@ -32,6 +32,7 @@ FinMind /api/v4/data 依 dataset 與 data_id 決定：
   其他  → finmind_buysell_2330.json / finmind_shareholding_2330.json (使用者提供的實際回應，stock_id 改成請求的代號)
   dataset=TaiwanStockDividendResult → finmind_dividend_result_2330.json (除權除息結果表，stock_id 改成請求的代號)
   dataset=TaiwanStockDividend → finmind_dividend_policy_2330.json (股利政策表：現金／股票股利與所屬季別，stock_id 改成請求的代號)
+  dataset=TaiwanStockFinancialStatements → finmind_financial_statements_2330.json (綜合損益表，含 type=EPS 的單季 EPS，stock_id 改成請求的代號)
 oilpriceapi /v1/prices/past_year：
   標頭 Authorization: Token BAD → HTTP 401；沒帶 Token → HTTP 401；其他 → oilprice_past_year.json (使用者提供的實際回應，截成 12 天)
   設定：OilPrice:PastYearUrl = http://127.0.0.1:9999/v1/prices/past_year，OilPrice:ApiKey 隨便填 (填 BAD 可測失敗)
@@ -118,6 +119,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             name = "finmind_dividend_result_2330.json"
         elif dataset == "TaiwanStockDividend":
             name = "finmind_dividend_policy_2330.json"
+        elif dataset == "TaiwanStockFinancialStatements":
+            name = "finmind_financial_statements_2330.json"
         else:
             name = "finmind_buysell_2330.json" if dataset == "TaiwanStockInstitutionalInvestorsBuySell" else "finmind_shareholding_2330.json"
         body = json.loads(fixture(name))

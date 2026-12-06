@@ -98,11 +98,12 @@
         <div class="card-box card-wide">
             <h3 class="card-title">✂️ 除權除息（還原股價用）</h3>
             <div class="api-url">
-                <code>api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividendResult、TaiwanStockDividend</code>
+                <code>api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividendResult、TaiwanStockDividend、TaiwanStockFinancialStatements</code>
             </div>
             <p class="description">
-                每檔股票兩個請求：除權息前收盤與參考價（2003 年起，存入 <code class="code-tag">StockExRightEvent</code>，還原股價與殖利率用）、
-                現金／股票股利與所屬季別（存入 <code class="code-tag">StockDividendPolicy</code>，技術圖表的「除權息」標記與歷史表用）。
+                每檔股票三個請求：除權息前收盤與參考價（2003 年起，存入 <code class="code-tag">StockExRightEvent</code>，還原股價與殖利率用）、
+                現金／股票股利與所屬季別（存入 <code class="code-tag">StockDividendPolicy</code>，技術圖表的「除權息」標記與歷史表用）、
+                單季 EPS（存入 <code class="code-tag">StockQuarterEps</code>，歷史表的 EPS 與現金配發率用）。
             </p>
 
             <div class="form-group">
@@ -120,7 +121,7 @@
                 </div>
             </div>
 
-            @* 依產業別：選產業後把該產業全部代號帶入上面的輸入框並開始同步 (每檔 2 個請求：除權息、股利) *@
+            @* 依產業別：選產業後把該產業全部代號帶入上面的輸入框並開始同步 (每檔 3 個請求：除權息、股利、EPS) *@
             <div class="form-group">
                 <label>或依產業別同步</label>
                 <div class="search-box-container">

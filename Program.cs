@@ -57,6 +57,13 @@ builder.Services.AddHttpClient<IStockDividendApiClient, FinMindDividendApiClient
     client.Timeout = TimeSpan.FromSeconds(60);
 });
 
+// ── 外部 API：FinMind 綜合損益表 (單季 EPS：除權息表的 EPS 與現金配發率；匿名使用) ──
+builder.Services.AddHttpClient<IStockEpsApiClient, FinMindEpsApiClient>(client =>
+{
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+
 // ── 外部 API：oilpriceapi.com (Brent 原油；API Key 在設定 OilPrice:ApiKey) ──
 builder.Services.AddHttpClient<IOilPriceApiClient, OilPriceApiClient>(client =>
 {
@@ -83,6 +90,7 @@ builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.Ge
 builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
 builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
+builder.Services.AddScoped<IStockEpsRepository, StockEpsRepository>();
 
 // ── 商業邏輯層 (Service) ──
 builder.Services.AddScoped<IStockPerformanceService, StockPerformanceService>();

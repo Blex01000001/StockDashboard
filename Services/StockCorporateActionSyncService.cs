@@ -19,6 +19,7 @@ namespace StockDashboard.Services
         public int StocksWithoutEvents { get; set; }  // 其中來源沒有任何除權息資料的檔數
         public int RowsWritten { get; set; }
         public int DividendRowsWritten { get; set; }  // 股利政策表寫入的筆數
+        public int EpsRowsWritten { get; set; }       // 單季 EPS 寫入的筆數
         public int Requests { get; set; }
         public bool Cancelled { get; set; }
         public bool Blocked { get; set; }             // FinMind 封鎖 IP 或達請求上限
@@ -32,7 +33,8 @@ namespace StockDashboard.Services
 
     /// <summary>
     /// 除權息同步：逐檔取回整段歷史，寫入 StockExRightEvent (同日覆蓋，舊資料不刪)；
-    /// 有提供股利來源時，每檔再多一個請求取回股利政策表 (現金／股票股利)，寫入 StockDividendPolicy。
+    /// 有提供股利來源時，每檔再多一個請求取回股利政策表 (現金／股票股利)，寫入 StockDividendPolicy；
+    /// 有提供 EPS 來源時再多一個請求取回單季 EPS，寫入 StockQuarterEps。
     /// - 每次請求間隔 FinMind:RequestDelayMs (預設 2000 毫秒)
     /// - 封鎖 / 達上限 (FinMindBlockedException) 或任何錯誤立即停止，已完成的股票都已寫入
     /// - 從未除權息的股票沒有資料是正常的，不算錯誤
@@ -43,16 +45,22 @@ namespace StockDashboard.Services
         private readonly IStockCorporateActionRepository _repository;
         private readonly IStockDividendApiClient? _dividendApi;
         private readonly IStockDividendRepository? _dividendRepository;
+        private readonly IStockEpsApiClient? _epsApi;
+        private readonly IStockEpsRepository? _epsRepository;
         private readonly int _delayMs;
 
         public StockCorporateActionSyncService(IStockCorporateActionApiClient api, IStockCorporateActionRepository repository, IConfiguration configuration,
-            IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null)
-            : this(api, repository, int.TryParse(configuration["FinMind:RequestDelayMs"], out int ms) ? ms : 2000, dividendApi, dividendRepository) { }
+            IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null,
+            IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null)
+            : this(api, repository, int.TryParse(configuration["FinMind:RequestDelayMs"], out int ms) ? ms : 2000, dividendApi, dividendRepository, epsApi, epsRepository) { }
 
         // 測試用：可指定請求間隔
         public StockCorporateActionSyncService(IStockCorporateActionApiClient api, IStockCorporateActionRepository repository, int delayMs,
-            IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null)
+            IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null,
+            IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null)
         {
+            _epsApi = epsApi;
+            _epsRepository = epsRepository;
             _api = api;
             _repository = repository;
             _delayMs = delayMs;
@@ -91,6 +99,18 @@ namespace StockDashboard.Services
                             .Select(d => new StockDividendEntity { StockId = stockId, Period = d.Period, CashDividend = d.CashDividend, StockDividend = d.StockDividend, CashExDate = d.CashExDate ?? "", StockExDate = d.StockExDate ?? "" })
                             .ToList();
                         if (dividends.Count > 0) result.DividendRowsWritten += await _dividendRepository.UpsertAsync(dividends);
+                    }
+
+                    // 單季 EPS：同上；只留季別合理的列
+                    if (_epsApi != null && _epsRepository != null)
+                    {
+                        await DelayBeforeRequestAsync(result, cancellationToken);
+                        result.Requests++;
+                        var eps = (await _epsApi.GetEpsAsync(stockId, cancellationToken))
+                            .Where(e => e.Quarter is >= 1 and <= 4 && e.Year > 1900)
+                            .Select(e => new StockEpsEntity { StockId = stockId, Year = e.Year, Quarter = e.Quarter, Eps = e.Eps })
+                            .ToList();
+                        if (eps.Count > 0) result.EpsRowsWritten += await _epsRepository.UpsertAsync(eps);
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

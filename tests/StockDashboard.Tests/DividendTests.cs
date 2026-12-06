@@ -55,6 +55,51 @@ public class FinMindDividendApiTests
     }
 }
 
+public class FinMindEpsApiTests
+{
+    [Fact]
+    public async Task 解析FinMind綜合損益表_只取EPS_季底月份對應季別()
+    {
+        var handler = FakeHttpHandler.Always(Fixtures.Read("finmind_financial_statements_2330.json"));
+        var client = new FinMindEpsApiClient(new HttpClient(handler), null, () => new DateTime(2026, 11, 7));
+
+        var rows = await client.GetEpsAsync("2330");
+
+        Assert.Equal(new[] { (2023, 1), (2023, 2), (2023, 3), (2023, 4), (2024, 1) }, rows.Select(r => (r.Year, r.Quarter)));
+        Assert.Equal(new[] { 7.98, 7.01, 8.14, 9.21, 8.7 }, rows.Select(r => r.Eps));   // Revenue 等其他科目不會混進來
+        Assert.All(rows, r => Assert.Equal("2330", r.StockId));
+
+        var url = handler.Requests.Single().ToString();
+        Assert.Contains("dataset=TaiwanStockFinancialStatements", url);
+        Assert.Contains("data_id=2330", url);
+        Assert.Contains("end_date=2026-11-07", url);
+    }
+
+    [Fact]
+    public void 解析_非季底月份_缺值_同一季以最後一筆為準()
+    {
+        var json = """
+            {"msg":"success","status":200,"data":[
+              {"date":"2023-05-15","type":"EPS","value":1.0},
+              {"date":"2023-06-30","type":"EPS"},
+              {"date":"2023-06-30","type":"EPS","value":"x"},
+              {"date":"2023-06-30","type":"EPS","value":2.0},
+              {"date":"2023-06-30","type":"EPS","value":3.5},
+              {"date":"bad","type":"EPS","value":4.0}
+            ]}
+            """;
+        var row = Assert.Single(FinMindEpsApiClient.Parse("1101", FinMindApiClient.ParseResponse(json, 200)));
+        Assert.Equal((2023, 2, 3.5), (row.Year, row.Quarter, row.Eps));
+    }
+
+    [Fact]
+    public async Task 封鎖時丟FinMindBlockedException()
+    {
+        var handler = FakeHttpHandler.Always(Fixtures.Read("finmind_ip_banned.json"), status: System.Net.HttpStatusCode.Forbidden);
+        await Assert.ThrowsAsync<FinMindBlockedException>(() => new FinMindEpsApiClient(new HttpClient(handler)).GetEpsAsync("2330"));
+    }
+}
+
 public class DividendReportTests
 {
     private static StockDividendEntity D(string period, double cash, string cashEx, double stock = 0, string stockEx = "") =>
@@ -74,7 +119,7 @@ public class DividendReportTests
     public void 解析期間_無法辨識回傳null() => Assert.Null(DividendReport.ParsePeriod("abc"));
 
     [Fact]
-    public void 歷史表_依所屬季別分Q1到Q4_合計與殖利率()
+    public void 歷史表_由新到舊_季配年度可展開Q4到Q1_合計與殖利率()
     {
         var dividends = new[]
         {
@@ -85,31 +130,38 @@ public class DividendReportTests
 
         var table = DividendReport.BuildTable(dividends, events);
 
-        Assert.Equal(new[] { 2022, 2023 }, table.Select(r => r.Year));
-        var y2022 = table[0];
-        Assert.Null(y2022.Quarters[0]); Assert.Null(y2022.Quarters[1]);
-        Assert.Equal(2.75, y2022.Quarters[2]!.Cash);
-        Assert.Equal(2.75 / 500, y2022.Quarters[2]!.Yield!.Value, 10);
+        Assert.Equal(new[] { 2023, 2022 }, table.Select(r => r.Year));
+        var y2022 = table[1];
+        Assert.True(y2022.Quarterly);
+        Assert.Equal(new[] { "Q4", "Q3" }, y2022.Quarters.Select(q => q.Label));   // 由 Q4 到 Q1，沒有的季別略過
+        var q3 = y2022.Quarters[1];
+        Assert.Equal(("2023-03-16", 500.0, 2.75), (q3.ExDate, q3.PreClose, q3.Cash));
+        Assert.Equal(2.75 / 500, q3.Yield!.Value, 10);
         Assert.Equal(5.5, y2022.Total.Cash);
         Assert.Equal(2.75 / 500 + 2.75 / 550, y2022.Total.Yield!.Value, 10);   // 各次殖利率加總
-        Assert.Equal(6.0, table[1].Total.Cash);
-        Assert.Equal(3.0 / 600, table[1].Quarters[0]!.Yield!.Value, 10);
+        Assert.Null(y2022.Total.ExDate);
+        Assert.Equal(6.0, table[0].Total.Cash);
+        Assert.Null(y2022.Total.Eps);          // 沒給 EPS
+        Assert.Null(y2022.Total.PayoutPct);
     }
 
     [Fact]
-    public void 歷史表_年配只計入合計_股票股利另列_缺前收盤時殖利率為null()
+    public void 歷史表_年配沒有季別行_股票股利另列_缺前收盤時殖利率為null()
     {
         var dividends = new[] { D("110年", 2, "2022-07-20", 0.5, "2022-08-01"), D("111年第1季", 1, "2022-12-01") };
         var table = DividendReport.BuildTable(dividends, new[] { Ex("2022-07-20", 40) });
 
         var year2021 = table.Single(r => r.Year == 2021);
-        Assert.All(year2021.Quarters, q => Assert.Null(q));
+        Assert.False(year2021.Quarterly);
+        Assert.Empty(year2021.Quarters);
         Assert.Equal((2.0, 0.5), (year2021.Total.Cash, year2021.Total.Stock));
         Assert.Equal(2.0 / 40, year2021.Total.Yield!.Value, 10);
 
         var year2022 = table.Single(r => r.Year == 2022);
-        Assert.Equal(1.0, year2022.Quarters[0]!.Cash);
-        Assert.Null(year2022.Quarters[0]!.Yield);   // 沒有 2022-12-01 的除息事件
+        var q1 = Assert.Single(year2022.Quarters);
+        Assert.Equal(("Q1", 1.0, "2022-12-01"), (q1.Label, q1.Cash, q1.ExDate));
+        Assert.Null(q1.Yield);   // 沒有 2022-12-01 的除息事件
+        Assert.Null(q1.PreClose);
         Assert.Null(year2022.Total.Yield);
     }
 
@@ -118,8 +170,29 @@ public class DividendReportTests
     {
         var table = DividendReport.BuildTable(new[] { D("111年第2季", 0, "", 1, "2022-08-01"), D("亂碼", 5, "2022-01-01") }, Array.Empty<StockCorporateActionEntity>());
         var row = Assert.Single(table);
-        Assert.Equal((0.0, 1.0), (row.Quarters[1]!.Cash, row.Quarters[1]!.Stock));
-        Assert.Null(row.Quarters[1]!.Yield);
+        var q2 = Assert.Single(row.Quarters);
+        Assert.Equal((0.0, 1.0), (q2.Cash, q2.Stock));
+        Assert.Null(q2.Yield);
+    }
+
+    [Fact]
+    public void 歷史表_現金配發率_單季對單季EPS_全年要四季都有EPS()
+    {
+        var dividends = new[] { D("112年第1季", 3, "2023-09-14"), D("112年第2季", 3, "2023-12-14"), D("112年第3季", 3, "2024-03-14"), D("112年第4季", 3, "2024-06-13") };
+        var eps = new Dictionary<(int, int), double> { [(2023, 1)] = 9, [(2023, 2)] = 10, [(2023, 3)] = 12, [(2023, 4)] = 14 };
+
+        var row = Assert.Single(DividendReport.BuildTable(dividends, Array.Empty<StockCorporateActionEntity>(), eps));
+
+        Assert.Equal(45.0, row.Total.Eps);
+        Assert.Equal(12.0 / 45 * 100, row.Total.PayoutPct!.Value, 10);
+        Assert.Equal(3.0 / 9 * 100, row.Quarters.Single(q => q.Label == "Q1").PayoutPct!.Value, 10);
+
+        eps.Remove((2023, 4));   // 缺一季：全年 EPS 不算 (避免低估)，單季仍可算
+        var partial = Assert.Single(DividendReport.BuildTable(dividends, Array.Empty<StockCorporateActionEntity>(), eps));
+        Assert.Null(partial.Total.Eps);
+        Assert.Null(partial.Total.PayoutPct);
+        Assert.Null(partial.Quarters.Single(q => q.Label == "Q4").Eps);
+        Assert.NotNull(partial.Quarters.Single(q => q.Label == "Q3").PayoutPct);
     }
 
     [Fact]
@@ -208,6 +281,32 @@ public class StockDividendSyncTests : IDisposable
         Assert.Equal(0, result.StocksDone);
         Assert.Equal(new[] { "2330" }, dividendApi.Requested);
         Assert.Single(await repo.GetByStockIdAsync("2330"));
+    }
+
+    private sealed class FakeEpsApi : IStockEpsApiClient
+    {
+        public Task<List<StockEpsEntity>> GetEpsAsync(string stockId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new List<StockEpsEntity>
+            {
+                new() { StockId = "ignored", Year = 2023, Quarter = 1, Eps = 7.98 },
+                new() { StockId = "ignored", Year = 2023, Quarter = 9, Eps = 1 },   // 季別不合理：不寫入
+            });
+    }
+
+    [Fact]
+    public async Task 同步_三個來源_每檔三個請求_EPS只寫入合理季別()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var epsRepo = new StockEpsRepository(_db.Configuration);
+
+        var result = await new StockCorporateActionSyncService(new FakeActionApi(), new StockCorporateActionRepository(_db.Configuration), 0,
+                new FakeDividendApi(), new StockDividendRepository(_db.Configuration), new FakeEpsApi(), epsRepo)
+            .SyncAsync(new[] { "2330" }, null, CancellationToken.None);
+
+        Assert.Null(result.Error);
+        Assert.Equal((1, 3, 1), (result.StocksDone, result.Requests, result.EpsRowsWritten));
+        var row = Assert.Single(await epsRepo.GetByStockIdAsync("2330"));
+        Assert.Equal(("2330", 2023, 1, 7.98), (row.StockId, row.Year, row.Quarter, row.Eps));
     }
 
     [Fact]

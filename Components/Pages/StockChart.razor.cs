@@ -24,6 +24,7 @@ namespace StockDashboard.Components.Pages
         [Inject] private IChartEventRepository EventRepository { get; set; } = default!;
         [Inject] private IStockDividendRepository DividendRepository { get; set; } = default!;
         [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
+        [Inject] private IStockEpsRepository EpsRepository { get; set; } = default!;
 
         // 標題列：最新價與漲跌 (最後一根對前一根的收盤；台股配色漲紅跌綠)
         private StockDataPoint? Last => State.Data?.FullCandles.Count > 0 ? State.Data.FullCandles[^1] : null;
@@ -156,24 +157,39 @@ namespace StockDashboard.Components.Pages
             {
                 State.Dividends = (await DividendRepository.GetByStockIdAsync(stockId)).ToList();
                 State.ExEvents = (await ActionRepository.GetByStockIdAsync(stockId)).ToList();
+                State.Eps = (await EpsRepository.GetByStockIdAsync(stockId)).ToList();
             }
             catch
             {
                 State.Dividends = new();
                 State.ExEvents = new();
+                State.Eps = new();
             }
         }
 
         // 開關除權息標記：用已載入的資料重畫
-        protected void OnShowDividendsChanged(ChangeEventArgs e)
+        protected void OnShowDividendsChanged(bool show)
         {
-            State.ShowDividends = e.Value is true;
+            State.ShowDividends = show;
             if (State.Data != null) _chartNeedsRender = true;
         }
 
         // 除權息歷史表 (工具列的小視窗)
         private bool _dividendsOpen;
-        private List<DividendYearRow> DividendTable => DividendReport.BuildTable(State.Dividends, State.ExEvents);
+        private string StockName
+        {
+            get
+            {
+                string label = State.Data?.Label ?? "";
+                int space = label.IndexOf(' ');
+                if (space < 0) return "";
+                string name = label[(space + 1)..];
+                int paren = name.IndexOf('（');
+                return paren >= 0 ? name[..paren] : name;
+            }
+        }
+        private List<DividendYearRow> DividendTable => DividendReport.BuildTable(State.Dividends, State.ExEvents,
+            State.Eps.ToDictionary(e => (e.Year, e.Quarter), e => e.Eps));
 
         // 圖上的「息／權」標記：標籤例如「息 2.75」「權 0.5」「息 2.75 權 0.5」(元／股)；月線、年線同一根 K 棒內的合併
         private List<object> DividendMarkers()

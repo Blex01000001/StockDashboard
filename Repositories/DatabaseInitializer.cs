@@ -115,6 +115,15 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, Period)
             );
 
+            -- 個股單季 EPS (除權息表的 EPS 與現金配發率用)；Year = 西元年、Quarter = 1~4 (財報期間的季底月份 3/6/9/12)
+            CREATE TABLE IF NOT EXISTS StockQuarterEps (
+                StockId TEXT NOT NULL,
+                Year    INTEGER NOT NULL,
+                Quarter INTEGER NOT NULL,
+                Eps     REAL NOT NULL,                -- 基本每股盈餘 (單季)
+                PRIMARY KEY (StockId, Year, Quarter)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

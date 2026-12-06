@@ -1,0 +1,177 @@
+@using StockDashboard.Services
+@* 除權息小卡 (技術圖表工具列「除權息」的小視窗內容；使用者提供版型)：
+   標題列 (個股、K 線標記開關、展開全部) ＋ 年度／季別樹狀表 ＋ 說明列。
+   年度列 = 全年合計，季配的年度可展開成 Q4→Q1 (顯示除息月日)；年配、半年配只有合計。
+   EPS 與現金配發率沒有資料時顯示「—」。滑過一列，底部說明列顯示該列的算式 *@
+<div class="dc-div-card">
+    <div class="dc-card-head">
+        <div class="dc-head-left">
+            <h3 class="dc-card-title">除權息</h3>
+            <span class="dc-ticker"><b>@StockId</b> @StockName</span>
+        </div>
+        <div class="dc-head-right">
+            <label class="dc-switch-label" title="在 K 線上標出除權息日 (息 = 現金股利、權 = 股票股利，元／股)">
+                <input type="checkbox" class="dc-switch-input" checked="@ShowMarkers" @onchange="OnSwitchChanged" />
+                <span class="dc-switch-track"><span class="dc-switch-thumb"></span></span>
+                <span>在 K 線標示除息日</span>
+            </label>
+            @if (Rows.Any(r => r.Quarterly))
+            {
+                <button class="dc-expand-btn" @onclick="ToggleAll">@(AllExpanded ? "全部收合" : "展開全部")</button>
+            }
+        </div>
+    </div>
+
+    @if (Rows.Count == 0)
+    {
+        <p class="dc-empty">尚無除權息資料。請到「API 資料更新」按「除權除息同步」(FinMind)。</p>
+    }
+    else
+    {
+        <table class="dc-div-table">
+            <thead>
+                <tr>
+                    <th class="dc-first">年度 / 季別</th>
+                    <th>當年 EPS</th>
+                    <th>現金股利</th>
+                    <th>股票股利</th>
+                    <th>現金配發率</th>
+                    <th class="dc-last">殖利率</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Rows)
+                {
+                    var r = row;
+                    bool open = r.Quarterly && _expanded.Contains(r.Year);
+                    <tr class="dc-year-row @(r.Quarterly ? "dc-clickable" : "") @(open ? "dc-open" : "")"
+                        @onclick="() => ToggleYear(r)" @onmouseover="() => _hint = YearHint(r)" @onmouseout="() => _hint = null">
+                        <td class="dc-first">
+                            <span class="dc-chev @(open ? "dc-down" : "")">@(r.Quarterly ? "›" : "•")</span>
+                            <b class="dc-year">@r.Year</b>
+                            <span class="dc-badge @(r.Quarterly ? "dc-quarterly" : "")">@(r.Quarterly ? "季配" : "年配")</span>
+                        </td>
+                        <td class="dc-num">@Num(r.Total.Eps)</td>
+                        <td class="dc-num dc-strong">@r.Total.Cash.ToString("0.00")</td>
+                        <td class="dc-num">@StockView(r.Total.Stock)</td>
+                        <td class="dc-num">@BarView((r.Total.PayoutPct, 55.0, "payout", r.Total.PayoutPct?.ToString("0.0") + "%"))</td>
+                        <td class="dc-num dc-last">@BarView((r.Total.Yield * 100, 2.4, "yield", (r.Total.Yield * 100)?.ToString("0.00") + "%"))</td>
+                    </tr>
+                    @if (open)
+                    {
+                        @foreach (var q in r.Quarters)
+                        {
+                            var line = q;
+                            <tr class="dc-q-row" @onmouseover="() => _hint = QuarterHint(r.Year, line)" @onmouseout="() => _hint = null">
+                                <td class="dc-first dc-q-first"><span class="dc-q-name">@line.Label</span><span class="dc-q-date">@MonthDay(line.ExDate)</span></td>
+                                <td class="dc-num">@Num(line.Eps)</td>
+                                <td class="dc-num">@line.Cash.ToString("0.00")</td>
+                                <td class="dc-num">@StockView(line.Stock)</td>
+                                <td class="dc-num">@BarView((line.PayoutPct, 55.0, "payout", line.PayoutPct?.ToString("0.0") + "%"))</td>
+                                <td class="dc-num dc-last">@BarView((line.Yield * 100, 0.75, "yield", (line.Yield * 100)?.ToString("0.00") + "%"))</td>
+                            </tr>
+                        }
+                    }
+                }
+            </tbody>
+        </table>
+    }
+
+    <div class="dc-card-foot">
+        <span class="dc-badge-state @(ShowMarkers ? "dc-on" : "")">@(ShowMarkers ? "● K線標記開" : "○ K線標記關")</span>
+        <span class="dc-hint">@(_hint ?? DefaultHint)</span>
+        <span class="dc-unit">元 / %</span>
+    </div>
+</div>
+
+@code {
+    private const string DefaultHint = "配發率 = 現金股利 ÷ EPS｜殖利率 = 現金股利 ÷ 除息前日收盤（點年度展開季別）";
+
+    [Parameter] public List<DividendYearRow> Rows { get; set; } = new();   // 由新到舊
+    [Parameter] public string StockId { get; set; } = string.Empty;
+    [Parameter] public string StockName { get; set; } = string.Empty;
+    [Parameter] public bool ShowMarkers { get; set; }
+    [Parameter] public EventCallback<bool> ShowMarkersChanged { get; set; }
+
+    private readonly HashSet<int> _expanded = new();
+    private string? _hint;
+    private string? _initKey;
+
+    protected override void OnParametersSet()
+    {
+        // 換股票 (或第一次開啟) 時，預設展開最近一個季配的年度
+        string key = StockId + "|" + Rows.Count;
+        if (key == _initKey) return;
+        _initKey = key;
+        _expanded.Clear();
+        var first = Rows.FirstOrDefault(r => r.Quarterly);
+        if (first != null) _expanded.Add(first.Year);
+    }
+
+    private bool AllExpanded => Rows.Where(r => r.Quarterly).All(r => _expanded.Contains(r.Year));
+
+    private void ToggleYear(DividendYearRow row)
+    {
+        if (!row.Quarterly) return;
+        if (!_expanded.Remove(row.Year)) _expanded.Add(row.Year);
+    }
+
+    private void ToggleAll()
+    {
+        bool expand = !AllExpanded;
+        foreach (var r in Rows.Where(r => r.Quarterly))
+        {
+            if (expand) _expanded.Add(r.Year); else _expanded.Remove(r.Year);
+        }
+    }
+
+    private Task OnSwitchChanged(ChangeEventArgs e) => ShowMarkersChanged.InvokeAsync(e.Value is true);
+
+    private static string Num(double? v) => v is { } x ? x.ToString("0.00") : "—";
+
+    private static string MonthDay(string? date) => date is { Length: >= 10 } ? date[5..10] : "";
+
+    // 股票股利：有配才顯示藍色標籤 (+0.50)
+    private static readonly RenderFragment<double> StockView = stock => @<text>
+        @if (stock > 0)
+        {
+            <span class="dc-chip">+@stock.ToString("0.00")</span>
+        }
+        else
+        {
+            <span class="dc-dash">—</span>
+        }
+    </text>;
+
+    private string YearHint(DividendYearRow r)
+    {
+        var t = r.Total;
+        string text = $"{r.Year} 合計：現金 {t.Cash:0.00} 元、股票 {t.Stock:0.00} 元";
+        if (t.PayoutPct is { } p) text += $"｜配發率 {p:0.0}%";
+        if (t.Yield is { } y) text += $"｜合計殖利率 {y * 100:0.00}%";
+        return text + (r.Quarterly ? "" : "（年配／半年配，沒有分季）");
+    }
+
+    private static string QuarterHint(int year, DividendLine q)
+    {
+        string text = $"{year} {q.Label}｜除息日 {(string.IsNullOrEmpty(q.ExDate) ? "—" : q.ExDate)}";
+        if (q.PreClose is { } pre) text += $"｜前日收盤 {pre:0.00}｜殖利率 {q.Cash:0.00}÷{pre:0.00} = {q.Cash / pre * 100:0.00}%";
+        else text += "｜找不到除息前收盤，無法算殖利率";
+        return text;
+    }
+
+    // 數值旁的小長條 (值 / 滿格值)；沒有值顯示「—」
+    private static readonly RenderFragment<(double? Value, double Max, string Kind, string Text)> BarView = p => @<text>
+        @if (p.Value is { } v)
+        {
+            <span class="dc-bar-wrap">
+                <span class="dc-bar"><span class="dc-fill dc-@p.Kind" style="width:@((int)Math.Min(100, Math.Round(v / p.Max * 100)))%"></span></span>
+                <span class="dc-val dc-@p.Kind">@p.Text</span>
+            </span>
+        }
+        else
+        {
+            <span class="dc-dash">—</span>
+        }
+    </text>;
+}
