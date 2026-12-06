@@ -64,7 +64,7 @@ dotnet test --filter "FullyQualifiedName~TwseApiClientTests"   # 只跑部分測
 
 ## 環境陷阱（雲端沙盒）
 
-- 沙盒 `pip install` 可用，但裝不到 PyTorch（MLP 訓練器沒實測）；`ml/.venv` 是自動建立的虛擬環境（已 gitignore）。從網站啟動訓練介面會真的跑 `ml/start-ml-ui.sh` 安裝套件（約 3 分鐘）；`ml/*.bat` 必須是 CRLF（`ml/.gitattributes` 處理）。
+- 沙盒 `pip install` 可用，但裝不到 PyTorch（MLP 訓練器沒實測）；`ml/.venv` 是自動建立的虛擬環境（已 gitignore）。從網站啟動訓練介面會真的跑 `ml/start-ml-ui.sh` 安裝套件（約 3 分鐘）；`ml/*.bat` 必須是 CRLF（`ml/.gitattributes` 處理）且只能有 ASCII（cmd 先用 cp950 解析，中文註解會讓指令壞掉）。
 - 沒有預裝 .NET：`apt-get install -y dotnet-sdk-8.0`（約 1 分鐘）。
 - 連不到證交所、FinMind、Yahoo、ECharts CDN：
   - 測 TWSE／FinMind：`python3 tools/fake-twse.py`，`Twse:*`、`FinMind:DataUrl` 指向它（用法見檔案開頭）；啟動網站要加 `NO_PROXY=127.0.0.1,localhost`。
