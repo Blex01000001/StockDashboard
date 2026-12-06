@@ -1,6 +1,6 @@
 @echo off
 rem 啟動 ML 訓練介面 (Windows)。第一次會在 ml\.venv 建立虛擬環境並安裝套件 (約需數分鐘)。
-rem 環境變數：STOCK_ML_DATA、STOCK_ML_MODELS (資料夾)、PYTHON (python 路徑，預設 python)、PORT (預設 8601)
+rem 環境變數 (dashboard 啟動時自動帶入)：STOCK_ML_DATA、STOCK_ML_MODELS (資料夾)、PYTHON (python 路徑，預設 python)、PORT (預設 8601)
 chcp 65001 >nul
 cd /d "%~dp0"
 if "%PYTHON%"=="" set PYTHON=python
@@ -20,4 +20,4 @@ goto :eof
 :error
 echo.
 echo 失敗了，請確認已安裝 Python 3.10 以上 (python --version)。
-pause
+if not defined QS_NO_PAUSE pause

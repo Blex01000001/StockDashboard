@@ -1,0 +1,344 @@
+/* 標題與說明同一行 (與型態掃描頁相同的緊湊標題列) */
+.ml-header {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+}
+
+.header-actions {
+    margin-left: auto;
+}
+
+/* 設定卡片列：訊號設定｜進出場規則｜交易成本 */
+.settings-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+@media (max-width: 1250px) {
+    .settings-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 800px) {
+    .settings-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ctl-box {
+    background-color: #151821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ctl-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    border-left: 3px solid var(--accent-color);
+    padding-left: 8px;
+}
+
+.set-row {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--text-main);
+}
+
+.set-label {
+    color: var(--text-muted);
+}
+
+.set-value {
+    overflow-wrap: anywhere;
+}
+
+.set-hint {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.inline-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* 控制列的輸入框：緊湊 (同型態掃描頁的 ctl-box 輸入框) */
+.ctl-box .dark-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 3px 7px;
+    font-size: 0.8rem;
+    color-scheme: dark;
+}
+
+.ctl-box .num-input {
+    width: 78px;
+}
+
+.title-note {
+    margin-left: 8px;
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+.set-row.dim {
+    opacity: 0.45;
+}
+
+.alert-box {
+    margin-bottom: 10px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.data-table th {
+        background-color: #1b1f2b;
+        color: var(--text-muted);
+        font-weight: 500;
+        padding: 4px 8px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+.data-table td {
+        padding: 3px 8px;
+        text-align: right;
+        color: var(--text-main);
+        white-space: nowrap;
+    }
+
+.data-table th:first-child, .data-table td:first-child,
+    .data-table th.text-left, .data-table td.text-left {
+        text-align: left;
+    }
+
+.data-table a {
+        color: var(--accent-color);
+        text-decoration: none;
+    }
+
+.data-table tr.open-row td {
+        opacity: 0.65;
+    }
+
+/* 翻頁小按鈕 (同型態掃描頁的 link-btn 外觀) */
+.link-btn {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.data-table th {
+        background-color: #1b1f2b;
+        color: var(--text-muted);
+        font-weight: 500;
+        padding: 4px 8px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+.data-table td {
+        padding: 3px 8px;
+        text-align: right;
+        color: var(--text-main);
+        white-space: nowrap;
+    }
+
+.data-table th:first-child, .data-table td:first-child,
+    .data-table th.text-left, .data-table td.text-left {
+        text-align: left;
+    }
+
+.data-table a {
+        color: var(--accent-color);
+        text-decoration: none;
+    }
+
+.data-table tr.open-row td {
+        opacity: 0.65;
+    }
+
+.ml-page {
+    min-width: 0;
+}
+
+.settings-row.two-col {
+    grid-template-columns: 1fr;
+}
+
+/* 流程三步驟 */
+.flow-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.flow-step {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    background-color: #151821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+    .flow-step b {
+        color: #ffffff;
+        font-size: 0.82rem;
+    }
+
+.flow-no {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #4c82ff, #2146c7);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.78rem;
+}
+
+@media (max-width: 900px) {
+    .flow-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.btn-line {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+.action-btn.open-btn {
+    text-decoration: none;
+    display: inline-block;
+}
+
+.ghost-btn {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+    .ghost-btn:hover {
+        border-color: var(--accent-color);
+        color: #fff;
+    }
+
+.status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #555b6b;
+    margin-right: 6px;
+}
+
+    .status-dot.on {
+        background: #26a69a;
+        box-shadow: 0 0 6px rgba(38, 166, 154, 0.6);
+    }
+
+    .status-dot.wait {
+        background: #ffb74d;
+    }
+
+.log-box {
+    margin: 0;
+    max-height: 120px;
+    overflow: auto;
+    background: #0e1016;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+}
+
+.progress-wrap {
+    height: 8px;
+    background: #0e1016;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #2146c7, #4c82ff);
+    transition: width 0.3s ease;
+}
+
+.ok-text {
+    color: #26a69a;
+}
+
+.warn-text {
+    color: #ffb74d;
+}
+
+.ctl-box .set-value {
+    min-width: 0;
+}
+
+.ctl-box input[type="text"].dark-input {
+    width: 100%;
+}

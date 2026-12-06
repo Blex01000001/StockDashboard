@@ -20,6 +20,9 @@
 10. 【使用者】實測不開 Visual Studio 的 BAT：雙擊 `tools\update-data.bat`（一鍵更新，第一次會順便把加權指數歷史補到 1997 年）確認能跑完、結束碼 0；想每天自動更新可用 Windows「工作排程器」排程 `tools\update-data.bat /silent`（收盤後約 15:30 以後）；`tools\start-dashboard.bat` 啟動網站、`tools\backfill-daily.bat` 回補日線（Ctrl+C 暫停、再跑續跑）。BAT 用 `dotnet run -c Release`，第一次會先建置一次（較慢）。
 11. 【使用者】實測「策略回測」（`/backtest`）：在回測頁調好訊號設定與進出場規則後按「開始回測」；用真實 stock.db 確認全部產業的回測速度、交易筆數與績效數字是否合理；再開「資金模擬」（本金、持股上限、整張／零股）與「樣本切分」看結果是否合理（沙盒只用假資料驗證過畫面與測試）。
 
+12. 【使用者】實測機器學習（`/ml-lab`）：用真實 stock.db 匯出「全部交易日」特徵（先用少量股票或產業試跑看時間與檔案大小）→ 啟動訓練介面（第一次會在 `ml/.venv` 安裝套件；Windows 的 `Ml:PythonPath` 預設 `python`，若要用 `py` 或指定路徑請改設定）→ 訓練 LightGBM → 匯出 → 在回測頁選模型並排比較。沙盒只用假資料與示範資料驗證過整條流程。
+13. 【先討論】機器學習下一步：MLP（PyTorch，RTX 3060 用 CUDA 版；`ml/stockml/trainers/mlp_trainer.py` 已寫好但沙盒裝不到 PyTorch，尚未實測）、walk-forward（滾動重訓）、特徵重要度 SHAP、籌碼（三大法人）／原油／費半特徵、依分數調整部位。
+
 ## 已知問題／限制
 
 - FinMind 三大法人／除權除息的「依產業別同步」不能續跑（再按一次會從頭逐檔再請求）；檔數多時可能達 FinMind 匿名額度而自動停止。
@@ -44,6 +47,8 @@
 - 整頁的手機寬度版面都沒測過；視窗很窄時技術圖表 K 線上方那一行可能放不下。
 - `tools/ui-snapshot.js capture` 在沙盒最後寫 `styles.json` 會因字串過大（RangeError）失敗，畫面圖（PNG）仍都已存下；目前以逐張比對 PNG 代替 `diff`。
 - 回測：交易統計是每筆訊號各一單位、可重疊（累積報酬是等額單利加總）；資金模擬另外開啟。兩者都沒處理漲停鎖死／停牌買不到、還原股價下的漲跌停判斷；只做多（空頭型態只當反向出場）；資金模擬的部位大小固定為「總資產 × 比例」，沒有風險平價／凱利等算法，也沒有加權指數買進持有的對照線。
+
+- 機器學習：MLP 訓練器（`mlp_trainer.py`）沒實測過（沙盒裝不到 PyTorch）；`MlUiLauncher` 在 Windows 只在 Linux 沙盒驗證過 `.sh`，`start-ml-ui.bat` 未實測；特徵目前不含三大法人、原油、費半；回測的倖存者偏差與漲停鎖死同上。
 
 ## 想法
 

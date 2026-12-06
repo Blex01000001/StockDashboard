@@ -3,6 +3,7 @@ using StockDashboard.Repositories;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
+using StockDashboard.Services.Ml;
 using StockDashboard.Services.Patterns;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -93,6 +94,16 @@ builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();
+
+// 機器學習：特徵匯出 (C#)、Python 訓練介面 (Streamlit，ml/)、ONNX 模型打分與回測訊號
+builder.Services.AddSingleton<MlPaths>();
+builder.Services.AddSingleton<MlUiLauncher>();
+builder.Services.AddSingleton<IModelCatalog, ModelCatalog>();
+builder.Services.AddSingleton<IModelScorerProvider, ModelScorerProvider>();
+builder.Services.AddScoped<ICandleLoader, CandleLoader>();
+builder.Services.AddSingleton<IFeatureStoreRepository, FeatureStoreRepository>();
+builder.Services.AddScoped<IFeatureExportService, FeatureExportService>();
+builder.Services.AddScoped<IModelSignalService, ModelSignalService>();
 builder.Services.AddScoped<IOilPriceSyncService, OilPriceSyncService>();
 builder.Services.AddScoped<IMarketIndexSyncService, MarketIndexSyncService>();
 builder.Services.AddScoped<IYahooOilSyncService, YahooOilSyncService>();
@@ -109,6 +120,7 @@ builder.Services.AddSingleton<ICandlePattern, ThreeBlackCrowsPattern>();
 // 型態掃描頁的畫面狀態 (每個瀏覽器分頁一份，切換頁面後保留)
 builder.Services.AddScoped<PatternScanState>();
 builder.Services.AddScoped<BacktestState>();
+builder.Services.AddScoped<MlLabState>();
 builder.Services.AddScoped<StockChartState>();
 builder.Services.AddScoped<TaiexChartState>();
 

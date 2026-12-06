@@ -27,6 +27,13 @@ namespace StockDashboard.Services
         public string MaxPositions { get; set; } = "10";
         public string LotMode { get; set; } = "odd";
 
+        // 訊號來源：手寫型態 / 模型單獨 / 型態＋模型 (模型在「機器學習」頁訓練、匯出)
+        public SignalSource Source { get; set; } = SignalSource.Pattern;
+        public string ModelId { get; set; } = string.Empty;
+        public string ThresholdText { get; set; } = string.Empty;   // 空白 = 用模型建議的門檻
+        public string CooldownDays { get; set; } = "10";             // 模型單獨：同一檔股票訊號後略過幾個交易日
+        public bool Compare { get; set; } = true;                    // 用模型時，並排比較手寫型態
+
         // 樣本切分日 (yyyy-MM-dd；空白 = 不切分)：進場日早於它是樣本內，之後是樣本外
         public string SplitDate { get; set; } = string.Empty;
 
@@ -39,5 +46,6 @@ namespace StockDashboard.Services
 
         public string Message { get; set; } = string.Empty;
         public BacktestResult? Result { get; set; }
+        public BacktestResult? Baseline { get; set; }   // 並排比較用：同樣規則下的手寫型態結果
     }
 }

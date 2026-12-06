@@ -378,3 +378,68 @@
         opacity: 0.4;
         cursor: default;
     }
+
+/* 訊號來源列 */
+.source-box {
+    margin-bottom: 10px;
+}
+
+.source-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 18px;
+    font-size: 0.78rem;
+}
+
+.source-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-main);
+}
+
+.ctl-box .source-select {
+    width: auto;
+    min-width: 150px;
+}
+
+.source-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.source-chip {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    padding: 1px 9px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.source-chip.warn,
+.source-warn {
+    color: #ffb74d;
+}
+
+.source-warn {
+    font-size: 0.74rem;
+}
+
+/* 並排比較表 */
+.compare-box {
+    margin: 10px 0;
+}
+
+.compare-table th:not(:first-child),
+.compare-table td:not(:first-child) {
+    text-align: right;
+}
+
+.compare-table .note-col {
+    text-align: left;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}

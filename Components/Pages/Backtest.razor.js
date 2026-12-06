@@ -50,22 +50,34 @@ export function renderCapital(dates, values, initial) {
     }, true);
 }
 
-export function renderCharts(equityDates, equityValues, histLabels, histCounts, histLoss) {
+export function renderCharts(equityDates, equityValues, histLabels, histCounts, histLoss, baseDates = [], baseValues = []) {
     const equity = mount('bt-equity');
     if (equity) {
-        const dates = [...equityDates], values = [...equityValues];
+        let dates = [...equityDates], values = [...equityValues];
+        const compare = baseDates.length > 0;
+        const series = [];
+        if (compare) {
+            // 並排比較：兩條曲線的出場日不同，合併日期軸後各自沿用前一個累積值 (無出場的日子曲線持平)
+            const bd = [...baseDates], bv = [...baseValues];
+            const all = [...new Set([...dates, ...bd])].sort();
+            const fill = (d, v) => { const m = new Map(d.map((x, i) => [x, v[i]])); let last = null; return all.map(x => { if (m.has(x)) last = m.get(x); return last; }); };
+            const own = fill(dates, values), base = fill(bd, bv);
+            dates = all;
+            series.push({ name: '手寫型態', type: 'line', data: base, showSymbol: false, lineStyle: { color: '#8392A5', width: 1.3 } });
+            series.push({ name: '本次來源', type: 'line', data: own, showSymbol: false, lineStyle: { color: UP, width: 1.6 } });
+        } else {
+            series.push({ type: 'line', data: values, showSymbol: false, lineStyle: { color: UP, width: 1.5 }, areaStyle: { color: 'rgba(239, 83, 80, 0.12)' } });
+        }
+        series[series.length - 1].markLine = { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: AXIS, type: 'dashed' }, data: [{ yAxis: 0 }] };
         equity.setOption({
             animation: false,
-            grid: { left: 52, right: 16, top: 16, bottom: 28 },
+            grid: { left: 52, right: 16, top: compare ? 30 : 16, bottom: 28 },
+            legend: compare ? { top: 0, right: 8, textStyle: { color: AXIS } } : { show: false },
             tooltip: { trigger: 'axis', valueFormatter: v => v + '%' },
             xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: AXIS } }, axisLabel: { color: AXIS } },
             yAxis: { type: 'value', axisLabel: { color: AXIS, formatter: '{value}%' }, splitLine: { lineStyle: { color: SPLIT } } },
             dataZoom: [{ type: 'inside' }],
-            series: [{
-                type: 'line', data: values, showSymbol: false, lineStyle: { color: UP, width: 1.5 },
-                areaStyle: { color: 'rgba(239, 83, 80, 0.12)' },
-                markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: AXIS, type: 'dashed' }, data: [{ yAxis: 0 }] }
-            }]
+            series
         }, true);
     }
 

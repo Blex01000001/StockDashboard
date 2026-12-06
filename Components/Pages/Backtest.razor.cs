@@ -5,6 +5,8 @@ using StockDashboard.Models;
 using StockDashboard.Models.Backtest;
 using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
+using StockDashboard.Models.Ml;
+using StockDashboard.Services.Ml;
 using StockDashboard.Services.Patterns;
 
 namespace StockDashboard.Components.Pages
@@ -22,6 +24,7 @@ namespace StockDashboard.Components.Pages
         [Inject] private IBacktestService BacktestService { get; set; } = default!;
         [Inject] private IScanRequestBuilder ScanRequestBuilder { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+        [Inject] private IModelCatalog ModelCatalog { get; set; } = default!;
 
         // 畫面狀態 (回測自己的規則與結果) 與型態掃描頁的訊號設定，都放在 Scoped 服務中，切換頁面再回來時保留
         [Inject] protected BacktestState State { get; set; } = default!;
@@ -31,6 +34,82 @@ namespace StockDashboard.Components.Pages
         private IJSObjectReference? _jsModule;
         private bool _chartsNeedRender;
         private List<BacktestTrade>? _sorted;
+
+        // ── 訊號來源 (模型) ──
+
+        protected List<ModelInfo> Models { get; private set; } = new();
+
+        protected override void OnInitialized() => ReloadModels();
+
+        protected void ReloadModels()
+        {
+            Models = ModelCatalog.List();
+            if (State.ModelId.Length == 0 || Models.All(m => m.Id != State.ModelId))
+                State.ModelId = Models.FirstOrDefault(m => m.Usable)?.Id ?? string.Empty;
+        }
+
+        protected ModelInfo? SelectedModel => Models.FirstOrDefault(m => m.Id == State.ModelId);
+
+        // 門檻留白時用模型匯出時建議的門檻
+        protected double EffectiveThreshold =>
+            double.TryParse(State.ThresholdText?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double t) ? t : SelectedModel?.Meta.Threshold ?? 0.5;
+
+        protected void OnModelChanged(ChangeEventArgs e)
+        {
+            State.ModelId = e.Value?.ToString() ?? string.Empty;
+            State.ThresholdText = string.Empty;   // 換模型就回到它建議的門檻
+        }
+
+        // 模型與目前設定不相容、或可能高估績效的提醒 (不阻擋回測)
+        protected IEnumerable<string> ModelWarnings()
+        {
+            if (State.Source == SignalSource.Pattern || SelectedModel is not { Usable: true } m) yield break;
+            if (State.HoldEnabled && int.TryParse(State.HoldDays, out int hold) && hold != m.Meta.HoldDays)
+                yield return $"模型是用「持有 {m.Meta.HoldDays} 日」的標籤訓練的，目前回測持有 {hold} 日。";
+            if (Scan.Adjusted != m.Meta.Adjusted)
+                yield return $"模型是用{(m.Meta.Adjusted ? "還原股價" : "原始價")}訓練的，目前回測用{(Scan.Adjusted ? "還原股價" : "原始價")}。";
+            if (m.Meta.SampleMode == "signal" && State.Source == SignalSource.Model)
+                yield return "這個模型只用「型態訊號日」訓練，單獨拿來每天選股，在沒有型態的日子沒有被訓練過；建議改用「手寫型態＋模型」。";
+            string trained = m.Meta.ValidEnd ?? m.Meta.TrainEnd ?? string.Empty;
+            if (trained.Length > 0 && (State.SplitDate.Length == 0 || string.CompareOrdinal(State.SplitDate, trained) <= 0))
+                yield return $"模型的訓練／驗證資料到 {trained} 為止；{(State.SplitDate.Length == 0 ? "沒有設定樣本切分日，" : "樣本切分日太早，")}績效會包含模型看過的期間而偏樂觀，請看「樣本外」的數字。";
+        }
+
+        // 把樣本切分日設成模型驗證截止日的隔天 (之後才是模型沒看過的樣本外)
+        protected void UseModelSplitDate()
+        {
+            var m = SelectedModel;
+            string? end = m?.Meta.ValidEnd ?? m?.Meta.TrainEnd;
+            if (end != null && DateTime.TryParseExact(end, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+                State.SplitDate = d.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        private bool TryGetSource(out SignalSourceOptions source, out string error)
+        {
+            source = new SignalSourceOptions { Source = State.Source };
+            error = string.Empty;
+            if (State.Source == SignalSource.Pattern) return true;
+
+            if (SelectedModel is not { } model) { error = "請先選擇模型（還沒有模型的話，到「機器學習」頁訓練並匯出）。"; return false; }
+            if (!model.Usable) { error = $"這個模型不能使用：{model.Problem}"; return false; }
+            double threshold = model.Meta.Threshold;
+            if (State.ThresholdText.Trim().Length > 0 &&
+                (!double.TryParse(State.ThresholdText.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out threshold) || threshold <= 0 || threshold >= 1))
+            {
+                error = "模型門檻請輸入 0 ~ 1 之間的數字（例如 0.55）。";
+                return false;
+            }
+            int cooldown = 0;
+            if (State.Source == SignalSource.Model && (!int.TryParse(State.CooldownDays?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out cooldown) || cooldown < 0 || cooldown > 250))
+            {
+                error = "冷卻天數請輸入 0 ~ 250 的整數（0 = 不略過）。";
+                return false;
+            }
+            source.Model = model;
+            source.Threshold = threshold;
+            source.CooldownDays = cooldown;
+            return true;
+        }
 
         // ── 回測 ──
 
@@ -108,6 +187,43 @@ namespace StockDashboard.Components.Pages
             return false;
         }
 
+        // ── 並排比較 (手寫型態 vs 模型) ──
+
+        protected sealed record CompareRow(string Label, string Base, string Other, string Tone, string Note = "");
+
+        // 每個指標一列：差異欄的顏色 = 選定來源比手寫型態好 (紅) 或差 (綠)；lowerIsBetter：最大回落這類越小越好
+        protected List<CompareRow> CompareRows()
+        {
+            var rows = new List<CompareRow>();
+            if (State.Baseline is not { } b || State.Result is not { } r) return rows;
+            void Add(string label, double x, double y, string format, string suffix = "", bool lowerIsBetter = false, string note = "")
+            {
+                double delta = y - x;
+                string tone = Math.Abs(delta) < 1e-9 ? string.Empty : (delta > 0) != lowerIsBetter ? "ret-up" : "ret-down";
+                rows.Add(new CompareRow(label, x.ToString(format, CultureInfo.InvariantCulture) + suffix, y.ToString(format, CultureInfo.InvariantCulture) + suffix, tone, note));
+            }
+            rows.Add(new CompareRow("交易筆數", b.Stats.Count.ToString("N0"), r.Stats.Count.ToString("N0"), string.Empty, "筆數不同時，績效不能只看總報酬"));
+            Add("勝率", b.Stats.WinRate, r.Stats.WinRate, "0.0", "%");
+            Add("平均報酬（每筆，扣成本）", b.Stats.AvgReturn, r.Stats.AvgReturn, "+0.00;-0.00;0.00", "%");
+            Add("中位數報酬", b.Stats.MedianReturn, r.Stats.MedianReturn, "+0.00;-0.00;0.00", "%");
+            if (b.Stats.ProfitFactor is double bp && r.Stats.ProfitFactor is double rp) Add("獲利因子", bp, rp, "0.00");
+            Add("最大單筆虧損", b.Stats.MaxLoss, r.Stats.MaxLoss, "+0.00;-0.00;0.00", "%");
+            Add("累積報酬（單利加總）", b.Stats.TotalReturn, r.Stats.TotalReturn, "+0.0;-0.0;0.0", "%");
+            Add("最大回落（累積曲線）", b.Stats.MaxDrawdown, r.Stats.MaxDrawdown, "0.0", "%", lowerIsBetter: true);
+            if (b.OutSample is { Count: > 0 } bo && r.OutSample is { Count: > 0 } ro)
+            {
+                Add("樣本外：勝率", bo.WinRate, ro.WinRate, "0.0", "%", note: $"樣本外筆數 {bo.Count} vs {ro.Count}");
+                Add("樣本外：平均報酬", bo.AvgReturn, ro.AvgReturn, "+0.00;-0.00;0.00", "%");
+            }
+            if (b.Capital is { } bc && r.Capital is { } rc)
+            {
+                Add("資金模擬：總報酬", bc.TotalReturnPct, rc.TotalReturnPct, "+0.0;-0.0;0.0", "%");
+                if (bc.AnnualizedPct is double ba && rc.AnnualizedPct is double ra) Add("資金模擬：年化報酬", ba, ra, "+0.0;-0.0;0.0", "%");
+                Add("資金模擬：最大回落", bc.MaxDrawdownPct, rc.MaxDrawdownPct, "0.0", "%", lowerIsBetter: true);
+            }
+            return rows;
+        }
+
         protected static string Dim(bool enabled) => enabled ? string.Empty : "dim";
 
         protected async Task RunAsync()
@@ -115,12 +231,15 @@ namespace StockDashboard.Components.Pages
             if (IsRunning) return;
             if (!TryGetRules(out var rules, out string error)) { State.Message = error; return; }
 
+            if (!TryGetSource(out var source, out error)) { State.Message = error; return; }
+
             var built = await ScanRequestBuilder.BuildAsync(Scan);
             if (built.Request is not { } request) { State.Message = built.Error ?? "訊號設定有誤。"; return; }
 
             IsRunning = true;
             State.Message = string.Empty;
             State.Result = null;
+            State.Baseline = null;
             _sorted = null;
             await ClearChartsAsync();
             StateHasChanged();
@@ -128,10 +247,15 @@ namespace StockDashboard.Components.Pages
 
             try
             {
-                State.Result = await BacktestService.RunAsync(request, rules);
+                // 用模型時可並排比較：先用同樣的規則跑一次手寫型態當基準
+                if (State.Source != SignalSource.Pattern && State.Compare)
+                    State.Baseline = await BacktestService.RunAsync(request, rules);
+                State.Result = await BacktestService.RunAsync(request, rules, source);
                 State.PageIndex = 0;
                 _chartsNeedRender = true;
-                if (State.Result.StocksWithoutData.Count > 0)
+                if (State.Result.Trades.Count == 0 && State.Source != SignalSource.Pattern)
+                    State.Message = "模型在這個範圍內沒有產生任何訊號（可以調低門檻，或放寬訊號設定的日期、成交量範圍）。";
+                else if (State.Result.StocksWithoutData.Count > 0)
                     State.Message = $"以下股票在資料庫中沒有日線資料，請先至「API 資料更新」同步：{string.Join("、", State.Result.StocksWithoutData)}";
             }
             catch (Exception ex)
@@ -200,7 +324,8 @@ namespace StockDashboard.Components.Pages
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Backtest.razor.js"));
                 if (result.Stats.Count > 0)
                     await _jsModule.InvokeVoidAsync("renderCharts", result.Equity.Select(p => p.Date), result.Equity.Select(p => p.Cumulative),
-                        result.Histogram.Select(b => b.Label), result.Histogram.Select(b => b.Count), result.Histogram.Select(b => b.IsLoss));
+                        result.Histogram.Select(b => b.Label), result.Histogram.Select(b => b.Count), result.Histogram.Select(b => b.IsLoss),
+                        State.Baseline?.Equity.Select(p => p.Date) ?? Array.Empty<string>(), State.Baseline?.Equity.Select(p => p.Cumulative) ?? Array.Empty<double>());
                 if (result.Capital is { Curve.Count: > 0 } cap)
                     await _jsModule.InvokeVoidAsync("renderCapital", cap.Curve.Select(p => p.Date), cap.Curve.Select(p => p.Cumulative), cap.InitialCapital);
             }

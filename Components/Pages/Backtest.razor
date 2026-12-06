@@ -12,6 +12,92 @@
         </div>
     </div>
 
+    @* 訊號來源：手寫型態 / 機器學習模型 (在「機器學習」頁訓練並匯出)；用模型時可並排比較手寫型態 *@
+    <div class="ctl-box source-box">
+        <div class="ctl-title">訊號來源<span class="title-note">用模型回測、並與手寫型態比較；模型在「機器學習」頁訓練匯出</span></div>
+        <div class="source-line">
+            <label class="source-field">
+                <span class="set-label">來源</span>
+                <select class="dark-input source-select" @bind="State.Source">
+                    <option value="@SignalSource.Pattern">手寫型態</option>
+                    <option value="@SignalSource.Model">機器學習模型（單獨）</option>
+                    <option value="@SignalSource.PatternAndModel">手寫型態＋模型過濾</option>
+                </select>
+            </label>
+            @if (State.Source != SignalSource.Pattern)
+            {
+                <label class="source-field">
+                    <span class="set-label">模型</span>
+                    <select class="dark-input source-select" value="@State.ModelId" @onchange="OnModelChanged">
+                        @if (Models.Count == 0)
+                        {
+                            <option value="">（還沒有模型）</option>
+                        }
+                        @foreach (var m in Models)
+                        {
+                            <option value="@m.Id" disabled="@(!m.Usable)">@m.Meta.Name@(m.Usable ? "" : "（不能用）")</option>
+                        }
+                    </select>
+                </label>
+                <label class="source-field" title="模型分數 = 「持有後淨報酬 > 0」的機率；分數達門檻才算訊號。留白 = 用模型匯出時建議的門檻 (@(SelectedModel?.Meta.Threshold.ToString("0.00") ?? "—"))">
+                    <span class="set-label">門檻</span>
+                    <input type="number" min="0.01" max="0.99" step="0.01" class="dark-input num-input" placeholder="@(SelectedModel?.Meta.Threshold.ToString("0.00") ?? "0.50")" @bind="State.ThresholdText" />
+                </label>
+                @if (State.Source == SignalSource.Model)
+                {
+                    <label class="source-field" title="同一檔股票出現訊號後，接下來這幾個交易日的訊號略過 (否則連續幾天的訊號會重複計入、互相高度相關)；0 = 不略過">
+                        <span class="set-label">冷卻</span>
+                        <input type="number" min="0" max="250" step="1" class="dark-input num-input" @bind="State.CooldownDays" /> <span class="set-label">日</span>
+                    </label>
+                }
+                <label class="source-field" title="同樣的規則下另外跑一次手寫型態，結果並排比較 (回測時間約為兩倍)">
+                    <input type="checkbox" @bind="State.Compare" /> 與手寫型態並排比較
+                </label>
+                <button class="link-btn" @onclick="ReloadModels" title="重新讀取模型資料夾">↻ 重新整理</button>
+            }
+        </div>
+        @if (State.Source != SignalSource.Pattern)
+        {
+            @if (SelectedModel is { } picked)
+            {
+                <div class="source-info">
+                    @if (!picked.Usable)
+                    {
+                        <span class="source-chip warn">不能使用：@picked.Problem</span>
+                    }
+                    else
+                    {
+                        <span class="source-chip">@picked.Meta.ModelType</span>
+                        <span class="source-chip">@picked.Meta.Features.Count 個特徵</span>
+                        <span class="source-chip">持有 @picked.Meta.HoldDays 日標籤</span>
+                        <span class="source-chip">訓練 @picked.Meta.TrainStart ~ @picked.Meta.TrainEnd</span>
+                        <span class="source-chip">驗證截止 @picked.Meta.ValidEnd</span>
+                        @if (picked.Meta.Metrics.TryGetValue("auc_test", out double auc))
+                        {
+                            <span class="source-chip">測試 AUC @auc.ToString("0.000")</span>
+                        }
+                        @if (State.Source == SignalSource.Model)
+                        {
+                            <span class="source-chip" title="型態、強度、突破、技術條件等型態專屬的篩選不適用於模型單獨；股票範圍、日期範圍、成交量、還原股價仍然有效">型態專屬篩選不適用</span>
+                        }
+                    }
+                </div>
+                @foreach (var warning in ModelWarnings())
+                {
+                    <div class="source-warn">⚠ @warning</div>
+                }
+                @if (picked.Usable && (State.SplitDate.Length == 0 || string.CompareOrdinal(State.SplitDate, picked.Meta.ValidEnd ?? picked.Meta.TrainEnd ?? string.Empty) <= 0))
+                {
+                    <div><button class="link-btn" @onclick="UseModelSplitDate">把樣本切分日設為模型驗證截止日的隔天</button></div>
+                }
+            }
+            else
+            {
+                <div class="source-warn">⚠ 還沒有可用的模型：到「機器學習」頁匯出特徵、啟動訓練介面訓練，匯出後回到這裡選用。</div>
+            }
+        }
+    </div>
+
     @* 訊號設定：直接用型態掃描頁的版面 (同一份設定，兩頁共用) *@
     <ScanSignalSettings />
 
@@ -100,13 +186,31 @@
     {
         <div class="scan-loading">
             <span class="spinner"></span>
-            <span>回測中…正在掃描訊號並模擬交易（全部產業可能需要一段時間）</span>
+            <span>回測中…正在@(State.Source == SignalSource.Pattern ? "掃描訊號" : "用模型打分")並模擬交易（全部產業可能需要一段時間）</span>
         </div>
     }
 
     @if (State.Result is { } result)
     {
         var s = result.Stats;
+        @if (State.Baseline != null)
+        {
+            <div class="ctl-box compare-box">
+                <div class="ctl-title">並排比較<span class="title-note">同樣的進出場規則與成本：手寫型態 vs @result.SourceText</span></div>
+                <div class="table-wrap">
+                    <table class="data-table compare-table">
+                        <thead><tr><th>指標</th><th>手寫型態</th><th>@(State.Source == SignalSource.Model ? "模型" : "型態＋模型")</th><th class="note-col"></th></tr></thead>
+                        <tbody>
+                            @foreach (var row in CompareRows())
+                            {
+                                <tr><td>@row.Label</td><td>@row.Base</td><td class="@row.Tone"><b>@row.Other</b></td><td class="note-col">@row.Note</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="set-hint">紅 = 比手寫型態好、綠 = 比較差。@(result.ExcludedByModel > 0 ? $"型態＋模型：{result.ExcludedByModel:N0} 筆型態訊號因模型分數未達門檻而排除。" : "")</div>
+            </div>
+        }
         @* 統計列：樣式同型態掃描頁的結果統計 (summary-tile) *@
         <div class="result-bar">
             <div class="result-summary">

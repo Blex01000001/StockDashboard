@@ -69,6 +69,13 @@
 | `Services/BacktestState.cs` | 回測頁的畫面狀態（Scoped）：持有天數、停損停利、反向出場、券商折扣、排序分頁、結果；訊號設定沿用 `PatternScanState`；各出場條件各有啟用旗標 | |
 | `Components/Pages/Backtest.razor(.cs/.css/.js)` | `/backtest` 策略回測頁：訊號設定（`ScanSignalSettings`）＋進出場規則（各條件可獨立啟用）＋交易成本＋資金模擬（未啟用時淡色）、績效摘要小卡、累積報酬曲線與報酬分布（ECharts）、逐年績效、交易清單（可連到技術圖表） | 回測頁版面與互動 |
 | `Components/Shared/ScanSignalSettings.razor(.cs/.css/.js)` | 訊號設定區（產業／股票、型態與參數與範例預覽、成立日範圍、成交量、強度、突破、技術條件、還原股價）；型態掃描頁與回測頁共用，讀寫 `PatternScanState`；型態範例圖用 `candle-chart.js` 的 `patternCandleSeries` | 訊號設定介面 |
+| `Services/Ml/FeatureBuilder.cs` | **機器學習特徵（唯一實作）**：每個交易日的 39 個比例特徵（報酬、K 棒、均線、波動、量、RSI／MACD／KD、大盤）；`Version` 與 `Names`（順序）是和 Python／模型的約定 | 新增或修改特徵（**先問使用者**；改了要升 `Version`） |
+| `Services/Ml/FeatureExportService.cs`、`Repositories/*/FeatureStoreRepository.cs` | 匯出訓練資料到獨立的 SQLite（`ml/data/*.db`：`Features`＋`Meta`）；標籤用 `BacktestService.SimulateTrade` 算（與回測同一套成本） | 匯出欄位、取樣方式 |
+| `Services/Ml/ModelCatalog.cs`、`OnnxModelScorer.cs` | 讀 `ml/models/*/meta.json`＋`model.onnx`（檢查特徵版本）；ONNX Runtime 打分（依 meta 的特徵清單、缺值填補、標準化） | 模型約定（與 `ml/stockml/exporter.py` 一致） |
+| `Services/Ml/ModelSignalService.cs` | 模型當回測訊號：單獨（逐日打分、門檻、冷卻）／型態＋模型（過濾型態訊號） | 訊號規則 |
+| `Services/Ml/MlUiLauncher.cs`、`MlPaths.cs`、`MlLabState.cs`、`CandleLoader.cs` | 從網站啟動／停止 Python 訓練介面（`ml/start-ml-ui.*`）、資料夾設定（`Ml:*`）、頁面狀態、讀（還原）日線 | |
+| `Components/Pages/MlLab.*` | `/ml-lab` 機器學習頁：匯出特徵（沿用 `ScanSignalSettings` 的範圍）、啟動訓練介面、資料集與模型清單 | |
+| `ml/` | **Python 訓練端（Streamlit）**：`app.py`、`views/`（資料集／訓練／評估與匯出／模型庫）、`stockml/`（`data`、`splits`、`metrics`、`exporter`、`theme`、`trainers/`）、`make_demo_data.py`、`make_test_fixture.py`、`tests/`（pytest）；已排除於主專案編譯 | 新增模型類型＝寫 `Trainer` 子類別並加進 `trainers/__init__.py` |
 | `Services/PatternScanState.cs` | 型態掃描頁的畫面狀態（Scoped）：產業分類、自訂日期範圍、型態（`PatternKeyAll`）、結果篩選；附圖／均線／指標設定在 `Display`（`ChartDisplaySettings`） | 新增要保留的輸入時 |
 | `Services/ChartDisplaySettings.cs` | 附圖選項、顯示順序（`SubChartOrder`，預設 = `SubChartOptions` 順序，技術圖表頁 `MoveSubChart` 拖曳重排）、均線選項與預設、指標參數 | 新增附圖時加到 `SubChartOptions` |
 | `Services/StockChartService.cs` | 技術圖表資料：完整日線算指標，取最近 N 根（`SetWindow`，0 = 全部），填三大法人；`CountToInclude` 確保標示日在範圍內 | |
@@ -88,4 +95,4 @@
 | `tools/fake-twse.py`、`tools/make-test-db.py` | 假證交所（含 FinMind 端點）伺服器、確定性測試資料庫 | |
 
 還原股價（型態掃描、技術圖表有「還原股價」開關（型態掃描預設還原〔使用者指定〕，技術圖表預設原始價）；`PatternScanService.ScanAsync`／`StockChartService.LoadAsync` 的 `adjusted` 參數用 `PriceAdjuster.ApplyToCandles` 還原完整日線後才判斷／算指標；小卡連結帶 `&adj=1`；`/stock-compare` 有開關，預設原始價，`StockPerformanceService` 的 `adjusted` 參數）：`Services/PriceAdjuster.cs`（比例還原純計算：係數 = 參考價 / 前收盤，除權息日之前的 OHLC 與漲跌價差連乘）、`StockPriceService`（`isAdjusted` 才套用）、`StockExRightEvent` 表（**不是 `StockCorporateAction`：使用者的 stock.db 已有同名但欄位不同的表**）與 `StockCorporateActionRepository`、`StockCorporateActionSyncService`（逐檔、封鎖即停）＋`FinMindCorporateActionApiClient`（FinMind `TaiwanStockDividendResult`：`before_price` → PreClose、`reference_price`（無則 `after_price`）→ RefPrice，2003 年起整段一次取回；`/stock-update` 有同步卡片）。
-主專案 `StockDashboard.csproj` 在 repo 根目錄，**已排除 `tests/**`、`tools/**`**（否則會把測試碼編進網站）；新增資料夾若不屬於網站也要排除。
+主專案 `StockDashboard.csproj` 在 repo 根目錄，**已排除 `tests/**`、`tools/**`、`ml/**`**（否則會把測試碼編進網站）；新增資料夾若不屬於網站也要排除。

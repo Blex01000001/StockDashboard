@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-台股報酬可視化工具：.NET 8 Blazor Web App（**Interactive Server**，C# 全在伺服器端）＋ SQLite（Dapper，無 EF Core）＋ ECharts（CDN）。個人專案，使用者非資訊本科。**聊天回覆與程式註解用繁體中文；commit 訊息用英文。** 細節以程式碼與註解為準。
+台股報酬可視化工具：.NET 8 Blazor Web App（**Interactive Server**，C# 全在伺服器端）＋ SQLite（Dapper，無 EF Core）＋ ECharts（CDN）＋ Python 訓練端（`ml/`，Streamlit＋LightGBM，模型以 ONNX 給 C# 回測使用）。個人專案，使用者非資訊本科。**聊天回覆與程式註解用繁體中文；commit 訊息用英文。** 細節以程式碼與註解為準。
 
 ## 文件（需要時才讀，不要整份預先讀）
 
@@ -13,9 +13,10 @@
 
 ## 目錄
 
-- `Program.cs`：DI 註冊、啟動流程。`Components/Pages/X.razor(.cs/.css/.js)`：四個頁面 `StockUpdate`（`/stock-update` 資料同步，每個來源一個元件在 `Components/UpdateSources/`）、`StockChart`（`/stock-chart` 技術圖表）、`PatternScan`（`/pattern-scan` 型態掃描）、`StockCompare`（`/stock-compare` 多檔報酬比較）。`Components/Shared/ChartDisplayOptions.razor`：附圖／均線／指標設定（兩個圖表頁共用）。
+- `Program.cs`：DI 註冊、啟動流程。`Components/Pages/X.razor(.cs/.css/.js)`：四個頁面 `StockUpdate`（`/stock-update` 資料同步，每個來源一個元件在 `Components/UpdateSources/`）、`StockChart`（`/stock-chart` 技術圖表）、`PatternScan`（`/pattern-scan` 型態掃描）、`StockCompare`（`/stock-compare` 多檔報酬比較）。`Components/Shared/ChartDisplayOptions.razor`：附圖／均線／指標設定（兩個圖表頁共用）。`Components/Shared/ScanSignalSettings.razor`：訊號設定（型態掃描、回測、機器學習 `/ml-lab` 共用）。
 - `Services/`：`*ApiClient`（外部 API：證交所、FinMind、Yahoo、oilpriceapi）、`*SyncService`（同步寫入）、`PatternScanService`／`StockChartService`／`StockPerformanceService`（計算）、`Patterns/`（K 線型態與技術指標）、`PriceAdjuster`（還原股價）、`*State`（Scoped 畫面狀態）。
 - `Repositories/`：所有 SQL 都在這裡（介面 `Interfaces/`、實作 `Implements/`）；Schema 在 `DatabaseInitializer.cs`。
+- `Services/Ml/`：機器學習（`FeatureBuilder` 特徵是**唯一實作**、匯出、ONNX 打分、模型訊號、啟動 Python 介面）。`ml/`：Python 訓練端（`app.py` Streamlit、`stockml/`、`tests/`），**已排除於主專案編譯**。
 - `wwwroot/js/candle-chart.js`：共用繪圖（附圖定義 `SUB_CHARTS`、`buildStackedOption`）；`wwwroot/app.css`：全域樣式。
 - `tests/StockDashboard.Tests/`（xUnit；`Fixtures/` 是證交所實際回應）、`tools/`（`ui-snapshot.js`、`fake-twse.py`、`make-test-db.py`）。
 - 主專案 `StockDashboard.csproj` 在 repo 根目錄，**已排除 `tests/**`、`tools/**`**；新增不屬於網站的資料夾也要排除。
@@ -26,6 +27,7 @@
 dotnet test    # 每次修改後必跑（含建置）；約 10 秒
 dotnet test --filter "FullyQualifiedName~TwseApiClientTests"   # 只跑部分測試
 ```
+- 動到 `ml/`（Python）時：`python3 -m venv /tmp/mlvenv && /tmp/mlvenv/bin/pip install -r ml/requirements.txt pytest`，再 `cd ml && /tmp/mlvenv/bin/python -m pytest -q tests`；改了模型約定或特徵清單要重跑 `python make_test_fixture.py`（更新 C# 測試用的固定模型）。畫面用 `STOCK_ML_DATA=<資料夾> streamlit run app.py` 啟動、Playwright 截圖。
 - **必須 0 error、0 warning、測試全過才 commit；不可為了通過而跳過或刪除測試。**
 - 改 `TwseApiClient`、`StockPerformanceService`、Repository、技術指標時補對應測試。
 - 動到 UI／CSS 時（每次擷取約 1 分鐘）：
@@ -55,13 +57,14 @@ dotnet test --filter "FullyQualifiedName~TwseApiClientTests"   # 只跑部分測
 - **`StockList` 是使用者既有的表（中文欄位）：只讀，不可寫入、建立、修改、刪除。**
 - **股票名稱只是附加顯示**：一律用 `GetStockNameOrNullAsync`／`GetStockNamesOrEmptyAsync`，查名稱失敗不可讓主要功能失敗。
 - **版面樣式不更動**（顏色、字型、padding、margin、border）；外觀變更需使用者同意。
-- **先問使用者才能改**：報酬率公式、型態判斷條件與預設參數、`docs/CORE-LOGIC.md` 裡的行為。
+- **先問使用者才能改**：報酬率公式、型態判斷條件與預設參數、機器學習的特徵（`FeatureBuilder`，改了要升 `Version`）與標籤、`docs/CORE-LOGIC.md` 裡的行為。
 - `TradeDate` 存 `yyyy-MM-dd` 字串，靠字串比較排序，**格式不可改**。台股配色：漲紅 `#ef5350`、跌綠 `#26a69a`。
 - CSS／頁面 JS 網址都要帶 `?v=`（`AssetVersion`）；頁面樣式用 scoped `.razor.css`（不用 `<style>`、不用 `:root`）；`StockCompare` 不加 `panel-standard`。
 - 外部 API 被封鎖或出錯：立即停止、不重試，不可當成「沒資料」；請求間隔不可調短。
 
 ## 環境陷阱（雲端沙盒）
 
+- 沙盒 `pip install` 可用，但裝不到 PyTorch（MLP 訓練器沒實測）；`ml/.venv` 是自動建立的虛擬環境（已 gitignore）。從網站啟動訓練介面會真的跑 `ml/start-ml-ui.sh` 安裝套件（約 3 分鐘）；`ml/*.bat` 必須是 CRLF（`ml/.gitattributes` 處理）。
 - 沒有預裝 .NET：`apt-get install -y dotnet-sdk-8.0`（約 1 分鐘）。
 - 連不到證交所、FinMind、Yahoo、ECharts CDN：
   - 測 TWSE／FinMind：`python3 tools/fake-twse.py`，`Twse:*`、`FinMind:DataUrl` 指向它（用法見檔案開頭）；啟動網站要加 `NO_PROXY=127.0.0.1,localhost`。

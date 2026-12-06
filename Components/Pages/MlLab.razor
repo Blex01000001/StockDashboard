@@ -1,0 +1,199 @@
+@page "/ml-lab"
+@using StockDashboard.Models.Ml
+
+<PageTitle>QUANT STACK | 機器學習</PageTitle>
+
+<div class="dashboard-panel panel-standard fluid-page ml-page">
+    <div class="panel-header ml-header">
+        <h2 class="panel-title">🧠 機器學習</h2>
+        <span class="panel-subtitle">匯出訓練資料 → 在 Python 訓練介面訓練模型 → 到「策略回測」選用模型，與手寫型態比較</span>
+    </div>
+
+    @* 流程說明：三步驟 *@
+    <div class="flow-row">
+        <div class="flow-step"><span class="flow-no">1</span><span><b>匯出特徵資料</b><br />用下方訊號設定決定範圍，算出每檔股票每天的特徵與「持有後是否獲利」標籤</span></div>
+        <div class="flow-step"><span class="flow-no">2</span><span><b>訓練模型</b><br />啟動 Python 訓練介面，選資料集、切分時間、訓練 LightGBM，評估後匯出</span></div>
+        <div class="flow-step"><span class="flow-no">3</span><span><b>回測</b><br />到「策略回測」把訊號來源改成模型，並排比較手寫型態</span></div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(State.Message))
+    {
+        <div class="alert-box">⚠️ @State.Message</div>
+    }
+
+    <div class="settings-row">
+        @* 訓練介面 (Streamlit) *@
+        <div class="ctl-box">
+            <div class="ctl-title">訓練介面<span class="title-note">Python + Streamlit（獨立程式，從這裡啟動）</span></div>
+            <div class="set-row">
+                <span class="set-label">狀態</span>
+                <span class="set-value">
+                    @if (UiReachable)
+                    {
+                        <span class="status-dot on"></span><span>執行中</span>
+                    }
+                    else if (Launcher.OwnsRunningProcess)
+                    {
+                        <span class="status-dot wait"></span><span>啟動中…（第一次要建立 Python 環境並安裝套件，約數分鐘）</span>
+                    }
+                    else
+                    {
+                        <span class="status-dot"></span><span>未啟動</span>
+                    }
+                </span>
+            </div>
+            <div class="set-row"><span class="set-label">Python</span><span class="set-value">@Paths.PythonPath <span class="set-hint">（設定鍵 Ml:PythonPath）</span></span></div>
+            <div class="btn-line">
+                @if (UiReachable)
+                {
+                    <a class="action-btn open-btn" href="@Launcher.Url" target="_blank" rel="noopener">開啟訓練介面 ↗</a>
+                }
+                else
+                {
+                    <button class="action-btn" @onclick="StartUi" disabled="@Launcher.OwnsRunningProcess">▶ 啟動訓練介面</button>
+                }
+                @if (Launcher.OwnsRunningProcess)
+                {
+                    <button class="ghost-btn" @onclick="StopUi">停止</button>
+                }
+                <button class="ghost-btn" @onclick="RefreshStatus" title="重新檢查狀態與資料夾">↻</button>
+            </div>
+            @if (Launcher.LogLines.Count > 0 && !UiReachable)
+            {
+                <pre class="log-box">@string.Join("\n", Launcher.LogLines.TakeLast(12))</pre>
+            }
+        </div>
+
+        @* 匯出設定 *@
+        <div class="ctl-box">
+            <div class="ctl-title">匯出特徵資料<span class="title-note">特徵只在 C# 算一次，訓練與回測共用</span></div>
+            <label class="set-row">
+                <span class="set-label">資料集名稱</span>
+                <input type="text" class="dark-input" @bind="State.DatasetName" maxlength="40" placeholder="例如 all_2015" />
+            </label>
+            <label class="set-row" title="全部交易日：每檔股票每隔幾天取一天，模型可以獨立選股；型態訊號日：只取手寫多頭型態成立的日子，適合訓練「過濾型態訊號」的模型">
+                <span class="set-label">樣本取法</span>
+                <select class="dark-input" @bind="State.Mode">
+                    <option value="@SampleMode.AllDays">全部交易日（每隔幾天取一天）</option>
+                    <option value="@SampleMode.SignalDays">型態訊號日（用下方訊號設定的型態）</option>
+                </select>
+            </label>
+            <label class="set-row @Dim(State.Mode == SampleMode.AllDays)" title="每隔幾個交易日取一天 (1 = 每天都取)；全部產業每天都取會有數百萬列，建議 3 ~ 5">
+                <span class="set-label">取樣間隔</span>
+                <span class="inline-box"><input type="number" min="1" max="60" step="1" class="dark-input num-input" @bind="State.Stride" disabled="@(State.Mode != SampleMode.AllDays)" /> 個交易日</span>
+            </label>
+            <label class="set-row" title="標籤：訊號日隔天開盤進場、持有這麼多個交易日後收盤賣出，扣成本後淨報酬 > 0 為 1，與回測「持有滿 N 日」同一套算法">
+                <span class="set-label">標籤持有</span>
+                <span class="inline-box"><input type="number" min="1" max="250" step="1" class="dark-input num-input" @bind="State.HoldDays" /> 個交易日</span>
+            </label>
+            <label class="set-row" title="標籤的成本用這個折扣算 (與回測頁的券商折扣意義相同)">
+                <span class="set-label">券商折扣</span>
+                <span class="inline-box"><input type="number" min="0" max="10" step="0.1" class="dark-input num-input" @bind="State.FeeDiscountText" /> 折</span>
+            </label>
+            <div class="btn-line">
+                @if (State.IsExporting)
+                {
+                    <button class="ghost-btn" @onclick="CancelExport">取消匯出</button>
+                }
+                else
+                {
+                    <button class="action-btn" @onclick="ExportAsync">⬇ 匯出特徵資料</button>
+                }
+            </div>
+            <div class="set-hint">股票範圍、日期範圍、成交量、還原股價（與型態訊號日模式的型態）都沿用下方訊號設定</div>
+        </div>
+
+        @* 匯出進度與結果 *@
+        <div class="ctl-box">
+            <div class="ctl-title">匯出結果</div>
+            @if (State.IsExporting)
+            {
+                <div class="progress-wrap"><div class="progress-bar" style="width:@ProgressPercent%"></div></div>
+                <div class="set-hint">@State.ProgressText（@State.ProgressDone / @State.ProgressTotal 檔）</div>
+            }
+            else if (State.LastResult is { } r)
+            {
+                <div class="set-row"><span class="set-label">檔案</span><span class="set-value">@r.Path</span></div>
+                <div class="set-row"><span class="set-label">資料列</span><span class="set-value"><b>@r.Rows.ToString("N0")</b> 列（@r.Stocks.ToString("N0") 檔股票）</span></div>
+                <div class="set-row"><span class="set-label">日期</span><span class="set-value">@r.FirstDate ~ @r.LastDate</span></div>
+                <div class="set-row"><span class="set-label">基準勝率</span><span class="set-value">@r.WinRate.ToString("0.0")%（淨報酬 &gt; 0 的比例）</span></div>
+                @if (r.StocksWithoutData > 0)
+                {
+                    <div class="set-hint">@r.StocksWithoutData 檔股票沒有日線資料，已略過</div>
+                }
+                <div class="set-hint">下一步：啟動訓練介面，選這個資料集訓練。</div>
+            }
+            else
+            {
+                <div class="set-hint">尚未匯出。設定好範圍後按「匯出特徵資料」。</div>
+            }
+        </div>
+    </div>
+
+    @* 訊號設定：股票範圍、日期、型態等 (與型態掃描、回測共用) *@
+    <ScanSignalSettings />
+
+    <div class="settings-row two-col">
+        <div class="ctl-box">
+            <div class="ctl-title">特徵資料集<span class="title-note">@Paths.DataDir</span></div>
+            @if (Datasets.Count == 0)
+            {
+                <div class="set-hint">還沒有資料集。</div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>名稱</th><th>列數</th><th>日期範圍</th><th>持有</th><th>樣本</th><th>勝率</th><th>大小</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var d in Datasets)
+                            {
+                                <tr>
+                                    <td>@d.Name</td>
+                                    <td>@d.Rows.ToString("N0")</td>
+                                    <td>@Meta(d, "first_date") ~ @Meta(d, "last_date")</td>
+                                    <td>@Meta(d, "hold_days") 日</td>
+                                    <td>@(Meta(d, "sample_mode") == "signal" ? "型態訊號日" : "全部交易日")</td>
+                                    <td>@Meta(d, "win_rate")%</td>
+                                    <td>@((d.SizeBytes / 1048576.0).ToString("0.0")) MB</td>
+                                    <td><button class="link-btn" @onclick="() => DeleteDataset(d)" title="刪除這個資料集檔案">刪除</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <div class="ctl-box">
+            <div class="ctl-title">已匯出的模型<span class="title-note">@Paths.ModelDir</span></div>
+            @if (Models.Count == 0)
+            {
+                <div class="set-hint">還沒有模型。在訓練介面訓練後匯出，會出現在這裡，回測頁就能選用。</div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>模型</th><th>類型</th><th>持有</th><th>特徵</th><th>驗證截止</th><th>門檻</th><th>測試 AUC</th><th>狀態</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in Models)
+                            {
+                                <tr>
+                                    <td>@m.Meta.Name</td>
+                                    <td>@m.Meta.ModelType</td>
+                                    <td>@m.Meta.HoldDays 日</td>
+                                    <td>@m.Meta.Features.Count</td>
+                                    <td>@m.Meta.ValidEnd</td>
+                                    <td>@m.Meta.Threshold.ToString("0.00")</td>
+                                    <td>@(m.Meta.Metrics.TryGetValue("auc_test", out double auc) ? auc.ToString("0.000") : "—")</td>
+                                    <td>@if (m.Usable) { <span class="ok-text">可用</span> } else { <span class="warn-text" title="@m.Problem">不能用：@m.Problem</span> }</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>

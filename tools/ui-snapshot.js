@@ -61,6 +61,9 @@ const STATES = [
   ['u_finmind_error', async p => { const c = p.locator('.card-box', { hasText: '三大法人（個股' }); await c.locator('input[type=text]').fill(''); await c.locator('button').first().click(); await p.waitForTimeout(600); }],
   ['b_init', async p => { await go(p, 'backtest'); }],
   ['b_result', async p => { await p.fill('.num-input >> nth=0', '8'); await p.click('.header-actions .action-btn'); await p.waitForTimeout(5000); }],
+  // 訊號來源改成模型 (沙盒沒有模型：顯示「還沒有可用的模型」提示)；機器學習頁 (不會真的啟動 Python 訓練介面)
+  ['b_source', async p => { await go(p, 'backtest'); await p.selectOption('.source-select >> nth=0', 'Model'); await p.waitForTimeout(500); }],
+  ['ml_init', async p => { await go(p, 'ml-lab'); }],
   ['p_init', async p => { await go(p, 'pattern-scan'); }],
   // 型態預設是「多型態」；參數卡預設收折：先選單一型態、展開再調參數
   ['p_param', async p => { await p.selectOption('.pattern-select', 'bullish-engulfing'); await p.waitForTimeout(500); await p.click('.param-card .fold-btn'); await p.waitForTimeout(800); await p.locator('label.param:has-text("當天實體") input').fill('3'); await p.waitForTimeout(500); }],

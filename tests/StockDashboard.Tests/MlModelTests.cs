@@ -89,3 +89,22 @@ public class MlModelTests
         Assert.Same(provider.Get(model), provider.Get(model));
     }
 }
+
+public class MlUiLauncherTests
+{
+    [Fact]
+    public void 找不到啟動腳本_回傳失敗說明_不丟例外()
+    {
+        var paths = new MlPaths(Path.GetTempPath(), Path.GetTempPath(), Path.Combine(Path.GetTempPath(), $"noml-{Guid.NewGuid():N}"), uiPort: 59123);
+        using var launcher = new MlUiLauncher(paths);
+
+        var (ok, message) = launcher.Start();
+
+        Assert.False(ok);
+        Assert.Contains("找不到啟動腳本", message);
+        Assert.False(launcher.OwnsRunningProcess);
+        Assert.False(launcher.IsReachable());
+        Assert.Equal("http://localhost:59123", launcher.Url);
+        launcher.Stop();   // 沒有啟動過也不會出錯
+    }
+}
