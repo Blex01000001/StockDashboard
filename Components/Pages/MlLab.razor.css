@@ -262,10 +262,30 @@
     margin-top: 2px;
 }
 
+/* 按鈕列：所有按鈕 (啟動／開啟／停止／匯出／重新整理) 等高並置中文字 */
+.btn-line > .action-btn,
+.btn-line > .ghost-btn {
+    box-sizing: border-box;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
 .action-btn.open-btn {
     text-decoration: none;
-    display: inline-block;
 }
+
+/* 停止：紅字 (台股配色的紅) */
+.ghost-btn.stop-btn {
+    color: #ef5350;
+}
+
+    .ghost-btn.stop-btn:hover {
+        color: #ef5350;
+        border-color: #ef5350;
+    }
 
 .ghost-btn {
     background: transparent;

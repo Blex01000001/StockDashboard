@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using StockDashboard.Models.Ml;
 using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
@@ -16,6 +17,7 @@ namespace StockDashboard.Components.Pages
         [Inject] protected MlUiLauncher Launcher { get; set; } = default!;
         [Inject] protected MlPaths Paths { get; set; } = default!;
         [Inject] protected MlLabState State { get; set; } = default!;
+        [Inject] private IJSRuntime Js { get; set; } = default!;
         [Inject] protected PatternScanState Scan { get; set; } = default!;
 
         protected List<FeatureDatasetInfo> Datasets { get; private set; } = new();
@@ -24,6 +26,7 @@ namespace StockDashboard.Components.Pages
 
         private Timer? _poll;
         private bool _disposed;
+        private bool _openWhenReady;   // 這次是從本頁按「啟動」的：訓練介面準備好時自動開新分頁
 
         protected int ProgressPercent => State.ProgressTotal == 0 ? 0 : Math.Min(100, State.ProgressDone * 100 / State.ProgressTotal);
 
@@ -39,6 +42,12 @@ namespace StockDashboard.Components.Pages
                 if (_disposed) return;
                 bool reachable = await Task.Run(Launcher.IsReachable);
                 if (reachable != UiReachable || Launcher.OwnsRunningProcess) { UiReachable = reachable; StateHasChanged(); }
+                if (reachable && _openWhenReady)
+                {
+                    _openWhenReady = false;
+                    // 不是使用者按鍵直接觸發，瀏覽器可能擋彈出視窗；擋掉時用「開啟訓練介面」按鈕
+                    try { await Js.InvokeVoidAsync("open", Launcher.Url, "_blank"); } catch (Exception) { /* 連線中斷等，略過 */ }
+                }
             }), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
         }
 
@@ -56,10 +65,12 @@ namespace StockDashboard.Components.Pages
         {
             var (ok, message) = Launcher.Start();
             State.Message = ok ? string.Empty : message;
+            _openWhenReady = ok;
         }
 
         protected async Task StopUi()
         {
+            _openWhenReady = false;
             Launcher.Stop();
             await Task.Delay(300);
             await ReloadAsync();
