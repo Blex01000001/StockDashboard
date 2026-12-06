@@ -62,6 +62,10 @@
             <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
             <span>顯示事件標記</span>
         </label>
+        <label class="head-check" title="在 K 線上標出除息／除權日 (青色標記；也可在下方股利政策分頁切換)">
+            <input type="checkbox" checked="@State.ShowDividends" @onchange="e => OnShowDividendsChanged(e.Value is true)" />
+            <span>顯示除權息</span>
+        </label>
     </SubBarExtra>
 
     <Below>

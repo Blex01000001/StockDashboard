@@ -5,7 +5,15 @@ namespace StockDashboard.Services
     /// </summary>
     public class TaiexChartState
     {
-        public ChartDisplaySettings Display { get; } = new();
+        public ChartDisplaySettings Display { get; } = NewDisplay();
+
+        // 看盤終端的兩個頁面預設多顯示 MA120 (使用者指定；型態掃描維持 5／10／20／60)
+        private static ChartDisplaySettings NewDisplay()
+        {
+            var d = new ChartDisplaySettings();
+            d.VisibleMovingAverages.Add(120);
+            return d;
+        }
         public StockChartData? Data { get; set; }
 
         // K 棒週期 (日／月／年) 與歷史範圍 (最近幾年；0 = 全部)：預設日線、3 年 (版面圖的預設選項)
@@ -27,7 +35,7 @@ namespace StockDashboard.Services
         public TerminalState Terminal { get; } = new();
 
         // 事件標記開關 (預設開) 與事件 (全部股票的事件，載入時查詢)
-        public bool ShowEvents { get; set; } = true;
+        public bool ShowEvents { get; set; } = false;
         public List<StockDashboard.Models.Entities.ChartEventEntity> Events { get; set; } = new();
 
         // 加權指數頁不適用的附圖勾選 (個股的三大法人，以及重複的加權指數附圖)

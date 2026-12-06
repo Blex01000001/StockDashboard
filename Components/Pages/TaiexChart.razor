@@ -31,12 +31,15 @@
                 <option value="@years">@text</option>
             }
         </select>
+        <button @onclick="LoadAsync" class="primary-btn">重新載入</button>
+    </TopRight>
+
+    <SubBarExtra>
         <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
             <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
             <span>顯示事件標記</span>
         </label>
-        <button @onclick="LoadAsync" class="primary-btn">重新載入</button>
-    </TopRight>
+    </SubBarExtra>
 
     <PeriodBar>
         <div class="seg" title="K 棒週期：日線合併成月線、年線 (還原日／月／年：指數沒有除權息，先不提供)">
