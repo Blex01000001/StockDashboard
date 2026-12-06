@@ -6,7 +6,15 @@ namespace StockDashboard.Services
     public class StockChartState
     {
         public string TargetStockId { get; set; } = "2330";
-        public ChartDisplaySettings Display { get; } = new();
+        public ChartDisplaySettings Display { get; } = NewDisplay();
+
+        // 看盤終端的兩個頁面預設多顯示 MA120 (使用者指定；型態掃描維持 5／10／20／60)
+        private static ChartDisplaySettings NewDisplay()
+        {
+            var d = new ChartDisplaySettings();
+            d.VisibleMovingAverages.Add(120);
+            return d;
+        }
         public StockChartData? Data { get; set; }
 
         // 用還原股價 (預設原始價)；從型態掃描小卡開啟時依該次掃描決定
@@ -19,7 +27,7 @@ namespace StockDashboard.Services
         public ChartPeriod Period { get; set; } = ChartPeriod.Day;
 
         // 事件標記 (ChartEvent)：開關預設開啟；Events 是適用於目前股票的事件 (載入圖表時查詢，畫圖時才對齊到交易日)
-        public bool ShowEvents { get; set; } = true;
+        public bool ShowEvents { get; set; } = false;
         public List<StockDashboard.Models.Entities.ChartEventEntity> Events { get; set; } = new();
 
         // 除權息資訊：K 線上的「息／權」標記 (開關預設開啟) 與歷史表資料 (載入圖表時查詢；Dividends = 股利政策，ExEvents = 除權息事件，算殖利率要用前收盤)

@@ -38,10 +38,6 @@
                 <option value="@value">@label</option>
             }
         </select>
-        <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
-            <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
-            <span>顯示事件標記</span>
-        </label>
     </TopRight>
 
     <PeriodBar>
@@ -61,12 +57,22 @@
         </div>
     </PeriodBar>
 
+    <SubBarExtra>
+        <label class="head-check" title="在圖上標出事件日期的橘黃色虛線 (事件在「事件標記」頁管理；不是交易日時標在下一個交易日)">
+            <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
+            <span>顯示事件標記</span>
+        </label>
+        <label class="head-check" title="在 K 線上標出除息／除權日 (青色標記；也可在下方股利政策分頁切換)">
+            <input type="checkbox" checked="@State.ShowDividends" @onchange="e => OnShowDividendsChanged(e.Value is true)" />
+            <span>顯示除權息</span>
+        </label>
+    </SubBarExtra>
+
     <Below>
         <StockDetailPanel StockId="@State.TargetStockId.Trim()" StockName="@StockName"
                           ActiveTab="@State.DetailTab" ActiveTabChanged="OnDetailTabChanged"
                           DividendRows="DividendTable" ShowMarkers="State.ShowDividends" ShowMarkersChanged="OnShowDividendsChanged"
                           EpsYears="EpsYears"
-                          Range="PriceRange" AvgYears="State.DividendAvgYears" AvgYearsChanged="OnDividendAvgYearsChanged" PeRange="PeRange" ActiveValuation="@State.ValuationLines" ActiveValuationChanged="OnValuationLinesChanged"
-                          RangeLinesAvailable="!State.Adjusted" />
+                          Range="PriceRange" AvgYears="State.DividendAvgYears" AvgYearsChanged="OnDividendAvgYearsChanged" PeRange="PeRange" ActiveValuation="@State.ValuationLines" ActiveValuationChanged="OnValuationLinesChanged" />
     </Below>
 </ChartTerminalSurface>

@@ -12,7 +12,7 @@ namespace StockDashboard.Services
         public bool DrawLocked { get; set; }
         public bool AxisRight { get; set; } = true;
         public bool ShowRail { get; set; } = true;
-        public bool ShowDock { get; set; } = true;
+        public bool ShowDock { get; set; } = false;
         public ChartToolsSettings Tools { get; } = new();
     }
 }
