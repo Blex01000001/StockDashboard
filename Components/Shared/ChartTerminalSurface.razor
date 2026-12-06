@@ -64,6 +64,7 @@
                 <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8c4-3 7 3 10 0s5-3 8 0M3 17c4-3 7 3 10 0s5-3 8 0" /></svg>
                 布林通道
             </button>
+            @SubBarExtra
 
             <span class="top-spacer"></span>
             <button class="icon-btn" title="圖表快照 (匯出 PNG)" @onclick="() => OnExportPng.InvokeAsync()">
@@ -162,6 +163,9 @@
     // 第一層工具列：左邊 (標的、報價、資料同步)、右邊 (歷史區間、事件標記、重新載入)；「顯示設定」由本元件接在最後
     [Parameter] public RenderFragment? TopBar { get; set; }
     [Parameter] public RenderFragment? TopRight { get; set; }
+
+    // 第二層工具列、布林通道按鈕旁的額外控制項 (技術圖表頁放「顯示事件標記」)
+    [Parameter] public RenderFragment? SubBarExtra { get; set; }
 
     // 圖表正下方的區塊 (技術圖表頁的個股詳細)
     [Parameter] public RenderFragment? Below { get; set; }

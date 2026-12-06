@@ -193,11 +193,10 @@ namespace StockDashboard.Components.Pages
         private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends, State.DividendAvgYears);
         private PeRange? PeRange => PeValuation.Build(State.Eps);
 
-        // K 線上的估價線 (高價／合理價／低價，原始股價的價位)：一次只畫一組 (State.ValuationLines 選的那一種)；
-        // 還原股價時價位不同所以不畫；沒選或該估價法沒有資料時不畫
+        // K 線上的估價線 (高價／合理價／低價)：一次只畫一組 (State.ValuationLines 選的那一種)；沒選或該估價法沒有資料時不畫。
+        // 估價是以「現在」的股利／EPS 算出的現價位：還原股價只調整除權息之前的舊價格，最新價位與原始價相同，所以還原日／月／年也畫在同樣的價位
         private List<object> ValuationLines()
         {
-            if (State.Adjusted) return new();
             var (high, fair, low) = State.ValuationLines switch
             {
                 "dividend" when PriceRange is { } r => ((double?)r.High, r.Fair, r.Low),

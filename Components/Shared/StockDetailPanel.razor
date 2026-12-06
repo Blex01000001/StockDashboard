@@ -95,9 +95,6 @@
     [Parameter] public string? ActiveValuation { get; set; }
     [Parameter] public EventCallback<string?> ActiveValuationChanged { get; set; }
 
-    // 還原股價時價位不同，不畫估價線
-    [Parameter] public bool RangeLinesAvailable { get; set; } = true;
-
     // 一張估價小卡要顯示的內容；Prices = null 表示沒有資料 (顯示 EmptyText)
     private record ValCard(string Key, string Title, string Sub, string EmptyText, (double High, double Fair, double Low)? Prices,
         string HighNote, string FairNote, string LowNote, string? ExtraNote);
@@ -130,8 +127,8 @@
                     }
                 </span>
             }
-            <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線，並把價格軸放大到看得到這三條線（一次只能畫一組估價線）" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
-                <input type="checkbox" class="dp-switch-input" checked="@(ActiveValuation == c.Key && RangeLinesAvailable)" disabled="@(!RangeLinesAvailable || c.Prices == null)"
+            <label class="dp-switch" title="在 K 線上畫出高價、合理價、低價三條水平線，並把價格軸放大到看得到這三條線（一次只能畫一組估價線；還原日／月／年也可用，畫在目前的價位）">
+                <input type="checkbox" class="dp-switch-input" checked="@(ActiveValuation == c.Key)" disabled="@(c.Prices == null)"
                        @onchange="e => OnValuationSwitch(c.Key, e)" />
                 <span class="dp-switch-track"><span class="dp-switch-thumb"></span></span>
                 <span>在 K 線顯示高低價線</span>
@@ -152,10 +149,6 @@
             @if (c.ExtraNote != null)
             {
                 <p class="dp-note">@c.ExtraNote</p>
-            }
-            @if (!RangeLinesAvailable)
-            {
-                <p class="dp-note">目前是還原股價，K 線不畫估價線。</p>
             }
         }
         else
