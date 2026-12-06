@@ -10,8 +10,8 @@ if [ ! -x .venv/bin/python ]; then
 fi
 if [ ! -f .venv/.installed ] || [ requirements.txt -nt .venv/.installed ]; then
   echo "安裝套件 (第一次約需數分鐘)…"
-  .venv/bin/python -m pip install --quiet --upgrade pip
-  .venv/bin/python -m pip install --quiet -r requirements.txt
+  .venv/bin/python -m pip install --upgrade pip
+  .venv/bin/python -m pip install -r requirements.txt
   touch .venv/.installed
 fi
 exec .venv/bin/python -m streamlit run app.py --server.port "${PORT:-8601}" --server.headless true --browser.gatherUsageStats false
