@@ -165,14 +165,26 @@ namespace StockDashboard.Components.Pages
         }
 
         // 開關除權息標記：用已載入的資料重畫
-        protected void OnShowDividendsChanged(ChangeEventArgs e)
+        protected void OnShowDividendsChanged(bool show)
         {
-            State.ShowDividends = e.Value is true;
+            State.ShowDividends = show;
             if (State.Data != null) _chartNeedsRender = true;
         }
 
         // 除權息歷史表 (工具列的小視窗)
         private bool _dividendsOpen;
+        private string StockName
+        {
+            get
+            {
+                string label = State.Data?.Label ?? "";
+                int space = label.IndexOf(' ');
+                if (space < 0) return "";
+                string name = label[(space + 1)..];
+                int paren = name.IndexOf('（');
+                return paren >= 0 ? name[..paren] : name;
+            }
+        }
         private List<DividendYearRow> DividendTable => DividendReport.BuildTable(State.Dividends, State.ExEvents);
 
         // 圖上的「息／權」標記：標籤例如「息 2.75」「權 0.5」「息 2.75 權 0.5」(元／股)；月線、年線同一根 K 棒內的合併

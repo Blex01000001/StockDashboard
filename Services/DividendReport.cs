@@ -3,19 +3,23 @@ using StockDashboard.Models.Entities;
 
 namespace StockDashboard.Services
 {
-    /// <summary>歷史表的一格：現金股利、股票股利 (元／股)、殖利率 (小數，0.012 = 1.2%；除息前收盤不明為 null)</summary>
-    public record DividendCell(double Cash, double Stock, double? Yield);
+    /// <summary>
+    /// 歷史表的一行 (年度合計或單季)：Label = "2024" 或 "Q4"；ExDate／PreClose 只有單季有 (除息日與前一交易日收盤，hover 說明用)；
+    /// Eps 沒有 EPS 資料為 null；PayoutPct = 現金股利 ÷ EPS (%)；Yield = 殖利率 (小數，0.012 = 1.2%；除息前收盤不明為 null)
+    /// </summary>
+    public record DividendLine(string Label, string? ExDate, double? PreClose, double? Eps, double Cash, double Stock, double? PayoutPct, double? Yield);
 
-    /// <summary>歷史表的一列 = 一年 (西元)；Quarters 依序是 Q1~Q4 (該季沒有股利為 null)，Total 是全年合計</summary>
-    public record DividendYearRow(int Year, DividendCell?[] Quarters, DividendCell Total);
+    /// <summary>歷史表的一年：Quarterly = 有依季別發放 (季配，可展開 Quarters，由 Q4 到 Q1)；否則 (年配、半年配) 只有合計</summary>
+    public record DividendYearRow(int Year, bool Quarterly, DividendLine Total, IReadOnlyList<DividendLine> Quarters);
 
     /// <summary>K 線上的除權息標記：Date = 對齊到圖上那根 K 棒的日期；Cash／Stock = 該根 K 棒內除息／除權的金額 (元／股)</summary>
     public record DividendMarker(string Date, double Cash, double Stock);
 
     /// <summary>
     /// 個股除權息資訊的計算 (純函式，不查資料庫)：
-    /// - 歷史表：每次股利依「股利所屬期間」(如 111年第3季，民國年轉西元) 放進該年的 Q1~Q4；
+    /// - 歷史表：每次股利依「股利所屬期間」(如 111年第3季，民國年轉西元) 歸到該年，有「第N季」的可展開成單季 (Q4→Q1)；
     ///   沒有「第N季」的 (年配、半年配) 只計入該年合計。
+    /// - 現金配發率 = 現金股利 ÷ EPS (單季對單季 EPS、全年對四季 EPS 合計)，沒有 EPS 資料為 null。
     /// - 殖利率：現金股利 ÷ 該次除息日的前一交易日收盤 (StockExRightEvent.PreClose，原始價)；找不到對應的除息事件為 null。
     ///   全年合計的殖利率 = 各次殖利率加總，任何一次現金股利算不出殖利率時合計也是 null (不低估)。
     /// </summary>
@@ -32,7 +36,10 @@ namespace StockDashboard.Services
             return (year, m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : null);
         }
 
-        public static List<DividendYearRow> BuildTable(IEnumerable<StockDividendEntity> dividends, IEnumerable<StockCorporateActionEntity> exEvents)
+        /// <param name="eps">單季 EPS (key = 西元年、季別)；沒有資料可傳 null (EPS 與配發率顯示「—」)</param>
+        /// <returns>由新到舊的年度列</returns>
+        public static List<DividendYearRow> BuildTable(IEnumerable<StockDividendEntity> dividends, IEnumerable<StockCorporateActionEntity> exEvents,
+            IReadOnlyDictionary<(int Year, int Quarter), double>? eps = null)
         {
             var preClose = exEvents.GroupBy(e => e.ExDate).ToDictionary(g => g.Key, g => g.Last().PreClose);
             var parsed = dividends
@@ -41,28 +48,42 @@ namespace StockDashboard.Services
                 .Select(x => (x.Dividend, Year: x.Period!.Value.Year, Quarter: x.Period.Value.Quarter))
                 .ToList();
 
-            return parsed.GroupBy(x => x.Year).OrderBy(g => g.Key).Select(g =>
+            return parsed.GroupBy(x => x.Year).OrderByDescending(g => g.Key).Select(g =>
             {
-                var quarters = new DividendCell?[4];
-                for (int q = 1; q <= 4; q++)
+                var quarters = new List<DividendLine>();
+                for (int q = 4; q >= 1; q--)
                 {
                     var items = g.Where(x => x.Quarter == q).Select(x => x.Dividend).ToList();
-                    if (items.Count > 0) quarters[q - 1] = Cell(items, preClose);
+                    if (items.Count == 0) continue;
+                    double? qEps = eps != null && eps.TryGetValue((g.Key, q), out double v) ? v : null;
+                    quarters.Add(Line($"Q{q}", items, preClose, qEps, withDetail: true));
                 }
-                return new DividendYearRow(g.Key, quarters, Cell(g.Select(x => x.Dividend).ToList(), preClose));
+                // 全年 EPS：四季都有資料才算 (缺季會低估)
+                double? yearEps = eps != null && Enumerable.Range(1, 4).All(q => eps.ContainsKey((g.Key, q))) ? Enumerable.Range(1, 4).Sum(q => eps[(g.Key, q)]) : null;
+                var total = Line(g.Key.ToString(), g.Select(x => x.Dividend).ToList(), preClose, yearEps, withDetail: false);
+                return new DividendYearRow(g.Key, quarters.Count > 0, total, quarters);
             }).ToList();
         }
 
-        private static DividendCell Cell(List<StockDividendEntity> items, Dictionary<string, double> preClose)
+        private static DividendLine Line(string label, List<StockDividendEntity> items, Dictionary<string, double> preClose, double? eps, bool withDetail)
         {
             double cash = items.Sum(d => d.CashDividend), stock = items.Sum(d => d.StockDividend);
-            double yield = 0;
+            double? yield = 0;
             foreach (var d in items.Where(d => d.CashDividend > 0))
             {
-                if (!preClose.TryGetValue(d.CashExDate, out double pre) || pre <= 0) return new DividendCell(cash, stock, null);
+                if (!preClose.TryGetValue(d.CashExDate, out double pre) || pre <= 0) { yield = null; break; }
                 yield += d.CashDividend / pre;
             }
-            return new DividendCell(cash, stock, cash > 0 ? yield : null);
+            if (cash <= 0) yield = null;
+
+            string? exDate = null; double? pre0 = null;
+            if (withDetail)
+            {
+                exDate = items.Select(d => d.CashExDate).Where(d => !string.IsNullOrEmpty(d)).OrderBy(d => d, StringComparer.Ordinal).LastOrDefault();
+                if (exDate != null && preClose.TryGetValue(exDate, out double p)) pre0 = p;
+            }
+            double? payout = eps is > 0 && cash > 0 ? cash / eps * 100 : null;
+            return new DividendLine(label, exDate, pre0, eps, cash, stock, payout, yield);
         }
 
         /// <summary>
