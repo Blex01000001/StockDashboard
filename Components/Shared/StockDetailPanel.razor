@@ -1,41 +1,12 @@
 @using StockDashboard.Services
 @* 個股詳細 (技術圖表 K 線正下方；使用者指定)：
-   ① 資訊小卡一列 (目前只有「股利法」估價區間；之後本益比法等估價法各加一張小卡到 .dp-cards 裡)，
-      小卡可切換是否在 K 線上畫高價／合理價／低價線段
+   ① 資訊小卡一列 (股利法、本益比法估價區間；之後別的估價法各加一張小卡到 .dp-cards 裡)，
+      每張小卡有開關決定是否在 K 線上畫高價／合理價／低價線段——一次只能畫一組 (開一張，其他張自動關)
    ② tab：股利政策 (除權息歷史表 DividendCard)、盈餘 (單季 EPS、累計 EPS、年增率) *@
 <div class="dp">
     <div class="dp-cards">
-        <section class="dp-card">
-            <header class="dp-card-head">
-                <h3 class="dp-card-title">股利法</h3>
-                <span class="dp-card-sub">@(Range == null ? "尚無股利資料" : $"近 {Range.Years} 年平均現金股利 {Range.AvgCash:0.00} 元（{Range.FirstYear}{(Range.FirstYear == Range.LastYear ? "" : "–" + Range.LastYear)}）")</span>
-                <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
-                    <input type="checkbox" class="dp-switch-input" checked="@(ShowRangeLines && RangeLinesAvailable)" disabled="@(!RangeLinesAvailable || Range == null)" @onchange="OnRangeSwitch" />
-                    <span class="dp-switch-track"><span class="dp-switch-thumb"></span></span>
-                    <span>在 K 線顯示高低價線</span>
-                </label>
-            </header>
-            @if (Range == null)
-            {
-                <p class="dp-empty">需要先到「API 資料更新」同步除權除息（FinMind）。</p>
-            }
-            else
-            {
-                <div class="dp-range">
-                    <div class="dp-range-item high"><span class="dp-range-label">高價 <small>平均股利 × @DividendReport.HighMultiple</small></span><b>@Range.High.ToString("N2")</b></div>
-                    <div class="dp-range-item fair"><span class="dp-range-label">合理價 <small>平均股利 × @DividendReport.FairMultiple</small></span><b>@Range.Fair.ToString("N2")</b></div>
-                    <div class="dp-range-item low"><span class="dp-range-label">低價 <small>平均股利 × @DividendReport.LowMultiple</small></span><b>@Range.Low.ToString("N2")</b></div>
-                </div>
-                @if (Range.Years < 5)
-                {
-                    <p class="dp-note">股利資料只有 @Range.Years 年，平均值僅供參考。</p>
-                }
-                @if (!RangeLinesAvailable)
-                {
-                    <p class="dp-note">目前是還原股價，K 線不畫估價線。</p>
-                }
-            }
-        </section>
+        @CardView(DividendCardModel)
+        @CardView(PeCardModel)
     </div>
 
     <div class="dp-tabs" role="tablist">
@@ -94,15 +65,70 @@
     [Parameter] public List<EpsRow> EpsRows { get; set; } = new();
 
     [Parameter] public DividendPriceRange? Range { get; set; }
-    [Parameter] public bool ShowRangeLines { get; set; }
-    [Parameter] public EventCallback<bool> ShowRangeLinesChanged { get; set; }
+    [Parameter] public PeRange? PeRange { get; set; }
+
+    // K 線上畫哪一組估價線：null = 不畫、dividend = 股利法、pe = 本益比法 (一次只能一組)
+    [Parameter] public string? ActiveValuation { get; set; }
+    [Parameter] public EventCallback<string?> ActiveValuationChanged { get; set; }
 
     // 還原股價時價位不同，不畫估價線
     [Parameter] public bool RangeLinesAvailable { get; set; } = true;
 
+    // 一張估價小卡要顯示的內容；Prices = null 表示沒有資料 (顯示 EmptyText)
+    private record ValCard(string Key, string Title, string Sub, string EmptyText, (double High, double Fair, double Low)? Prices,
+        string HighNote, string FairNote, string LowNote, string? ExtraNote);
+
+    private ValCard DividendCardModel => new("dividend", "股利法",
+        Range == null ? "尚無股利資料" : $"近 {Range.Years} 年平均現金股利 {Range.AvgCash:0.00} 元（{Range.FirstYear}{(Range.FirstYear == Range.LastYear ? "" : "–" + Range.LastYear)}）",
+        "需要先到「API 資料更新」同步除權除息（FinMind）。",
+        Range == null ? null : (Range.High, Range.Fair, Range.Low),
+        $"平均股利 × {DividendReport.HighMultiple}", $"平均股利 × {DividendReport.FairMultiple}", $"平均股利 × {DividendReport.LowMultiple}",
+        Range is { Years: < 5 } ? $"股利資料只有 {Range.Years} 年，平均值僅供參考。" : null);
+
+    private ValCard PeCardModel => new("pe", "本益比法",
+        PeRange == null ? "近四季 EPS 不適用" : $"近四季 EPS 合計 {PeRange.TtmEps:0.00} 元（{PeRange.FromYear} Q{PeRange.FromQuarter}–{PeRange.ToYear} Q{PeRange.ToQuarter}）",
+        "需要連續四季的 EPS 且合計為正數（先到「API 資料更新」按「除權除息同步」取得單季 EPS）。",
+        PeRange == null ? null : (PeRange.High, PeRange.Fair, PeRange.Low),
+        $"EPS × {PeValuation.HighMultiple}", $"EPS × {PeValuation.FairMultiple}", $"EPS × {PeValuation.LowMultiple}", null);
+
+    // 估價小卡：標題、說明、開關 (與其他張互斥)、高價／合理價／低價
+    private RenderFragment CardView(ValCard c) => @<section class="dp-card">
+        <header class="dp-card-head">
+            <h3 class="dp-card-title">@c.Title</h3>
+            <span class="dp-card-sub">@c.Sub</span>
+            <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線（一次只能畫一組估價線）" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
+                <input type="checkbox" class="dp-switch-input" checked="@(ActiveValuation == c.Key && RangeLinesAvailable)" disabled="@(!RangeLinesAvailable || c.Prices == null)"
+                       @onchange="e => OnValuationSwitch(c.Key, e)" />
+                <span class="dp-switch-track"><span class="dp-switch-thumb"></span></span>
+                <span>在 K 線顯示高低價線</span>
+            </label>
+        </header>
+        @if (c.Prices is { } p)
+        {
+            <div class="dp-range">
+                <div class="dp-range-item high"><span class="dp-range-label">高價 <small>@c.HighNote</small></span><b>@p.High.ToString("N2")</b></div>
+                <div class="dp-range-item fair"><span class="dp-range-label">合理價 <small>@c.FairNote</small></span><b>@p.Fair.ToString("N2")</b></div>
+                <div class="dp-range-item low"><span class="dp-range-label">低價 <small>@c.LowNote</small></span><b>@p.Low.ToString("N2")</b></div>
+            </div>
+            @if (c.ExtraNote != null)
+            {
+                <p class="dp-note">@c.ExtraNote</p>
+            }
+            @if (!RangeLinesAvailable)
+            {
+                <p class="dp-note">目前是還原股價，K 線不畫估價線。</p>
+            }
+        }
+        else
+        {
+            <p class="dp-empty">@c.EmptyText</p>
+        }
+    </section>;
+
     private Task SelectTab(string tab) => ActiveTabChanged.InvokeAsync(tab);
 
-    private Task OnRangeSwitch(ChangeEventArgs e) => ShowRangeLinesChanged.InvokeAsync(e.Value is true);
+    // 開關：打開這一張 = 改畫這一組 (其他張自動關)；關掉 = 不畫任何估價線
+    private Task OnValuationSwitch(string key, ChangeEventArgs e) => ActiveValuationChanged.InvokeAsync(e.Value is true ? key : null);
 
     // 台股配色：漲紅跌綠
     private static string YoyClass(double? yoy) => yoy > 0 ? "up" : yoy < 0 ? "down" : "";

@@ -176,25 +176,33 @@ namespace StockDashboard.Components.Pages
         // K 線下方「個股詳細」面板：切換 tab、股利法估價線開關
         protected void OnDetailTabChanged(string tab) => State.DetailTab = tab;
 
-        protected void OnShowValuationChanged(bool show)
+        protected void OnValuationLinesChanged(string? method)
         {
-            State.ShowValuationLines = show;
+            State.ValuationLines = method;
             if (State.Data != null) _chartNeedsRender = true;
         }
 
         private List<EpsRow> EpsRows => EpsReport.Build(State.Eps);
         private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends);
+        private PeRange? PeRange => PeValuation.Build(State.Eps);
 
-        // 股利法估價線 (高價／合理價／低價，原始股價的價位)：還原股價時價位不同所以不畫；開關關閉或沒有股利資料時不畫
+        // K 線上的估價線 (高價／合理價／低價，原始股價的價位)：一次只畫一組 (State.ValuationLines 選的那一種)；
+        // 還原股價時價位不同所以不畫；沒選或該估價法沒有資料時不畫
         private List<object> ValuationLines()
         {
-            var range = PriceRange;
-            if (!State.ShowValuationLines || State.Adjusted || range == null) return new();
+            if (State.Adjusted) return new();
+            var (high, fair, low) = State.ValuationLines switch
+            {
+                "dividend" when PriceRange is { } r => ((double?)r.High, r.Fair, r.Low),
+                "pe" when PeRange is { } p => (p.High, p.Fair, p.Low),
+                _ => (null, 0, 0)
+            };
+            if (high == null) return new();
             return new List<object>
             {
-                new { kind = "high", price = range.High, text = $"高價 {range.High:0.##}" },
-                new { kind = "fair", price = range.Fair, text = $"合理價 {range.Fair:0.##}" },
-                new { kind = "low", price = range.Low, text = $"低價 {range.Low:0.##}" },
+                new { kind = "high", price = high.Value, text = $"高價 {high.Value:0.##}" },
+                new { kind = "fair", price = fair, text = $"合理價 {fair:0.##}" },
+                new { kind = "low", price = low, text = $"低價 {low:0.##}" },
             };
         }
         private string StockName

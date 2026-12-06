@@ -274,6 +274,35 @@ public class DividendPriceRangeTests
     }
 }
 
+public class PeValuationTests
+{
+    private static StockEpsEntity E(int year, int quarter, double eps) => new() { StockId = "2330", Year = year, Quarter = quarter, Eps = eps };
+
+    [Fact]
+    public void 本益比法_近四季EPS合計乘20_15_10()
+    {
+        // 最新一季 2024 Q2，往前四季 = 2023 Q3、2023 Q4、2024 Q1、2024 Q2；更早的 2023 Q2 不計入
+        var range = PeValuation.Build(new[] { E(2023, 2, 100), E(2023, 3, 8), E(2023, 4, 9), E(2024, 1, 10), E(2024, 2, 13) })!;
+
+        Assert.Equal(40.0, range.TtmEps);
+        Assert.Equal((2023, 3, 2024, 2), (range.FromYear, range.FromQuarter, range.ToYear, range.ToQuarter));
+        Assert.Equal((800.0, 600.0, 400.0), (range.High, range.Fair, range.Low));
+    }
+
+    [Fact]
+    public void 本益比法_跨年四季_缺季或合計非正數回傳null()
+    {
+        var crossYear = PeValuation.Build(new[] { E(2023, 4, 1), E(2024, 1, 2), E(2024, 2, 3), E(2024, 3, 4) })!;
+        Assert.Equal((2023, 4, 2024, 3), (crossYear.FromYear, crossYear.FromQuarter, crossYear.ToYear, crossYear.ToQuarter));
+        Assert.Equal(10.0, crossYear.TtmEps);
+
+        Assert.Null(PeValuation.Build(new[] { E(2024, 1, 2), E(2024, 3, 4), E(2024, 4, 5), E(2025, 1, 6) }));   // 缺 2024 Q2，四季不連續
+        Assert.Null(PeValuation.Build(new[] { E(2024, 1, -5), E(2024, 2, 1), E(2024, 3, 1), E(2024, 4, 1) }));   // 合計 -2：虧損不適用
+        Assert.Null(PeValuation.Build(new[] { E(2024, 1, 5), E(2024, 2, 5), E(2024, 3, 5) }));                   // 只有三季
+        Assert.Null(PeValuation.Build(Array.Empty<StockEpsEntity>()));
+    }
+}
+
 public class EpsReportTests
 {
     private static StockEpsEntity E(int year, int quarter, double eps) => new() { StockId = "2330", Year = year, Quarter = quarter, Eps = eps };
