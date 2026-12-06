@@ -266,6 +266,20 @@ public class DividendPriceRangeTests
     }
 
     [Fact]
+    public void 估價區間_平均年數可選十年_只取最近十年()
+    {
+        // 民國 100~113 年共 14 年，每年現金股利 = 年份 − 99 (1~14)：最近十年 (104~113 年) 是 5~14，平均 9.5；最近五年是 10~14，平均 12
+        var dividends = Enumerable.Range(100, 14).Select(y => D($"{y}年", y - 99)).ToList();
+
+        var ten = DividendReport.BuildPriceRange(dividends, 10)!;
+        Assert.Equal((10, 2015, 2024, 9.5), (ten.Years, ten.FirstYear, ten.LastYear, ten.AvgCash));
+        Assert.Equal((304.0, 190.0, 152.0), (ten.High, ten.Fair, ten.Low));
+
+        var five = DividendReport.BuildPriceRange(dividends, 5)!;
+        Assert.Equal((5, 2020, 12.0), (five.Years, five.FirstYear, five.AvgCash));   // 10~14 平均 12
+    }
+
+    [Fact]
     public void 估價區間_不足五年用現有年數_沒有股利或無法解析回傳null()
     {
         Assert.Equal(3, DividendReport.BuildPriceRange(new[] { D("111年", 1), D("112年", 2), D("113年", 3) })!.Years);

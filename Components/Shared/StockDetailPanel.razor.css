@@ -115,6 +115,37 @@
     color: #78849a;
 }
 
+/* 平均年數 (5／10 年) 切換 */
+.dp-seg {
+    display: inline-flex;
+    border: 1px solid #1e2634;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.dp-seg-btn {
+    padding: 3px 9px;
+    border: none;
+    border-right: 1px solid #1e2634;
+    background-color: #090d14;
+    color: #94a3b8;
+    font-size: 10.5px;
+    cursor: pointer;
+}
+
+    .dp-seg-btn:last-child {
+        border-right: none;
+    }
+
+    .dp-seg-btn:hover {
+        color: #fff;
+    }
+
+    .dp-seg-btn.active {
+        background-color: #2962ff;
+        color: #fff;
+    }
+
 /* K 線高低價線開關 (外觀同除權息小卡的開關) */
 .dp-switch {
     display: inline-flex;

@@ -86,6 +86,11 @@
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }
 
+    // 股利法的平均年數選項 (5、10 年)
+    [Parameter] public int AvgYears { get; set; } = 5;
+    [Parameter] public EventCallback<int> AvgYearsChanged { get; set; }
+    private static readonly int[] AvgYearOptions = { 5, 10 };
+
     // K 線上畫哪一組估價線：null = 不畫、dividend = 股利法、pe = 本益比法 (一次只能一組)
     [Parameter] public string? ActiveValuation { get; set; }
     [Parameter] public EventCallback<string?> ActiveValuationChanged { get; set; }
@@ -102,7 +107,7 @@
         "需要先到「API 資料更新」同步除權除息（FinMind）。",
         Range == null ? null : (Range.High, Range.Fair, Range.Low),
         $"平均股利 × {DividendReport.HighMultiple}", $"平均股利 × {DividendReport.FairMultiple}", $"平均股利 × {DividendReport.LowMultiple}",
-        Range is { Years: < 5 } ? $"股利資料只有 {Range.Years} 年，平均值僅供參考。" : null);
+        Range != null && Range.Years < AvgYears ? $"股利資料只有 {Range.Years} 年（想取 {AvgYears} 年），平均值僅供參考。" : null);
 
     private ValCard PeCardModel => new("pe", "本益比法",
         PeRange == null ? "近四季 EPS 不適用" : $"近四季 EPS 合計 {PeRange.TtmEps:0.00} 元（{PeRange.FromYear} Q{PeRange.FromQuarter}–{PeRange.ToYear} Q{PeRange.ToQuarter}）",
@@ -115,6 +120,16 @@
         <header class="dp-card-head">
             <h3 class="dp-card-title">@c.Title</h3>
             <span class="dp-card-sub">@c.Sub</span>
+            @if (c.Key == "dividend")
+            {
+                <span class="dp-seg" title="股利法取最近幾年的平均年現金股利">
+                    @foreach (int y in AvgYearOptions)
+                    {
+                        int years = y;
+                        <button class="dp-seg-btn @(AvgYears == years ? "active" : "")" @onclick="() => AvgYearsChanged.InvokeAsync(years)">@(years) 年</button>
+                    }
+                </span>
+            }
             <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線，並把價格軸放大到看得到這三條線（一次只能畫一組估價線）" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
                 <input type="checkbox" class="dp-switch-input" checked="@(ActiveValuation == c.Key && RangeLinesAvailable)" disabled="@(!RangeLinesAvailable || c.Prices == null)"
                        @onchange="e => OnValuationSwitch(c.Key, e)" />

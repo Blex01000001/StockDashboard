@@ -176,6 +176,13 @@ namespace StockDashboard.Components.Pages
         // K 線下方「個股詳細」面板：切換 tab、股利法估價線開關
         protected void OnDetailTabChanged(string tab) => State.DetailTab = tab;
 
+        // 股利法改平均年數 (5／10 年)：估價改變，K 線上若正畫著股利法的線就要重畫
+        protected void OnDividendAvgYearsChanged(int years)
+        {
+            State.DividendAvgYears = years;
+            if (State.Data != null && State.ValuationLines == "dividend") _chartNeedsRender = true;
+        }
+
         protected void OnValuationLinesChanged(string? method)
         {
             State.ValuationLines = method;
@@ -183,7 +190,7 @@ namespace StockDashboard.Components.Pages
         }
 
         private List<EpsYearRow> EpsYears => EpsReport.BuildYears(State.Eps);
-        private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends);
+        private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends, State.DividendAvgYears);
         private PeRange? PeRange => PeValuation.Build(State.Eps);
 
         // K 線上的估價線 (高價／合理價／低價，原始股價的價位)：一次只畫一組 (State.ValuationLines 選的那一種)；

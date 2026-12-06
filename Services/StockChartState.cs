@@ -33,6 +33,9 @@ namespace StockDashboard.Services
         public string DetailTab { get; set; } = "dividend";
         public string? ValuationLines { get; set; }
 
+        // 股利法的平均年數 (5 或 10 年；預設 5)
+        public int DividendAvgYears { get; set; } = 5;
+
         // 顯示筆數 (最近 N 根；0 = 全部)，預設一年
         public static readonly (int Value, string Label)[] CountOptions = { (120, "半年"), (250, "一年"), (750, "三年"), (0, "全部") };
         public int CandleCount { get; set; } = 250;
