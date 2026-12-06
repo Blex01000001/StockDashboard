@@ -241,6 +241,11 @@
     background-color: var(--bg-card);
 }
 
+/* 圖表正下方的區塊：與圖表同寬，上緣一條分隔線 */
+.below-area {
+    border-top: 1px solid var(--border-color);
+}
+
 .side-col {
     min-width: 0;
 }

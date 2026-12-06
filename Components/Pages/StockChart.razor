@@ -42,17 +42,6 @@
             <input type="checkbox" checked="@State.ShowEvents" @onchange="OnShowEventsChanged" />
             <span>顯示事件標記</span>
         </label>
-        <span class="bar-anchor">
-            <button class="plain-btn @(_dividendsOpen ? "active" : "")" title="除權息：K 線標記開關，與每年 Q1~Q4 及合計的現金股利、股票股利、殖利率" @onclick="() => _dividendsOpen = !_dividendsOpen">除權息</button>
-            @if (_dividendsOpen)
-            {
-                <div class="pop-backdrop" @onclick="() => _dividendsOpen = false"></div>
-                <div class="popover-box right dividend-pop">
-                    <DividendCard Rows="DividendTable" StockId="@State.TargetStockId.Trim()" StockName="@StockName" ShowMarkers="State.ShowDividends"
-                                  ShowMarkersChanged="OnShowDividendsChanged" />
-                </div>
-            }
-        </span>
     </TopRight>
 
     <PeriodBar>
@@ -71,4 +60,13 @@
             }
         </div>
     </PeriodBar>
+
+    <Below>
+        <StockDetailPanel StockId="@State.TargetStockId.Trim()" StockName="@StockName"
+                          ActiveTab="@State.DetailTab" ActiveTabChanged="OnDetailTabChanged"
+                          DividendRows="DividendTable" ShowMarkers="State.ShowDividends" ShowMarkersChanged="OnShowDividendsChanged"
+                          EpsRows="EpsRows"
+                          Range="PriceRange" PeRange="PeRange" ActiveValuation="@State.ValuationLines" ActiveValuationChanged="OnValuationLinesChanged"
+                          RangeLinesAvailable="!State.Adjusted" />
+    </Below>
 </ChartTerminalSurface>
