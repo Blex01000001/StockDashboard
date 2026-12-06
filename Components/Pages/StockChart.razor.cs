@@ -22,6 +22,8 @@ namespace StockDashboard.Components.Pages
         [Inject] private StockChartState State { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] private IChartEventRepository EventRepository { get; set; } = default!;
+        [Inject] private IStockDividendRepository DividendRepository { get; set; } = default!;
+        [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
 
         // 標題列：最新價與漲跌 (最後一根對前一根的收盤；台股配色漲紅跌綠)
         private StockDataPoint? Last => State.Data?.FullCandles.Count > 0 ? State.Data.FullCandles[^1] : null;
@@ -52,7 +54,11 @@ namespace StockDashboard.Components.Pages
                 return;
             }
             // 從其他頁面切回來時，重畫上次的圖表 (事件可能在「事件標記」頁改過，重新查一次)
-            if (State.Data != null) State.Events = await EventRepository.GetForStocksOrEmptyAsync(new[] { State.TargetStockId.Trim() });
+            if (State.Data != null)
+            {
+                State.Events = await EventRepository.GetForStocksOrEmptyAsync(new[] { State.TargetStockId.Trim() });
+                await LoadDividendsAsync(State.TargetStockId.Trim());
+            }
             _chartNeedsRender = State.Data != null;
         }
 
@@ -129,6 +135,8 @@ namespace StockDashboard.Components.Pages
                 Message = string.Empty;
                 State.Data = data;
                 State.Events = await EventRepository.GetForStocksOrEmptyAsync(new[] { stockId });
+                await LoadDividendsAsync(stockId);
+                _dividendsOpen = false;
                 _chartNeedsRender = true;
             }
             catch (Exception ex)
@@ -139,6 +147,42 @@ namespace StockDashboard.Components.Pages
             {
                 _isLoading = false;
             }
+        }
+
+        // 除權息資訊只是附加顯示：查詢失敗 (例如資料表不存在) 只當作沒有資料，不影響圖表
+        private async Task LoadDividendsAsync(string stockId)
+        {
+            try
+            {
+                State.Dividends = (await DividendRepository.GetByStockIdAsync(stockId)).ToList();
+                State.ExEvents = (await ActionRepository.GetByStockIdAsync(stockId)).ToList();
+            }
+            catch
+            {
+                State.Dividends = new();
+                State.ExEvents = new();
+            }
+        }
+
+        // 開關除權息標記：用已載入的資料重畫
+        protected void OnShowDividendsChanged(ChangeEventArgs e)
+        {
+            State.ShowDividends = e.Value is true;
+            if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        // 除權息歷史表 (工具列的小視窗)
+        private bool _dividendsOpen;
+        private List<DividendYearRow> DividendTable => DividendReport.BuildTable(State.Dividends, State.ExEvents);
+
+        // 圖上的「息／權」標記：標籤例如「息 2.75」「權 0.5」「息 2.75 權 0.5」(元／股)；月線、年線同一根 K 棒內的合併
+        private List<object> DividendMarkers()
+        {
+            if (!State.ShowDividends || State.Data == null || State.Dividends.Count == 0) return new();
+            var data = State.Data;
+            return DividendReport.BuildMarkers(State.Dividends, data.Candles.Select(c => c.Date).ToList(), data.Period)
+                .Select(m => (object)new { date = m.Date, text = string.Join(" ", new[] { m.Cash > 0 ? $"息 {m.Cash:0.##}" : null, m.Stock > 0 ? $"權 {m.Stock:0.##}" : null }.Where(t => t != null)) })
+                .ToList();
         }
 
         // 共用終端元件通知：價格軸、波段測距、缺口標記、缺口門檻改變 → 重畫圖表
@@ -195,7 +239,7 @@ namespace StockDashboard.Components.Pages
                     : null;
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
                     State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers(), gaps, State.Terminal.Tools.RulerOn,
-                    new { axisRight = State.Terminal.AxisRight, draw = new { key = DrawKey, tool = State.Terminal.DrawTool, magnet = State.Terminal.Magnet, locked = State.Terminal.DrawLocked } });
+                    new { axisRight = State.Terminal.AxisRight, dividends = DividendMarkers(), draw = new { key = DrawKey, tool = State.Terminal.DrawTool, magnet = State.Terminal.Magnet, locked = State.Terminal.DrawLocked } });
                 if (!_moduleShared) { _moduleShared = true; StateHasChanged(); }   // 共用終端元件的 Module 參數要等模組載入後才有，通知它更新一次
             }
             catch (JSDisconnectedException)

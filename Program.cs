@@ -50,6 +50,13 @@ builder.Services.AddHttpClient<IStockCorporateActionApiClient, FinMindCorporateA
     client.Timeout = TimeSpan.FromSeconds(60);
 });
 
+// ── 外部 API：FinMind 股利政策表 (除權息資訊：現金／股票股利、所屬季別；匿名使用) ──
+builder.Services.AddHttpClient<IStockDividendApiClient, FinMindDividendApiClient>(client =>
+{
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+
 // ── 外部 API：oilpriceapi.com (Brent 原油；API Key 在設定 OilPrice:ApiKey) ──
 builder.Services.AddHttpClient<IOilPriceApiClient, OilPriceApiClient>(client =>
 {
@@ -75,6 +82,7 @@ builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
 builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
+builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
 
 // ── 商業邏輯層 (Service) ──
 builder.Services.AddScoped<IStockPerformanceService, StockPerformanceService>();

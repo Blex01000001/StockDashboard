@@ -104,6 +104,17 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, ExDate)
             );
 
+            -- 個股股利 (除權息資訊：標記與歷史表用)；一列 = 一次股利決議 (如「111年第3季」)
+            CREATE TABLE IF NOT EXISTS StockDividendPolicy (
+                StockId       TEXT NOT NULL,
+                Period        TEXT NOT NULL,          -- 股利所屬期間原文，例如 111年第3季 (民國年)
+                CashDividend  REAL NOT NULL,          -- 現金股利 (元/股)
+                StockDividend REAL NOT NULL,          -- 股票股利 (元/股，面額 10 元)
+                CashExDate    TEXT NOT NULL,          -- yyyy-MM-dd，除息交易日；沒有為空字串
+                StockExDate   TEXT NOT NULL,          -- yyyy-MM-dd，除權交易日；沒有為空字串
+                PRIMARY KEY (StockId, Period)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

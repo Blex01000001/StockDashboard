@@ -1,0 +1,35 @@
+/* 除權息歷史表 (工具列小視窗)：字體與顏色沿用看盤終端版面的變數 */
+.dividend-pop {
+    min-width: 560px;
+    max-height: 70vh;
+    overflow: auto;
+}
+
+.dividend-table {
+    border-collapse: collapse;
+    font-size: 0.78rem;
+    color: var(--text-main);
+}
+
+    .dividend-table th,
+    .dividend-table td {
+        border: 1px solid var(--border-color);
+        padding: 4px 8px;
+        text-align: left;
+        white-space: nowrap;
+        vertical-align: top;
+    }
+
+    .dividend-table thead th {
+        position: sticky;
+        top: 0;
+        background-color: var(--bg-card);
+    }
+
+    .dividend-table td.total {
+        font-weight: bold;
+    }
+
+    .dividend-table .yield {
+        color: #ffa726;
+    }
