@@ -223,6 +223,89 @@ public class DividendReportTests
     }
 }
 
+public class DividendPriceRangeTests
+{
+    private static StockDividendEntity D(string period, double cash) => new() { StockId = "2330", Period = period, CashDividend = cash };
+
+    [Fact]
+    public void 估價區間_五年平均現金股利乘32_20_16()
+    {
+        // 民國 109~113 年各年全年 10 元 (年配)
+        var dividends = Enumerable.Range(109, 5).Select(y => D($"{y}年", 10)).ToList();
+
+        var range = DividendReport.BuildPriceRange(dividends)!;
+
+        Assert.Equal((5, 2020, 2024, 10.0), (range.Years, range.FirstYear, range.LastYear, range.AvgCash));
+        Assert.Equal((320.0, 200.0, 160.0), (range.High, range.Fair, range.Low));
+    }
+
+    [Fact]
+    public void 估價區間_季配各季加總成全年再平均_只取最近五年()
+    {
+        var dividends = new List<StockDividendEntity> { D("100年", 99) };   // 第 6 年之前：不計入
+        foreach (int y in new[] { 109, 110, 111, 112, 113 })
+            for (int q = 1; q <= 4; q++) dividends.Add(D($"{y}年第{q}季", y == 113 ? 5 : 2));   // 前四年每年 8，最後一年 20
+
+        var range = DividendReport.BuildPriceRange(dividends)!;
+
+        Assert.Equal((8.0 * 4 + 20) / 5, range.AvgCash, 10);
+        Assert.Equal(2020, range.FirstYear);
+    }
+
+    [Fact]
+    public void 估價區間_最新一年季配沒配滿四季不計入_年配的最新一年照算()
+    {
+        var quarterly = new List<StockDividendEntity> { D("112年", 8) };
+        quarterly.Add(D("113年第1季", 2)); quarterly.Add(D("113年第2季", 2));   // 只配兩季：還沒配完
+        var r1 = DividendReport.BuildPriceRange(quarterly)!;
+        Assert.Equal((1, 2023, 8.0), (r1.Years, r1.LastYear, r1.AvgCash));
+
+        var annual = new[] { D("112年", 8), D("113年", 10) };
+        var r2 = DividendReport.BuildPriceRange(annual)!;
+        Assert.Equal((2, 2024, 9.0), (r2.Years, r2.LastYear, r2.AvgCash));
+    }
+
+    [Fact]
+    public void 估價區間_不足五年用現有年數_沒有股利或無法解析回傳null()
+    {
+        Assert.Equal(3, DividendReport.BuildPriceRange(new[] { D("111年", 1), D("112年", 2), D("113年", 3) })!.Years);
+        Assert.Null(DividendReport.BuildPriceRange(Array.Empty<StockDividendEntity>()));
+        Assert.Null(DividendReport.BuildPriceRange(new[] { D("亂碼", 5) }));
+    }
+}
+
+public class EpsReportTests
+{
+    private static StockEpsEntity E(int year, int quarter, double eps) => new() { StockId = "2330", Year = year, Quarter = quarter, Eps = eps };
+
+    [Fact]
+    public void 盈餘表_由新到舊_累計EPS與年增率()
+    {
+        var rows = EpsReport.Build(new[] { E(2023, 1, 8), E(2023, 2, 10), E(2024, 1, 10), E(2024, 2, 9) });
+
+        Assert.Equal(new[] { (2024, 2), (2024, 1), (2023, 2), (2023, 1) }, rows.Select(r => (r.Year, r.Quarter)));
+        var q2 = rows[0];
+        Assert.Equal(19.0, q2.Cumulative);                 // 2024 Q1 + Q2
+        Assert.Equal(-10.0, q2.YoyPct!.Value, 10);          // (9 - 10) / 10
+        Assert.Equal(25.0, rows[1].YoyPct!.Value, 10);      // (10 - 8) / 8
+        Assert.Null(rows[3].YoyPct);                        // 沒有 2022 Q1
+        Assert.Equal(18.0, rows[2].Cumulative);
+    }
+
+    [Fact]
+    public void 盈餘表_前面缺季不算累計_去年同季為0或負值的年增率()
+    {
+        var rows = EpsReport.Build(new[] { E(2023, 1, -2), E(2023, 2, 0), E(2024, 1, 3), E(2024, 2, 1), E(2024, 3, 5) });
+
+        Assert.Equal(new[] { (2024, 3), (2024, 2), (2024, 1), (2023, 2), (2023, 1) }, rows.Select(r => (r.Year, r.Quarter)));
+        Assert.Equal(9.0, rows[0].Cumulative);              // 2024 Q1~Q3 都有
+        Assert.Equal(250.0, rows[2].YoyPct!.Value, 10);     // (3 - (-2)) / |-2| × 100 = +250%：虧轉盈是正成長
+        Assert.Null(rows[1].YoyPct);                        // 去年同季 0：不能除
+        Assert.Null(rows[0].YoyPct);                        // 沒有 2023 Q3
+        Assert.Null(EpsReport.Build(new[] { E(2023, 2, 1), E(2023, 3, 1) }).Last().Cumulative);   // Q1 缺：Q2 累計不算
+    }
+}
+
 public class StockDividendSyncTests : IDisposable
 {
     private readonly TempSqliteDb _db = new();

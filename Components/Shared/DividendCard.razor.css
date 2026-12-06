@@ -1,7 +1,9 @@
 /* 除權息小卡 (使用者提供的版型：深色、等寬數字、年度／季別樹狀表)；顏色為該版型指定的色票 */
 .dc-div-card {
-    width: 550px;
-    max-width: 100%;
+    width: 100%;
+    border: 1px solid #1e2634;
+    border-radius: 6px;
+    overflow: hidden;
     background-color: #0e131b;
     color: #f1f5f9;
     font-size: 12px;

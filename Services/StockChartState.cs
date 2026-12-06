@@ -28,6 +28,10 @@ namespace StockDashboard.Services
         public List<StockDashboard.Models.Entities.StockCorporateActionEntity> ExEvents { get; set; } = new();
         public List<StockDashboard.Models.Entities.StockEpsEntity> Eps { get; set; } = new();   // 單季 EPS (除權息表的 EPS、現金配發率用)
 
+        // K 線下方「個股詳細」面板：目前的 tab (dividend = 股利政策、eps = 盈餘)；股利法估價區間要不要在 K 線上畫高／合理／低價線 (預設關)
+        public string DetailTab { get; set; } = "dividend";
+        public bool ShowValuationLines { get; set; }
+
         // 顯示筆數 (最近 N 根；0 = 全部)，預設一年
         public static readonly (int Value, string Label)[] CountOptions = { (120, "半年"), (250, "一年"), (750, "三年"), (0, "全部") };
         public int CandleCount { get; set; } = 250;

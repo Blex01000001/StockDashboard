@@ -1,0 +1,246 @@
+/* 個股詳細面板：沿用除權息小卡的深色色票 (#0e131b／#131924／#1e2634)；台股配色漲紅 #ef5350、跌綠 #26a69a */
+.dp {
+    padding: 10px 12px 14px;
+    background-color: #0b0d12;
+    color: #f1f5f9;
+    font-size: 12px;
+}
+
+/* 資訊小卡一列：之後本益比法等估價法各加一張 .dp-card */
+.dp-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.dp-card {
+    flex: 1 1 420px;
+    min-width: 0;
+    max-width: 640px;
+    background-color: #0e131b;
+    border: 1px solid #1e2634;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.dp-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    background-color: #131924;
+    border-bottom: 1px solid #1e2634;
+}
+
+.dp-card-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.dp-card-sub {
+    flex: 1;
+    min-width: 0;
+    font-size: 10.5px;
+    color: #78849a;
+}
+
+.dp-range {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dp-range-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-left: 3px solid transparent;
+}
+
+    .dp-range-item + .dp-range-item {
+        border-top: none;
+    }
+
+    .dp-range-item b {
+        font-family: ui-monospace, "JetBrains Mono", monospace;
+        font-size: 18px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .dp-range-item.high { border-left-color: #f06292; }
+    .dp-range-item.high b { color: #f06292; }
+    .dp-range-item.fair { border-left-color: #cfd8dc; }
+    .dp-range-item.fair b { color: #cfd8dc; }
+    .dp-range-item.low { border-left-color: #81c784; }
+    .dp-range-item.low b { color: #81c784; }
+
+.dp-range-label {
+    font-size: 11px;
+    color: #cbd5e1;
+}
+
+    .dp-range-label small {
+        margin-left: 4px;
+        font-size: 9.5px;
+        color: #64748b;
+    }
+
+.dp-note {
+    margin: 0;
+    padding: 6px 12px 8px;
+    font-size: 10.5px;
+    color: #78849a;
+}
+
+.dp-empty {
+    margin: 0;
+    padding: 14px 12px;
+    color: #78849a;
+}
+
+/* K 線高低價線開關 (外觀同除權息小卡的開關) */
+.dp-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid #1e2634;
+    border-radius: 4px;
+    background-color: #090d14;
+    font-size: 10.5px;
+    color: #e5e7eb;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+    .dp-switch:hover {
+        border-color: #475569;
+        color: #fff;
+    }
+
+.dp-switch-input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.dp-switch-track {
+    position: relative;
+    width: 24px;
+    height: 12px;
+    border: 1px solid #30363d;
+    border-radius: 999px;
+    background-color: #080b10;
+    transition: background-color .16s, border-color .16s;
+}
+
+.dp-switch-thumb {
+    position: absolute;
+    top: 1px;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #94a3b8;
+    transition: transform .16s;
+}
+
+.dp-switch-input:checked + .dp-switch-track {
+    background-color: #2962ff;
+    border-color: #2962ff;
+}
+
+    .dp-switch-input:checked + .dp-switch-track .dp-switch-thumb {
+        background-color: #fff;
+        transform: translateX(12px);
+    }
+
+.dp-switch-input:disabled + .dp-switch-track {
+    opacity: .45;
+}
+
+/* tab 列 */
+.dp-tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid #1e2634;
+}
+
+.dp-tab {
+    padding: 7px 16px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: #78849a;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+    .dp-tab:hover {
+        color: #e5e7eb;
+    }
+
+    .dp-tab.active {
+        color: #fff;
+        border-bottom-color: #2962ff;
+        font-weight: 600;
+    }
+
+.dp-body {
+    padding-top: 10px;
+}
+
+/* 盈餘表 */
+.dp-eps-scroll {
+    max-height: 340px;
+    overflow: auto;
+    border: 1px solid #1e2634;
+    border-radius: 6px;
+    background-color: #0e131b;
+}
+
+.dp-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: right;
+}
+
+    .dp-table thead th {
+        position: sticky;
+        top: 0;
+        padding: 6px 12px;
+        background-color: #0b0f17;
+        border-bottom: 1px solid #1e2634;
+        color: #78849a;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .dp-table td {
+        padding: 5px 12px;
+        border-top: 1px solid rgba(30, 38, 52, .75);
+        white-space: nowrap;
+    }
+
+    .dp-table .first {
+        text-align: left;
+    }
+
+    .dp-table td.num {
+        font-family: ui-monospace, "JetBrains Mono", monospace;
+        font-variant-numeric: tabular-nums;
+        color: #cbd5e1;
+    }
+
+        .dp-table td.num.strong {
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .dp-table td.num.up { color: #ef5350; }
+        .dp-table td.num.down { color: #26a69a; }

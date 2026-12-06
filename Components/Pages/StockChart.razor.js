@@ -9,6 +9,7 @@ const { UP, DOWN, MA_LINES, SUB_CHARTS, buildStackedOption, stackedHeight, subRo
 
 // 版面 (像素)：K 線區高度固定，每多一個附圖，圖表就增高 subLegend + subHeight + subPad (費半列加高，見 candle-chart.js 的 heightScale)
 const DIVIDEND_COLOR = '#4dd0e1';   // 除權息標記 (青色)
+const VALUATION_COLORS = { high: '#f06292', fair: '#cfd8dc', low: '#81c784' };   // 股利法估價線 (與 StockDetailPanel.razor.css 的小卡顏色一致)
 
 const LAYOUT = {
     top: 60,           // 標題與均線圖例
@@ -172,7 +173,7 @@ function showEventTip(dom, byDate, date) {
 // dotNetRef：頁面的 DotNetObjectReference (拖曳標題列重排附圖時回呼 OnSubChartMoved)
 // events：事件標記 (已對齊到這張圖的交易日)，不顯示時傳空陣列
 // gaps：尚未回補的跳空缺口 [{ date, isUp, bottom, top }] (null = 不顯示)；rulerOn：是否開啟區間測距 (頁面要有 [JSInvokable] MeasureRange)
-// view：加權指數頁的看盤終端用 { axisRight: 價格軸移到右側, dividends: 除權息標記 [{ date, text }] (技術圖表頁；不顯示傳空陣列), draw: { tool, magnet, locked } 繪圖工具 }；沒給 = 原本的版面
+// view：加權指數頁的看盤終端用 { axisRight: 價格軸移到右側, dividends: 除權息標記 [{ date, text }] (技術圖表頁；不顯示傳空陣列), valuation: 股利法估價線 [{ kind: high|fair|low, price, text }] (技術圖表頁；不畫傳空陣列), draw: { tool, magnet, locked } 繪圖工具 }；沒給 = 原本的版面
 export function renderStockChart(containerId, stockLabel, candles, visibleMas, subCharts, settings, focusDate, dotNetRef, events, gaps, rulerOn, view) {
     const dom = document.getElementById(containerId);
     if (!dom) return;
@@ -203,7 +204,13 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
 
     // 主圖上的垂直虛線：型態成立日 (黃) + 事件標記 (橘黃)
     const focusLines = focusDate && candles.some(c => c.date === focusDate) ? [{ xAxis: focusDate }] : [];
-    const markLines = [...focusLines, ...eventMarkLineData(events)];
+    // 股利法估價線：高價／合理價／低價三條水平虛線，標籤靠右貼在線上方
+    const valuationLines = (view?.valuation || []).map(v => ({
+        yAxis: v.price,
+        lineStyle: { color: VALUATION_COLORS[v.kind], type: 'dashed', width: 1 },
+        label: { show: true, formatter: v.text, position: 'insideEndTop', color: VALUATION_COLORS[v.kind], fontSize: 10 }
+    }));
+    const markLines = [...focusLines, ...eventMarkLineData(events), ...valuationLines];
     const eventsByDate = groupEventsByDate(events);
     // 除權息標記：該日 K 棒最高點上方的小圓點與「息 2.75」「權 0.5」標籤 (青色，與事件的橘黃、型態的黃色區別)
     const high = new Map(candles.map(c => [c.date, c.high]));
@@ -260,7 +267,7 @@ export function renderStockChart(containerId, stockLabel, candles, visibleMas, s
         chart.setOption({ graphic: Object.entries(texts).map(([id, text]) => ({ id, type: 'text', style: { text, rich } })) });
     };
     chart.setOption(option, true);
-    bindEventLabelLayout(chart, events || [], 'main-candles', lanes => [...focusLines, ...eventMarkLineData(events, lanes)]);   // 日期相近的標籤往下錯開
+    bindEventLabelLayout(chart, events || [], 'main-candles', lanes => [...focusLines, ...eventMarkLineData(events, lanes), ...valuationLines]);   // 日期相近的標籤往下錯開
     showInfo(defaultIndex);
     chart.off('updateAxisPointer');
     chart.off('globalout');

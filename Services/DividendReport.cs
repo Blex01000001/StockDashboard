@@ -12,6 +12,12 @@ namespace StockDashboard.Services
     /// <summary>歷史表的一年：Quarterly = 有依季別發放 (季配，可展開 Quarters，由 Q4 到 Q1)；否則 (年配、半年配) 只有合計</summary>
     public record DividendYearRow(int Year, bool Quarterly, DividendLine Total, IReadOnlyList<DividendLine> Quarters);
 
+    /// <summary>
+    /// 股利法估價區間：AvgCash = 近 Years 年 (所屬年度 FirstYear~LastYear) 的平均年現金股利 (元／股)；
+    /// High／Fair／Low = AvgCash × 32／20／16 (等於殖利率 3.125%／5%／6.25% 的價位)
+    /// </summary>
+    public record DividendPriceRange(int Years, int FirstYear, int LastYear, double AvgCash, double High, double Fair, double Low);
+
     /// <summary>K 線上的除權息標記：Date = 對齊到圖上那根 K 棒的日期；Cash／Stock = 該根 K 棒內除息／除權的金額 (元／股)</summary>
     public record DividendMarker(string Date, double Cash, double Stock);
 
@@ -84,6 +90,33 @@ namespace StockDashboard.Services
             }
             double? payout = eps is > 0 && cash > 0 ? cash / eps * 100 : null;
             return new DividendLine(label, exDate, pre0, eps, cash, stock, payout, yield);
+        }
+
+        public const double HighMultiple = 32, FairMultiple = 20, LowMultiple = 16;
+
+        /// <summary>
+        /// 股利法估價：取最近 years 個「有股利的所屬年度」，每年現金股利加總後平均，再乘 32 (高價)、20 (合理價)、16 (低價)。
+        /// 最新那一年若是季配但還沒配滿四季 (尚未發完) 就不計入，避免拉低平均；只有股票股利的年度現金股利為 0，仍計入。
+        /// 沒有任何可用年度回傳 null；不足 years 年時用現有的年數 (Years 欄位會告知)。
+        /// </summary>
+        public static DividendPriceRange? BuildPriceRange(IEnumerable<StockDividendEntity> dividends, int years = 5)
+        {
+            var parsed = dividends
+                .Select(d => (Dividend: d, Period: ParsePeriod(d.Period)))
+                .Where(x => x.Period != null)
+                .Select(x => (x.Dividend, Year: x.Period!.Value.Year, Quarter: x.Period.Value.Quarter))
+                .ToList();
+            var perYear = parsed.GroupBy(x => x.Year).OrderByDescending(g => g.Key)
+                .Select(g => (Year: g.Key, Cash: g.Sum(x => x.Dividend.CashDividend),
+                              Incomplete: g.Any(x => x.Quarter != null) && g.Where(x => x.Quarter != null).Select(x => x.Quarter).Distinct().Count() < 4))
+                .ToList();
+            if (perYear.Count > 0 && perYear[0].Incomplete) perYear.RemoveAt(0);   // 最新一年還沒配完
+            var used = perYear.Take(years).ToList();
+            if (used.Count == 0) return null;
+
+            double avg = used.Average(y => y.Cash);
+            return new DividendPriceRange(used.Count, used.Min(y => y.Year), used.Max(y => y.Year), avg,
+                Math.Round(avg * HighMultiple, 2), Math.Round(avg * FairMultiple, 2), Math.Round(avg * LowMultiple, 2));
         }
 
         /// <summary>

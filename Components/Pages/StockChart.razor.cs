@@ -137,7 +137,6 @@ namespace StockDashboard.Components.Pages
                 State.Data = data;
                 State.Events = await EventRepository.GetForStocksOrEmptyAsync(new[] { stockId });
                 await LoadDividendsAsync(stockId);
-                _dividendsOpen = false;
                 _chartNeedsRender = true;
             }
             catch (Exception ex)
@@ -174,8 +173,30 @@ namespace StockDashboard.Components.Pages
             if (State.Data != null) _chartNeedsRender = true;
         }
 
-        // 除權息歷史表 (工具列的小視窗)
-        private bool _dividendsOpen;
+        // K 線下方「個股詳細」面板：切換 tab、股利法估價線開關
+        protected void OnDetailTabChanged(string tab) => State.DetailTab = tab;
+
+        protected void OnShowValuationChanged(bool show)
+        {
+            State.ShowValuationLines = show;
+            if (State.Data != null) _chartNeedsRender = true;
+        }
+
+        private List<EpsRow> EpsRows => EpsReport.Build(State.Eps);
+        private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends);
+
+        // 股利法估價線 (高價／合理價／低價，原始股價的價位)：還原股價時價位不同所以不畫；開關關閉或沒有股利資料時不畫
+        private List<object> ValuationLines()
+        {
+            var range = PriceRange;
+            if (!State.ShowValuationLines || State.Adjusted || range == null) return new();
+            return new List<object>
+            {
+                new { kind = "high", price = range.High, text = $"高價 {range.High:0.##}" },
+                new { kind = "fair", price = range.Fair, text = $"合理價 {range.Fair:0.##}" },
+                new { kind = "low", price = range.Low, text = $"低價 {range.Low:0.##}" },
+            };
+        }
         private string StockName
         {
             get
@@ -255,7 +276,7 @@ namespace StockDashboard.Components.Pages
                     : null;
                 await _jsModule.InvokeVoidAsync("renderStockChart", ContainerId, State.Data.Label, State.Data.Candles,
                     State.Display.VisibleMaNames, State.Display.OrderedSubCharts, State.Display.Indicators, State.FocusDate, _selfRef ??= DotNetObjectReference.Create(this), EventMarkers(), gaps, State.Terminal.Tools.RulerOn,
-                    new { axisRight = State.Terminal.AxisRight, dividends = DividendMarkers(), draw = new { key = DrawKey, tool = State.Terminal.DrawTool, magnet = State.Terminal.Magnet, locked = State.Terminal.DrawLocked } });
+                    new { axisRight = State.Terminal.AxisRight, dividends = DividendMarkers(), valuation = ValuationLines(), draw = new { key = DrawKey, tool = State.Terminal.DrawTool, magnet = State.Terminal.Magnet, locked = State.Terminal.DrawLocked } });
                 if (!_moduleShared) { _moduleShared = true; StateHasChanged(); }   // 共用終端元件的 Module 參數要等模組載入後才有，通知它更新一次
             }
             catch (JSDisconnectedException)

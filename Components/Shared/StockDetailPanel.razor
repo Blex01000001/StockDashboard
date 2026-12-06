@@ -1,0 +1,109 @@
+@using StockDashboard.Services
+@* 個股詳細 (技術圖表 K 線正下方；使用者指定)：
+   ① 資訊小卡一列 (目前只有「股利法」估價區間；之後本益比法等估價法各加一張小卡到 .dp-cards 裡)，
+      小卡可切換是否在 K 線上畫高價／合理價／低價線段
+   ② tab：股利政策 (除權息歷史表 DividendCard)、盈餘 (單季 EPS、累計 EPS、年增率) *@
+<div class="dp">
+    <div class="dp-cards">
+        <section class="dp-card">
+            <header class="dp-card-head">
+                <h3 class="dp-card-title">股利法</h3>
+                <span class="dp-card-sub">@(Range == null ? "尚無股利資料" : $"近 {Range.Years} 年平均現金股利 {Range.AvgCash:0.00} 元（{Range.FirstYear}{(Range.FirstYear == Range.LastYear ? "" : "–" + Range.LastYear)}）")</span>
+                <label class="dp-switch" title="@(RangeLinesAvailable ? "在 K 線上畫出高價、合理價、低價三條水平線" : "還原股價與估價的價位不同，只在原始價格 (日／月／年) 畫線")">
+                    <input type="checkbox" class="dp-switch-input" checked="@(ShowRangeLines && RangeLinesAvailable)" disabled="@(!RangeLinesAvailable || Range == null)" @onchange="OnRangeSwitch" />
+                    <span class="dp-switch-track"><span class="dp-switch-thumb"></span></span>
+                    <span>在 K 線顯示高低價線</span>
+                </label>
+            </header>
+            @if (Range == null)
+            {
+                <p class="dp-empty">需要先到「API 資料更新」同步除權除息（FinMind）。</p>
+            }
+            else
+            {
+                <div class="dp-range">
+                    <div class="dp-range-item high"><span class="dp-range-label">高價 <small>平均股利 × @DividendReport.HighMultiple</small></span><b>@Range.High.ToString("N2")</b></div>
+                    <div class="dp-range-item fair"><span class="dp-range-label">合理價 <small>平均股利 × @DividendReport.FairMultiple</small></span><b>@Range.Fair.ToString("N2")</b></div>
+                    <div class="dp-range-item low"><span class="dp-range-label">低價 <small>平均股利 × @DividendReport.LowMultiple</small></span><b>@Range.Low.ToString("N2")</b></div>
+                </div>
+                @if (Range.Years < 5)
+                {
+                    <p class="dp-note">股利資料只有 @Range.Years 年，平均值僅供參考。</p>
+                }
+                @if (!RangeLinesAvailable)
+                {
+                    <p class="dp-note">目前是還原股價，K 線不畫估價線。</p>
+                }
+            }
+        </section>
+    </div>
+
+    <div class="dp-tabs" role="tablist">
+        <button class="dp-tab @(ActiveTab == "dividend" ? "active" : "")" role="tab" @onclick='() => SelectTab("dividend")'>股利政策</button>
+        <button class="dp-tab @(ActiveTab == "eps" ? "active" : "")" role="tab" @onclick='() => SelectTab("eps")'>盈餘</button>
+    </div>
+
+    <div class="dp-body">
+        @if (ActiveTab == "eps")
+        {
+            @if (EpsRows.Count == 0)
+            {
+                <p class="dp-empty">尚無盈餘資料。請到「API 資料更新」按「除權除息同步」（FinMind；會一併取得單季 EPS）。</p>
+            }
+            else
+            {
+                <div class="dp-eps-scroll">
+                    <table class="dp-table">
+                        <thead>
+                            <tr><th class="first">季別</th><th>單季 EPS</th><th>累計 EPS</th><th>年增率</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in EpsRows)
+                            {
+                                <tr>
+                                    <td class="first"><b>@r.Year</b> Q@(r.Quarter)</td>
+                                    <td class="num strong">@r.Eps.ToString("0.00")</td>
+                                    <td class="num">@(r.Cumulative is { } c ? c.ToString("0.00") : "—")</td>
+                                    <td class="num @YoyClass(r.YoyPct)">@(r.YoyPct is { } y ? $"{(y > 0 ? "+" : "")}{y:0.0}%" : "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="dp-note">單季 EPS 取自財報；累計 EPS = 當年 Q1 到本季加總（前面缺季不算）；年增率 = 單季對去年同季（去年同季為負時以絕對值為分母）。漲紅跌綠。</p>
+            }
+        }
+        else
+        {
+            <DividendCard Rows="DividendRows" StockId="@StockId" StockName="@StockName" ShowMarkers="ShowMarkers" ShowMarkersChanged="ShowMarkersChanged" />
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string StockId { get; set; } = string.Empty;
+    [Parameter] public string StockName { get; set; } = string.Empty;
+
+    [Parameter] public string ActiveTab { get; set; } = "dividend";
+    [Parameter] public EventCallback<string> ActiveTabChanged { get; set; }
+
+    [Parameter] public List<DividendYearRow> DividendRows { get; set; } = new();
+    [Parameter] public bool ShowMarkers { get; set; }
+    [Parameter] public EventCallback<bool> ShowMarkersChanged { get; set; }
+
+    [Parameter] public List<EpsRow> EpsRows { get; set; } = new();
+
+    [Parameter] public DividendPriceRange? Range { get; set; }
+    [Parameter] public bool ShowRangeLines { get; set; }
+    [Parameter] public EventCallback<bool> ShowRangeLinesChanged { get; set; }
+
+    // 還原股價時價位不同，不畫估價線
+    [Parameter] public bool RangeLinesAvailable { get; set; } = true;
+
+    private Task SelectTab(string tab) => ActiveTabChanged.InvokeAsync(tab);
+
+    private Task OnRangeSwitch(ChangeEventArgs e) => ShowRangeLinesChanged.InvokeAsync(e.Value is true);
+
+    // 台股配色：漲紅跌綠
+    private static string YoyClass(double? yoy) => yoy > 0 ? "up" : yoy < 0 ? "down" : "";
+}

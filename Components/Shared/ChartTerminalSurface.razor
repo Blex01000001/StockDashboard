@@ -5,7 +5,7 @@
    ② 左側繪圖工具欄 ③ 中央 K 線與附圖 (價格軸在右側) ④ 右側控制抽屜 (主圖均線、附圖與總經指標、分析與模擬工具)
    工具欄、抽屜的操作 (選工具、磁鐵、鎖定、刪除、重置視圖、全螢幕) 直接呼叫頁面的繪圖 JS 模組 (Module，StockChart.razor.js)；
    需要重畫圖表 (價格軸、測距、缺口、指標) 時用 OnChartChanged / OnDisplayChanged 通知頁面 *@
-<ChartPageShell ChartId="@ChartId" Message="@Message" Terminal="true" ShowSide="State.ShowDock">
+<ChartPageShell ChartId="@ChartId" Message="@Message" Terminal="true" ShowSide="State.ShowDock" Below="Below">
     <Header>
         <div class="top-bar">
             @TopBar
@@ -162,6 +162,9 @@
     // 第一層工具列：左邊 (標的、報價、資料同步)、右邊 (歷史區間、事件標記、重新載入)；「顯示設定」由本元件接在最後
     [Parameter] public RenderFragment? TopBar { get; set; }
     [Parameter] public RenderFragment? TopRight { get; set; }
+
+    // 圖表正下方的區塊 (技術圖表頁的個股詳細)
+    [Parameter] public RenderFragment? Below { get; set; }
 
     // 第二層工具列最左邊：K 棒週期按鈕 (各頁不同)
     [Parameter] public RenderFragment? PeriodBar { get; set; }
