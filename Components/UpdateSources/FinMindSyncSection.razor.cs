@@ -184,7 +184,7 @@ namespace StockDashboard.Components.UpdateSources
                 var result = await ActionSync.SyncAsync(stockIds, progress, _actionCts.Token);
                 await LoadActionSummaryAsync();
 
-                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔、寫入 {result.RowsWritten} 筆除權息、{result.DividendRowsWritten} 筆股利（{result.StocksWithoutEvents} 檔沒有除權息資料），向 FinMind 請求 {result.Requests} 次。";
+                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔、寫入 {result.RowsWritten} 筆除權息、{result.DividendRowsWritten} 筆股利、{result.EpsRowsWritten} 筆 EPS（{result.StocksWithoutEvents} 檔沒有除權息資料），向 FinMind 請求 {result.Requests} 次。";
                 if (result.Error != null)
                 {
                     string retry = result.Blocked ? "" : "已完成的股票都已存入，稍後再按一次同步即可。";

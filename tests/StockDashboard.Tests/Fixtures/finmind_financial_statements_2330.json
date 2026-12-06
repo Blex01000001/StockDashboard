@@ -1,0 +1,55 @@
+{
+  "msg": "success",
+  "status": 200,
+  "data": [
+    {
+      "date": "2023-03-31",
+      "stock_id": "2330",
+      "type": "Revenue",
+      "value": 508632973000.0,
+      "origin_name": "營業收入"
+    },
+    {
+      "date": "2023-03-31",
+      "stock_id": "2330",
+      "type": "EPS",
+      "value": 7.98,
+      "origin_name": "基本每股盈餘"
+    },
+    {
+      "date": "2023-06-30",
+      "stock_id": "2330",
+      "type": "Revenue",
+      "value": 480841254000.0,
+      "origin_name": "營業收入"
+    },
+    {
+      "date": "2023-06-30",
+      "stock_id": "2330",
+      "type": "EPS",
+      "value": 7.01,
+      "origin_name": "基本每股盈餘"
+    },
+    {
+      "date": "2023-09-30",
+      "stock_id": "2330",
+      "type": "EPS",
+      "value": 8.14,
+      "origin_name": "基本每股盈餘"
+    },
+    {
+      "date": "2023-12-31",
+      "stock_id": "2330",
+      "type": "EPS",
+      "value": 9.21,
+      "origin_name": "基本每股盈餘"
+    },
+    {
+      "date": "2024-03-31",
+      "stock_id": "2330",
+      "type": "EPS",
+      "value": 8.7,
+      "origin_name": "基本每股盈餘"
+    }
+  ]
+}

@@ -55,6 +55,51 @@ public class FinMindDividendApiTests
     }
 }
 
+public class FinMindEpsApiTests
+{
+    [Fact]
+    public async Task 解析FinMind綜合損益表_只取EPS_季底月份對應季別()
+    {
+        var handler = FakeHttpHandler.Always(Fixtures.Read("finmind_financial_statements_2330.json"));
+        var client = new FinMindEpsApiClient(new HttpClient(handler), null, () => new DateTime(2026, 11, 7));
+
+        var rows = await client.GetEpsAsync("2330");
+
+        Assert.Equal(new[] { (2023, 1), (2023, 2), (2023, 3), (2023, 4), (2024, 1) }, rows.Select(r => (r.Year, r.Quarter)));
+        Assert.Equal(new[] { 7.98, 7.01, 8.14, 9.21, 8.7 }, rows.Select(r => r.Eps));   // Revenue 等其他科目不會混進來
+        Assert.All(rows, r => Assert.Equal("2330", r.StockId));
+
+        var url = handler.Requests.Single().ToString();
+        Assert.Contains("dataset=TaiwanStockFinancialStatements", url);
+        Assert.Contains("data_id=2330", url);
+        Assert.Contains("end_date=2026-11-07", url);
+    }
+
+    [Fact]
+    public void 解析_非季底月份_缺值_同一季以最後一筆為準()
+    {
+        var json = """
+            {"msg":"success","status":200,"data":[
+              {"date":"2023-05-15","type":"EPS","value":1.0},
+              {"date":"2023-06-30","type":"EPS"},
+              {"date":"2023-06-30","type":"EPS","value":"x"},
+              {"date":"2023-06-30","type":"EPS","value":2.0},
+              {"date":"2023-06-30","type":"EPS","value":3.5},
+              {"date":"bad","type":"EPS","value":4.0}
+            ]}
+            """;
+        var row = Assert.Single(FinMindEpsApiClient.Parse("1101", FinMindApiClient.ParseResponse(json, 200)));
+        Assert.Equal((2023, 2, 3.5), (row.Year, row.Quarter, row.Eps));
+    }
+
+    [Fact]
+    public async Task 封鎖時丟FinMindBlockedException()
+    {
+        var handler = FakeHttpHandler.Always(Fixtures.Read("finmind_ip_banned.json"), status: System.Net.HttpStatusCode.Forbidden);
+        await Assert.ThrowsAsync<FinMindBlockedException>(() => new FinMindEpsApiClient(new HttpClient(handler)).GetEpsAsync("2330"));
+    }
+}
+
 public class DividendReportTests
 {
     private static StockDividendEntity D(string period, double cash, string cashEx, double stock = 0, string stockEx = "") =>
@@ -236,6 +281,32 @@ public class StockDividendSyncTests : IDisposable
         Assert.Equal(0, result.StocksDone);
         Assert.Equal(new[] { "2330" }, dividendApi.Requested);
         Assert.Single(await repo.GetByStockIdAsync("2330"));
+    }
+
+    private sealed class FakeEpsApi : IStockEpsApiClient
+    {
+        public Task<List<StockEpsEntity>> GetEpsAsync(string stockId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new List<StockEpsEntity>
+            {
+                new() { StockId = "ignored", Year = 2023, Quarter = 1, Eps = 7.98 },
+                new() { StockId = "ignored", Year = 2023, Quarter = 9, Eps = 1 },   // 季別不合理：不寫入
+            });
+    }
+
+    [Fact]
+    public async Task 同步_三個來源_每檔三個請求_EPS只寫入合理季別()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var epsRepo = new StockEpsRepository(_db.Configuration);
+
+        var result = await new StockCorporateActionSyncService(new FakeActionApi(), new StockCorporateActionRepository(_db.Configuration), 0,
+                new FakeDividendApi(), new StockDividendRepository(_db.Configuration), new FakeEpsApi(), epsRepo)
+            .SyncAsync(new[] { "2330" }, null, CancellationToken.None);
+
+        Assert.Null(result.Error);
+        Assert.Equal((1, 3, 1), (result.StocksDone, result.Requests, result.EpsRowsWritten));
+        var row = Assert.Single(await epsRepo.GetByStockIdAsync("2330"));
+        Assert.Equal(("2330", 2023, 1, 7.98), (row.StockId, row.Year, row.Quarter, row.Eps));
     }
 
     [Fact]

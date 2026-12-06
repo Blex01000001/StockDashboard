@@ -24,6 +24,7 @@ namespace StockDashboard.Components.Pages
         [Inject] private IChartEventRepository EventRepository { get; set; } = default!;
         [Inject] private IStockDividendRepository DividendRepository { get; set; } = default!;
         [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
+        [Inject] private IStockEpsRepository EpsRepository { get; set; } = default!;
 
         // 標題列：最新價與漲跌 (最後一根對前一根的收盤；台股配色漲紅跌綠)
         private StockDataPoint? Last => State.Data?.FullCandles.Count > 0 ? State.Data.FullCandles[^1] : null;
@@ -156,11 +157,13 @@ namespace StockDashboard.Components.Pages
             {
                 State.Dividends = (await DividendRepository.GetByStockIdAsync(stockId)).ToList();
                 State.ExEvents = (await ActionRepository.GetByStockIdAsync(stockId)).ToList();
+                State.Eps = (await EpsRepository.GetByStockIdAsync(stockId)).ToList();
             }
             catch
             {
                 State.Dividends = new();
                 State.ExEvents = new();
+                State.Eps = new();
             }
         }
 
@@ -185,7 +188,8 @@ namespace StockDashboard.Components.Pages
                 return paren >= 0 ? name[..paren] : name;
             }
         }
-        private List<DividendYearRow> DividendTable => DividendReport.BuildTable(State.Dividends, State.ExEvents);
+        private List<DividendYearRow> DividendTable => DividendReport.BuildTable(State.Dividends, State.ExEvents,
+            State.Eps.ToDictionary(e => (e.Year, e.Quarter), e => e.Eps));
 
         // 圖上的「息／權」標記：標籤例如「息 2.75」「權 0.5」「息 2.75 權 0.5」(元／股)；月線、年線同一根 K 棒內的合併
         private List<object> DividendMarkers()
