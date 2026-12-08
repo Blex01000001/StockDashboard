@@ -37,12 +37,18 @@ namespace StockDashboard.Services
         public List<StockDashboard.Models.Entities.StockEpsEntity> Eps { get; set; } = new();   // 單季 EPS (除權息表的 EPS、現金配發率用)
 
         // K 線下方「個股詳細」面板：目前的 tab (dividend = 股利政策、eps = 盈餘)；
-        // K 線上畫哪一組估價線 (高／合理／低價)：null = 不畫、dividend = 股利法、pe = 本益比法 (一次只能畫一組；預設不畫)
+        // K 線上畫哪一組估價線 (高／合理／低價)：null = 不畫、dividend = 股利法、pe = 本益比法、peHist = 歷史本益比區間法、yieldHist = 歷史殖利率區間法 (一次只能畫一組；預設不畫)
         public string DetailTab { get; set; } = "dividend";
         public string? ValuationLines { get; set; }
 
-        // 股利法的平均年數 (5 或 10 年；預設 5)
+        // 股利法的平均年數 (5 或 10 年；預設 5)；歷史殖利率區間法的回看年數與平均股利年數也用這個
         public int DividendAvgYears { get; set; } = 5;
+
+        // 歷史本益比區間法的回看年數 (5 或 10 年；預設 5)
+        public int PeHistoryYears { get; set; } = 5;
+
+        // 歷史區間法用的原始 (未還原) 日收盤價，由舊到新；載入圖表時查詢 (近 11 年)
+        public List<(string Date, double Close)> RawCloses { get; set; } = new();
 
         // 顯示筆數 (最近 N 根；0 = 全部)，預設一年
         public static readonly (int Value, string Label)[] CountOptions = { (120, "半年"), (250, "一年"), (750, "三年"), (0, "全部") };
