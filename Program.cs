@@ -110,6 +110,7 @@ builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();
+builder.Services.AddScoped<IDividendArbitrageService, DividendArbitrageService>();
 
 // 機器學習：特徵匯出 (C#)、Python 訓練介面 (Streamlit，ml/)、ONNX 模型打分與回測訊號
 builder.Services.AddSingleton<MlPaths>();

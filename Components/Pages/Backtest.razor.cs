@@ -18,10 +18,12 @@ namespace StockDashboard.Components.Pages
         protected static readonly (ExitReason Reason, string Text)[] ExitLabels =
         {
             (ExitReason.Time, "持有滿天數"), (ExitReason.StopLoss, "停損"), (ExitReason.TakeProfit, "停利"),
-            (ExitReason.TrailingStop, "移動停損"), (ExitReason.Opposite, "反向型態"), (ExitReason.Open, "未平倉")
+            (ExitReason.TrailingStop, "移動停損"), (ExitReason.Opposite, "反向型態"), (ExitReason.Open, "未平倉"),
+            (ExitReason.PriceTarget, "達賣出倍數"), (ExitReason.BeforeExDividend, "除息前賣出")
         };
 
         [Inject] private IBacktestService BacktestService { get; set; } = default!;
+        [Inject] private IDividendArbitrageService DividendService { get; set; } = default!;
         [Inject] private IScanRequestBuilder ScanRequestBuilder { get; set; } = default!;
         [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] private IModelCatalog ModelCatalog { get; set; } = default!;
@@ -114,19 +116,19 @@ namespace StockDashboard.Components.Pages
         // ── 回測 ──
 
         // 輸入框 → BacktestRules；有誤回傳錯誤訊息
-        private bool TryGetRules(out BacktestRules rules, out string error)
+        private bool TryGetRules(out BacktestRules rules, out string error, bool requireExit = true)
         {
             rules = new BacktestRules();
             error = string.Empty;
-            if (!State.HoldEnabled && !State.StopLossEnabled && !State.TakeProfitEnabled && !State.TrailingEnabled && !State.ExitOnOpposite)
+            if (requireExit && !State.HoldEnabled && !State.StopLossEnabled && !State.TakeProfitEnabled && !State.TrailingEnabled && !State.ExitOnOpposite)
             {
                 error = "請至少啟用一個出場條件（持有天數、停損、停利、移動停損、反向型態），否則永遠不會出場。";
                 return false;
             }
 
-            // 出場條件：勾選的才生效，符合任一個就出場；至少要啟用一個，否則永遠不會出場
+            // 出場條件：勾選的才生效，符合任一個就出場；至少要啟用一個，否則永遠不會出場 (股利套利不用這些，略過)
             rules.HoldDays = null;
-            if (State.HoldEnabled)
+            if (requireExit && State.HoldEnabled)
             {
                 if (!int.TryParse(State.HoldDays?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int hold) || hold < 1 || hold > PatternScanService.MaxHorizon)
                 {
@@ -137,14 +139,14 @@ namespace StockDashboard.Components.Pages
             }
 
             double? stop = null, target = null, trailing = null;
-            if (State.StopLossEnabled && !TryPercent(State.StopLossPct, "停損", out stop, out error)) return false;
-            if (State.TakeProfitEnabled && !TryPercent(State.TakeProfitPct, "停利", out target, out error)) return false;
-            if (State.TrailingEnabled && !TryPercent(State.TrailingStopPct, "移動停損", out trailing, out error)) return false;
+            if (requireExit && State.StopLossEnabled && !TryPercent(State.StopLossPct, "停損", out stop, out error)) return false;
+            if (requireExit && State.TakeProfitEnabled && !TryPercent(State.TakeProfitPct, "停利", out target, out error)) return false;
+            if (requireExit && State.TrailingEnabled && !TryPercent(State.TrailingStopPct, "移動停損", out trailing, out error)) return false;
             if (stop >= 100 || trailing >= 100) { error = "停損與移動停損必須小於 100%。"; return false; }
             rules.StopLossPct = stop;
             rules.TakeProfitPct = target;
             rules.TrailingStopPct = trailing;
-            rules.ExitOnOpposite = State.ExitOnOpposite;
+            rules.ExitOnOpposite = requireExit && State.ExitOnOpposite;
 
             if (!double.TryParse(State.FeeDiscountText?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double discount) || discount < 0 || discount > 10)
             {
@@ -174,6 +176,23 @@ namespace StockDashboard.Components.Pages
                 }
                 rules.Capital = new CapitalRules { InitialCapital = capital, PositionPct = pct, MaxPositions = max, LotSize = State.LotMode == "lot" ? 1000 : 1 };
             }
+            return true;
+        }
+
+        // 股利套利設定 (買進倍數 < 賣出倍數；提早天數 0 ~ 60)
+        private bool TryGetDividendOptions(out DividendArbitrageOptions options, out string error)
+        {
+            options = new DividendArbitrageOptions();
+            error = string.Empty;
+            if (!double.TryParse(State.DivBuyMultiple?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double buy) || buy <= 0)
+            { error = "買進倍數請輸入大於 0 的數字（例如 22）。"; return false; }
+            if (!double.TryParse(State.DivSellMultiple?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double sell) || sell <= buy)
+            { error = "賣出倍數請輸入大於買進倍數的數字（例如 30）。"; return false; }
+            if (!int.TryParse(State.DivEarlyDays?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int early) || early < 0 || early > 60)
+            { error = "提早賣出天數請輸入 0 ~ 60 的整數。"; return false; }
+            options.BuyMultiple = buy;
+            options.SellMultiple = sell;
+            options.EarlyDays = early;
             return true;
         }
 
@@ -229,9 +248,15 @@ namespace StockDashboard.Components.Pages
         protected async Task RunAsync()
         {
             if (IsRunning) return;
-            if (!TryGetRules(out var rules, out string error)) { State.Message = error; return; }
+            bool dividend = State.Strategy == "dividend";
+            string error = string.Empty;
+            DividendArbitrageOptions? divOptions = null;
+            if (dividend && !TryGetDividendOptions(out divOptions, out error)) { State.Message = error; return; }
+            // 股利套利有自己的進出場，不需要型態回測的出場條件 (成本、資金模擬、樣本切分仍沿用)
+            if (!TryGetRules(out var rules, out string rulesError, requireExit: !dividend)) { State.Message = rulesError; return; }
 
-            if (!TryGetSource(out var source, out error)) { State.Message = error; return; }
+            var source = new SignalSourceOptions();
+            if (!dividend && !TryGetSource(out source, out error)) { State.Message = error; return; }
 
             var built = await ScanRequestBuilder.BuildAsync(Scan);
             if (built.Request is not { } request) { State.Message = built.Error ?? "訊號設定有誤。"; return; }
@@ -247,13 +272,20 @@ namespace StockDashboard.Components.Pages
 
             try
             {
-                // 用模型時可並排比較：先用同樣的規則跑一次手寫型態當基準
-                if (State.Source != SignalSource.Pattern && State.Compare)
-                    State.Baseline = await BacktestService.RunAsync(request, rules);
-                State.Result = await BacktestService.RunAsync(request, rules, source);
+                if (dividend)
+                    State.Result = await DividendService.RunAsync(request, rules, divOptions!);
+                else
+                {
+                    // 用模型時可並排比較：先用同樣的規則跑一次手寫型態當基準
+                    if (State.Source != SignalSource.Pattern && State.Compare)
+                        State.Baseline = await BacktestService.RunAsync(request, rules);
+                    State.Result = await BacktestService.RunAsync(request, rules, source);
+                }
                 State.PageIndex = 0;
                 _chartsNeedRender = true;
-                if (State.Result.Trades.Count == 0 && State.Source != SignalSource.Pattern)
+                if (State.Result.Trades.Count == 0 && dividend)
+                    State.Message = "沒有符合條件的交易：需要年配股票的除權息資料（先到「API 資料更新」按「除權除息同步」）、至少 3 年股利，且 1~3 月收盤要低於買進倍數。";
+                else if (State.Result.Trades.Count == 0 && State.Source != SignalSource.Pattern)
                     State.Message = "模型在這個範圍內沒有產生任何訊號（可以調低門檻，或放寬訊號設定的日期、成交量範圍）。";
                 else if (State.Result.StocksWithoutData.Count > 0)
                     State.Message = $"以下股票在資料庫中沒有日線資料，請先至「API 資料更新」同步：{string.Join("、", State.Result.StocksWithoutData)}";

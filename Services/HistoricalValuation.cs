@@ -106,7 +106,7 @@ namespace StockDashboard.Services
         // 以最後一個交易日往前 years 年為統計範圍 (含起日)
         private static (List<(string Date, double Close)> Rows, string From, string To) Window(IReadOnlyList<(string Date, double Close)> closes, int years)
         {
-            string to = closes.Max(c => c.Date);
+            string to = closes.Max(c => c.Date)!;
             string from = DateTime.ParseExact(to[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture).AddYears(-years).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var rows = closes.Where(c => string.CompareOrdinal(c.Date, from) >= 0).OrderBy(c => c.Date, StringComparer.Ordinal).ToList();
             return (rows, from, to);

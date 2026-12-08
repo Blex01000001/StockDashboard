@@ -12,7 +12,48 @@
         </div>
     </div>
 
+    <div class="ctl-box source-box">
+        <div class="ctl-title">策略<span class="title-note">型態訊號回測，或「股利套利」（每年 1~3 月依平均現金股利的倍數買賣）</span></div>
+        <div class="source-line">
+            <label class="source-field">
+                <span class="set-label">策略</span>
+                <select class="dark-input source-select" @bind="State.Strategy">
+                    <option value="pattern">型態訊號</option>
+                    <option value="dividend">股利套利（年配股）</option>
+                </select>
+            </label>
+            @if (State.Strategy == "dividend")
+            {
+                <label class="source-field" title="收盤價 ≤ 近 5 年平均現金股利 × 這個倍數 → 隔天開盤買進 (20 倍 = 殖利率 5%)">
+                    <span class="set-label">買進 ≤ 平均股利 ×</span>
+                    <input type="number" min="1" step="0.5" class="dark-input num-input" @bind="State.DivBuyMultiple" />
+                </label>
+                <label class="source-field" title="收盤價 ≥ 近 5 年平均現金股利 × 這個倍數 → 隔天開盤賣出">
+                    <span class="set-label">賣出 ≥ ×</span>
+                    <input type="number" min="1" step="0.5" class="dark-input num-input" @bind="State.DivSellMultiple" />
+                </label>
+                <label class="source-field" title="預估除息日 = 去年除息日的月日；這個日期的前幾天 (含) 以前最後一個交易日收盤一定賣出，除息後當年不再買賣">
+                    <span class="set-label">預估除息前</span>
+                    <input type="number" min="0" max="60" step="1" class="dark-input num-input" @bind="State.DivEarlyDays" /> <span class="set-label">天賣出</span>
+                </label>
+            }
+        </div>
+        @if (State.Strategy == "dividend")
+        {
+            <div class="source-info">
+                <span class="source-chip">每年 1~3 月進場</span>
+                <span class="source-chip">近 5 年平均現金股利（至少 3 年）</span>
+                <span class="source-chip">只做年配股</span>
+                <span class="source-chip">未還原原始價</span>
+                <span class="source-chip">每檔每年最多一筆</span>
+                <span class="source-chip" title="股票範圍、日期範圍用下方訊號設定；型態、成交量等篩選與上面的進出場規則 (持有天數、停損停利) 不適用；手續費、資金模擬、樣本切分仍有效">股票／日期範圍用下方設定</span>
+            </div>
+        }
+    </div>
+
     @* 訊號來源：手寫型態 / 機器學習模型 (在「機器學習」頁訓練並匯出)；用模型時可並排比較手寫型態 *@
+    @if (State.Strategy == "pattern")
+    {
     <div class="ctl-box source-box">
         <div class="ctl-title">訊號來源<span class="title-note">用模型回測、並與手寫型態比較；模型在「機器學習」頁訓練匯出</span></div>
         <div class="source-line">
@@ -97,6 +138,8 @@
             }
         }
     </div>
+
+    }
 
     @* 訊號設定：直接用型態掃描頁的版面 (同一份設定，兩頁共用) *@
     <ScanSignalSettings />

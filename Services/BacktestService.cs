@@ -93,6 +93,12 @@ namespace StockDashboard.Services
                 result.Trades.Add(trade);
             }
 
+            return Finish(result, scan.FullCandles, rules);
+        }
+
+        /// <summary>交易清單排序並統計 (績效、累積曲線、年度、樣本內外、資金模擬)；result.Trades 先放好全部交易。型態回測與股利套利共用。</summary>
+        public static BacktestResult Finish(BacktestResult result, IReadOnlyDictionary<string, List<StockDataPoint>> fullCandles, BacktestRules rules)
+        {
             result.Trades = result.Trades.OrderByDescending(t => t.EntryDate, StringComparer.Ordinal).ThenBy(t => t.StockId, StringComparer.Ordinal).ToList();
             var closed = result.Trades.Where(t => !t.IsOpen).ToList();
             result.Stats = Summarize(closed);
@@ -109,7 +115,7 @@ namespace StockDashboard.Services
                 result.InSample = Summarize(closed.Where(t => string.CompareOrdinal(t.EntryDate, rules.SplitDate) < 0).ToList());
                 result.OutSample = Summarize(closed.Where(t => string.CompareOrdinal(t.EntryDate, rules.SplitDate) >= 0).ToList());
             }
-            if (rules.Capital != null) result.Capital = CapitalSimulator.Run(result.Trades, scan.FullCandles, rules);
+            if (rules.Capital != null) result.Capital = CapitalSimulator.Run(result.Trades, fullCandles, rules);
             return result;
         }
 
@@ -156,24 +162,29 @@ namespace StockDashboard.Services
             }
             return Close(candles.Count - 1, candles[^1].Close, ExitReason.Open);
 
-            BacktestTrade Close(int exitIndex, double exitPrice, ExitReason reason)
+            BacktestTrade Close(int exitIndex, double exitPrice, ExitReason reason) =>
+                BuildTrade(stockId, candles, signalIndex, entry, entryPrice, exitIndex, exitPrice, reason, rules);
+        }
+
+        /// <summary>組出一筆交易並算成本後報酬 (手續費買賣各一次 × 折扣、證交稅)</summary>
+        public static BacktestTrade BuildTrade(string stockId, IReadOnlyList<StockDataPoint> candles, int signalIndex, int entryIndex, double entryPrice,
+            int exitIndex, double exitPrice, ExitReason reason, BacktestRules rules)
+        {
+            double buyCost = 1 + BacktestRules.FeeRate * rules.FeeDiscount;
+            double sellKeep = 1 - BacktestRules.FeeRate * rules.FeeDiscount - BacktestRules.TaxRateOf(stockId);
+            return new BacktestTrade
             {
-                double buyCost = 1 + BacktestRules.FeeRate * rules.FeeDiscount;
-                double sellKeep = 1 - BacktestRules.FeeRate * rules.FeeDiscount - BacktestRules.TaxRateOf(stockId);
-                return new BacktestTrade
-                {
-                    StockId = stockId,
-                    SignalDate = candles[signalIndex].Date,
-                    EntryDate = candles[entry].Date,
-                    EntryPrice = entryPrice,
-                    ExitDate = candles[exitIndex].Date,
-                    ExitPrice = exitPrice,
-                    Reason = reason,
-                    HoldTradingDays = exitIndex - entry + 1,
-                    GrossReturnPct = (exitPrice / entryPrice - 1) * 100,
-                    NetReturnPct = (exitPrice * sellKeep / (entryPrice * buyCost) - 1) * 100
-                };
-            }
+                StockId = stockId,
+                SignalDate = candles[signalIndex].Date,
+                EntryDate = candles[entryIndex].Date,
+                EntryPrice = entryPrice,
+                ExitDate = candles[exitIndex].Date,
+                ExitPrice = exitPrice,
+                Reason = reason,
+                HoldTradingDays = exitIndex - entryIndex + 1,
+                GrossReturnPct = (exitPrice / entryPrice - 1) * 100,
+                NetReturnPct = (exitPrice * sellKeep / (entryPrice * buyCost) - 1) * 100
+            };
         }
 
         /// <summary>績效統計 (只傳已出場的交易)；勝 = 扣成本後報酬 &gt; 0</summary>
