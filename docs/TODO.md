@@ -1,6 +1,12 @@
 # TODO：目前狀態
 
 本檔只記**現況**：待辦、已知問題／限制、想法（歷史請看 `git log`）。維護規則見 `CLAUDE.md` 的「Git 與文件維護」。
+## 目前狀態（新 session 先讀這段）
+
+- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表（含個股詳細面板：股利政策、盈餘、股利法／本益比法估價線）、型態掃描、策略回測、機器學習（LightGBM→ONNX）、多檔比較；513 個測試通過，`master` 已含全部修改與英文 `README.md`。
+- 進行中：無。最近一批是盈餘列表改版、終端圖表預設值（抽屜收起、MA120 開、事件標記關）、README。
+- 下一步：待辦 #1～#12 多為使用者用真實 `stock.db` 實測；程式端可做的是 #3、#13（皆【先討論】）。
+
 待辦標記：【直接做】使用者點名即可動手；【先討論】會改架構／輸出格式／引入新工具，或方向未定；【使用者】需要使用者自己操作。
 
 ## 待辦
@@ -22,6 +28,8 @@
 
 12. 【使用者】實測機器學習（`/ml-lab`）：用真實 stock.db 匯出「全部交易日」特徵（先用少量股票或產業試跑看時間與檔案大小）→ 啟動訓練介面（第一次會在 `ml/.venv` 安裝套件；Windows 的 `Ml:PythonPath` 預設 `python`，若要用 `py` 或指定路徑請改設定）→ 訓練 LightGBM → 匯出 → 在回測頁選模型並排比較。沙盒只用假資料與示範資料驗證過整條流程。
 13. 【先討論】機器學習下一步：MLP（PyTorch，RTX 3060 用 CUDA 版；`ml/stockml/trainers/mlp_trainer.py` 已寫好但沙盒裝不到 PyTorch，尚未實測）、walk-forward（滾動重訓）、特徵重要度 SHAP、籌碼（三大法人）／原油／費半特徵、依分數調整部位。
+
+14. 【使用者】雲端 session 的 commit 作者是 `Claude <noreply@anthropic.com>`，不會算進你的 GitHub contributions；想算進去，提供你的 GitHub noreply email（`ID+名稱@users.noreply.github.com`），之後 session 會設成 git 作者（舊 commit 不改）。
 
 ## 已知問題／限制
 
