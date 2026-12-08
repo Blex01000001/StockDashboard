@@ -1,12 +1,14 @@
 @using StockDashboard.Services
 @* 個股詳細 (技術圖表 K 線正下方；使用者指定)：
-   ① 資訊小卡一列 (股利法、本益比法估價區間；之後別的估價法各加一張小卡到 .dp-cards 裡)，
+   ① 資訊小卡一列 (股利法、本益比法、歷史本益比區間法、歷史殖利率區間法；之後別的估價法各加一張小卡到 .dp-cards 裡)，
       每張小卡有開關決定是否在 K 線上畫高價／合理價／低價線段——一次只能畫一組 (開一張，其他張自動關)
    ② tab：股利政策 (除權息歷史表 DividendCard)、盈餘 (單季 EPS、累計 EPS、年增率) *@
 <div class="dp">
     <div class="dp-cards">
         @CardView(DividendCardModel)
         @CardView(PeCardModel)
+        @CardView(PeHistCardModel)
+        @CardView(YieldHistCardModel)
     </div>
 
     <div class="dp-tabs" role="tablist">
@@ -148,6 +150,12 @@
 
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }
+    [Parameter] public HistoricalPeRange? PeHistRange { get; set; }
+    [Parameter] public HistoricalYieldRange? YieldHistRange { get; set; }
+
+    // 歷史本益比區間法的回看年數 (5、10 年)；歷史殖利率區間法跟股利法共用 AvgYears
+    [Parameter] public int PeHistoryYears { get; set; } = 5;
+    [Parameter] public EventCallback<int> PeHistoryYearsChanged { get; set; }
 
     // 股利法的平均年數選項 (5、10 年)
     [Parameter] public int AvgYears { get; set; } = 5;
@@ -175,18 +183,34 @@
         PeRange == null ? null : (PeRange.High, PeRange.Fair, PeRange.Low),
         $"EPS × {PeValuation.HighMultiple}", $"EPS × {PeValuation.FairMultiple}", $"EPS × {PeValuation.LowMultiple}", null);
 
+    private ValCard PeHistCardModel => new("peHist", "歷史本益比區間法",
+        PeHistRange == null ? "歷史資料不足或近四季 EPS 不適用" : $"近 {PeHistRange.Years} 年本益比 {PeHistRange.P25:0.0}／{PeHistRange.P50:0.0}／{PeHistRange.P75:0.0} 倍 × 近四季 EPS {PeHistRange.TtmEps:0.00} 元",
+        $"需要至少 {HistoricalValuation.MinDays} 個交易日的收盤價與連續四季 EPS（先同步股價與「除權除息同步」）。",
+        PeHistRange == null ? null : (PeHistRange.High, PeHistRange.Fair, PeHistRange.Low),
+        "EPS × 第 75 分位本益比", "EPS × 中位數本益比", "EPS × 第 25 分位本益比",
+        PeHistRange == null ? null : $"統計 {PeHistRange.FromDate}～{PeHistRange.ToDate} 共 {PeHistRange.Days} 個交易日（收盤價用未還原價；EPS 以法定申報期限後才算已公布）。");
+
+    private ValCard YieldHistCardModel => new("yieldHist", "歷史殖利率區間法",
+        YieldHistRange == null ? "歷史資料不足或沒有現金股利" : $"近 {YieldHistRange.Years} 年殖利率 {YieldHistRange.Y25 * 100:0.0}%／{YieldHistRange.Y50 * 100:0.0}%／{YieldHistRange.Y75 * 100:0.0}%，平均股利 {YieldHistRange.AvgCash:0.00} 元",
+        $"需要至少 {HistoricalValuation.MinDays} 個有近一年現金股利的交易日（先同步股價與「除權除息同步」）。",
+        YieldHistRange == null ? null : (YieldHistRange.High, YieldHistRange.Fair, YieldHistRange.Low),
+        "平均股利 ÷ 第 25 分位殖利率", "平均股利 ÷ 中位數殖利率", "平均股利 ÷ 第 75 分位殖利率",
+        YieldHistRange == null ? null : $"統計 {YieldHistRange.FromDate}～{YieldHistRange.ToDate} 共 {YieldHistRange.Days} 個交易日（殖利率 = 近一年現金股利 ÷ 當日未還原收盤價）。");
+
     // 估價小卡：標題、說明、開關 (與其他張互斥)、高價／合理價／低價
     private RenderFragment CardView(ValCard c) => @<section class="dp-card">
         <header class="dp-card-head">
             <h3 class="dp-card-title">@c.Title</h3>
             <span class="dp-card-sub">@c.Sub</span>
-            @if (c.Key == "dividend")
+            @if (c.Key is "dividend" or "yieldHist" or "peHist")
             {
-                <span class="dp-seg" title="股利法取最近幾年的平均年現金股利">
+                bool pe = c.Key == "peHist";
+                <span class="dp-seg" title="@(pe ? "歷史本益比回看幾年" : c.Key == "dividend" ? "股利法取最近幾年的平均年現金股利" : "歷史殖利率回看幾年（平均股利也取同樣年數）")">
                     @foreach (int y in AvgYearOptions)
                     {
                         int years = y;
-                        <button class="dp-seg-btn @(AvgYears == years ? "active" : "")" @onclick="() => AvgYearsChanged.InvokeAsync(years)">@(years) 年</button>
+                        <button class="dp-seg-btn @((pe ? PeHistoryYears : AvgYears) == years ? "active" : "")"
+                                @onclick="() => (pe ? PeHistoryYearsChanged : AvgYearsChanged).InvokeAsync(years)">@(years) 年</button>
                     }
                 </span>
             }

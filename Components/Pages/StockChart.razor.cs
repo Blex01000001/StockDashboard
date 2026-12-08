@@ -25,6 +25,7 @@ namespace StockDashboard.Components.Pages
         [Inject] private IStockDividendRepository DividendRepository { get; set; } = default!;
         [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
         [Inject] private IStockEpsRepository EpsRepository { get; set; } = default!;
+        [Inject] private IStockPriceRepository PriceRepository { get; set; } = default!;
 
         // 標題列：最新價與漲跌 (最後一根對前一根的收盤；台股配色漲紅跌綠)
         private StockDataPoint? Last => State.Data?.FullCandles.Count > 0 ? State.Data.FullCandles[^1] : null;
@@ -157,12 +158,17 @@ namespace StockDashboard.Components.Pages
                 State.Dividends = (await DividendRepository.GetByStockIdAsync(stockId)).ToList();
                 State.ExEvents = (await ActionRepository.GetByStockIdAsync(stockId)).ToList();
                 State.Eps = (await EpsRepository.GetByStockIdAsync(stockId)).ToList();
+                // 歷史區間估價要原始價 (不是還原價)：多取一年，讓最早一天也有「近一年股利」可算殖利率
+                string start = DateTime.Today.AddYears(-11).ToString("yyyy-MM-dd"), end = DateTime.Today.ToString("yyyy-MM-dd");
+                State.RawCloses = (await PriceRepository.GetHistoricalPricesAsync(stockId, start, end))
+                    .Where(p => p.ClosePrice is > 0).Select(p => (p.TradeDate, p.ClosePrice!.Value)).ToList();
             }
             catch
             {
                 State.Dividends = new();
                 State.ExEvents = new();
                 State.Eps = new();
+                State.RawCloses = new();
             }
         }
 
@@ -180,7 +186,14 @@ namespace StockDashboard.Components.Pages
         protected void OnDividendAvgYearsChanged(int years)
         {
             State.DividendAvgYears = years;
-            if (State.Data != null && State.ValuationLines == "dividend") _chartNeedsRender = true;
+            if (State.Data != null && State.ValuationLines is "dividend" or "yieldHist") _chartNeedsRender = true;
+        }
+
+        // 歷史本益比區間法改回看年數：K 線上若正畫著它就要重畫
+        protected void OnPeHistoryYearsChanged(int years)
+        {
+            State.PeHistoryYears = years;
+            if (State.Data != null && State.ValuationLines == "peHist") _chartNeedsRender = true;
         }
 
         protected void OnValuationLinesChanged(string? method)
@@ -192,6 +205,8 @@ namespace StockDashboard.Components.Pages
         private List<EpsYearRow> EpsYears => EpsReport.BuildYears(State.Eps);
         private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends, State.DividendAvgYears);
         private PeRange? PeRange => PeValuation.Build(State.Eps);
+        private HistoricalPeRange? PeHistRange => HistoricalValuation.BuildPe(State.Eps, State.RawCloses, State.PeHistoryYears);
+        private HistoricalYieldRange? YieldHistRange => HistoricalValuation.BuildYield(State.Dividends, State.RawCloses, State.DividendAvgYears);
 
         // K 線上的估價線 (高價／合理價／低價)：一次只畫一組 (State.ValuationLines 選的那一種)；沒選或該估價法沒有資料時不畫。
         // 估價是以「現在」的股利／EPS 算出的現價位：還原股價只調整除權息之前的舊價格，最新價位與原始價相同，所以還原日／月／年也畫在同樣的價位
@@ -201,6 +216,8 @@ namespace StockDashboard.Components.Pages
             {
                 "dividend" when PriceRange is { } r => ((double?)r.High, r.Fair, r.Low),
                 "pe" when PeRange is { } p => (p.High, p.Fair, p.Low),
+                "peHist" when PeHistRange is { } h => (h.High, h.Fair, h.Low),
+                "yieldHist" when YieldHistRange is { } y => (y.High, y.Fair, y.Low),
                 _ => (null, 0, 0)
             };
             if (high == null) return new();
