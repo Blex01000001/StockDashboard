@@ -50,6 +50,8 @@ namespace StockDashboard.Services
         {
             if (httpStatus == 401 || httpStatus == 403)
                 throw new InvalidOperationException($"API Key 無效或沒有權限 (HTTP {httpStatus})，請檢查 OilPrice:ApiKey");
+            if (httpStatus == 402)
+                throw new InvalidOperationException("oilpriceapi 要求付費 (HTTP 402)：免費額度可能已用完、方案過期，或這個端點 (past_year) 需要付費方案。請到 oilpriceapi.com 的 Dashboard 確認用量與方案；改用「同步 Yahoo 原油」也可取得歷史原油價");
             if (httpStatus == 429)
                 throw new InvalidOperationException("已達 oilpriceapi 請求上限 (免費方案每天 50 次)，請明天再試");
 
