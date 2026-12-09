@@ -222,6 +222,42 @@ public class StockCorporateActionSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task 同步_中斷後再按一次_已完成的略過_只做剩下的()
+    {
+        var repo = await InitAsync();
+        var rows = new Dictionary<string, List<StockCorporateActionEntity>> { ["A"] = new() { A("2026-01-02", 10, 9) }, ["B"] = new() { A("2026-01-03", 10, 9) }, ["C"] = new() };
+        var first = new FakeApi(rows, new() { ["C"] = new FinMindBlockedException("limit") });
+        await new StockCorporateActionSyncService(first, repo, 0).SyncAsync(new[] { "A", "B", "C" }, null, CancellationToken.None);   // A、B 完成，C 被擋 (沒有記錄)
+
+        var second = new FakeApi(rows);
+        var result = await new StockCorporateActionSyncService(second, repo, 0).SyncAsync(new[] { "A", "B", "C" }, null, CancellationToken.None);
+
+        Assert.Equal(new[] { "C" }, second.Requested);                      // 只重做被擋的 C
+        Assert.Equal((3, 2), (result.StocksDone, result.StocksSkipped));
+    }
+
+    [Fact]
+    public async Task 同步_沒有事件的股票也記錄_超過90天或強制重抓會再抓()
+    {
+        var repo = await InitAsync();
+        var rows = new Dictionary<string, List<StockCorporateActionEntity>>();   // 全部沒有資料
+        await new StockCorporateActionSyncService(new FakeApi(rows), repo, 0).SyncAsync(new[] { "A" }, null, CancellationToken.None);
+
+        var again = new FakeApi(rows);
+        await new StockCorporateActionSyncService(again, repo, 0).SyncAsync(new[] { "A" }, null, CancellationToken.None);
+        Assert.Empty(again.Requested);                                       // 90 天內：略過
+
+        var forced = new FakeApi(rows);
+        await new StockCorporateActionSyncService(forced, repo, 0).SyncAsync(new[] { "A" }, null, CancellationToken.None, forceReload: true);
+        Assert.Equal(new[] { "A" }, forced.Requested);                       // 強制重抓
+
+        await repo.LogSyncedAsync("A", DateTime.Now.AddDays(-StockCorporateActionSyncService.ExpireDays - 1));
+        var expired = new FakeApi(rows);
+        await new StockCorporateActionSyncService(expired, repo, 0).SyncAsync(new[] { "A" }, null, CancellationToken.None);
+        Assert.Equal(new[] { "A" }, expired.Requested);                      // 超過 90 天：重抓
+    }
+
+    [Fact]
     public async Task 同步_封鎖時立即停止_已完成的保留()
     {
         var repo = await InitAsync();

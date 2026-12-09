@@ -15,6 +15,7 @@ namespace StockDashboard.Services
 
     public class StockCorporateActionSyncResult
     {
+        public int StocksSkipped { get; set; }        // 因為 90 天內已同步過而略過的檔數 (也算在 StocksDone)
         public int StocksDone { get; set; }           // 完成的股票數 (含沒有事件的)
         public int StocksWithoutEvents { get; set; }  // 其中來源沒有任何除權息資料的檔數
         public int RowsWritten { get; set; }
@@ -28,7 +29,8 @@ namespace StockDashboard.Services
 
     public interface IStockCorporateActionSyncService
     {
-        Task<StockCorporateActionSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<StockCorporateActionSyncProgress>? progress, CancellationToken cancellationToken);
+        /// <param name="forceReload">true = 忽略同步紀錄，全部重抓；預設略過 <see cref="StockCorporateActionSyncService.ExpireDays"/> 天內已同步過的股票</param>
+        Task<StockCorporateActionSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<StockCorporateActionSyncProgress>? progress, CancellationToken cancellationToken, bool forceReload = false);
     }
 
     /// <summary>
@@ -49,6 +51,9 @@ namespace StockDashboard.Services
         private readonly IStockEpsRepository? _epsRepository;
         private readonly int _delayMs;
 
+        /// <summary>同步紀錄多久以內算「已同步」(使用者指定 90 天)：超過就重抓，才抓得到新公告的股利與新一季 EPS</summary>
+        public const int ExpireDays = 90;
+
         public StockCorporateActionSyncService(IStockCorporateActionApiClient api, IStockCorporateActionRepository repository, IConfiguration configuration,
             IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null,
             IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null)
@@ -68,13 +73,24 @@ namespace StockDashboard.Services
             _dividendRepository = dividendRepository;
         }
 
-        public async Task<StockCorporateActionSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<StockCorporateActionSyncProgress>? progress, CancellationToken cancellationToken)
+        public async Task<StockCorporateActionSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<StockCorporateActionSyncProgress>? progress, CancellationToken cancellationToken, bool forceReload = false)
         {
             var result = new StockCorporateActionSyncResult();
+            // 同步紀錄讀不到 (例如資料表不存在) 只當作沒有紀錄，不影響同步
+            Dictionary<string, DateTime> synced;
+            try { synced = forceReload ? new() : await _repository.GetSyncedAtAsync(); }
+            catch { synced = new(); }
             for (int i = 0; i < stockIds.Count; i++)
             {
                 string stockId = stockIds[i];
                 if (cancellationToken.IsCancellationRequested) { result.Cancelled = true; return result; }
+                if (synced.TryGetValue(stockId, out var at) && (DateTime.Now - at).TotalDays < ExpireDays)
+                {
+                    result.StocksSkipped++;
+                    result.StocksDone++;
+                    progress?.Report(new StockCorporateActionSyncProgress(i + 1, stockIds.Count, stockId, $"略過 {stockId}（{ExpireDays} 天內已同步）"));
+                    continue;
+                }
                 progress?.Report(new StockCorporateActionSyncProgress(i, stockIds.Count, stockId, $"下載 {stockId} 除權息"));
 
                 try
@@ -130,6 +146,8 @@ namespace StockDashboard.Services
                     return result;
                 }
 
+                // 三個請求都成功才記錄 (中途被擋就不記，下次重做這一檔)；記錄失敗不影響同步
+                try { await _repository.LogSyncedAsync(stockId, DateTime.Now); } catch { }
                 result.StocksDone++;
                 progress?.Report(new StockCorporateActionSyncProgress(i + 1, stockIds.Count, stockId, $"完成 {stockId}"));
             }

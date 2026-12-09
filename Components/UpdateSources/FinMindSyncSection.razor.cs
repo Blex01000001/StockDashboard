@@ -26,6 +26,7 @@ namespace StockDashboard.Components.UpdateSources
         public string FinMindIndustry { get; set; } = string.Empty;
         public bool FinMindFullReload { get; set; } = false;
         public int FinMindSyncedCount { get; set; }
+        public bool ActionForceReload { get; set; }   // 除權除息：忽略同步紀錄、全部重抓
         public bool IsSyncingFinMind { get; set; } = false;
         public string FinMindStatusMessage { get; set; } = string.Empty;
         public bool FinMindIsError { get; set; } = false;
@@ -181,10 +182,11 @@ namespace StockDashboard.Components.UpdateSources
 
             try
             {
-                var result = await ActionSync.SyncAsync(stockIds, progress, _actionCts.Token);
+                var result = await ActionSync.SyncAsync(stockIds, progress, _actionCts.Token, ActionForceReload);
                 await LoadActionSummaryAsync();
 
-                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔、寫入 {result.RowsWritten} 筆除權息、{result.DividendRowsWritten} 筆股利、{result.EpsRowsWritten} 筆 EPS（{result.StocksWithoutEvents} 檔沒有除權息資料），向 FinMind 請求 {result.Requests} 次。";
+                string skipped = result.StocksSkipped > 0 ? $"（其中 {result.StocksSkipped} 檔 {StockCorporateActionSyncService.ExpireDays} 天內已同步而略過）" : "";
+                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔{skipped}、寫入 {result.RowsWritten} 筆除權息、{result.DividendRowsWritten} 筆股利、{result.EpsRowsWritten} 筆 EPS（{result.StocksWithoutEvents} 檔沒有除權息資料），向 FinMind 請求 {result.Requests} 次。";
                 if (result.Error != null)
                 {
                     string retry = result.Blocked ? "" : "已完成的股票都已存入，稍後再按一次同步即可。";

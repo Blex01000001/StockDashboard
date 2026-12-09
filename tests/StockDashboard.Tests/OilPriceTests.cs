@@ -45,6 +45,7 @@ public class OilPriceApiTests
     [InlineData(401, "{\"status\":\"error\"}", "API Key")]
     [InlineData(403, "{}", "API Key")]
     [InlineData(429, "{}", "上限")]
+    [InlineData(402, "{}", "付費")]
     [InlineData(500, "{\"status\":\"error\"}", "回應錯誤")]
     [InlineData(200, "<html>busy</html>", "不是 JSON")]
     [InlineData(200, "{\"status\":\"success\",\"data\":{}}", "格式不符")]
