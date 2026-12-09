@@ -1,4 +1,4 @@
-@* 證交所：日線、三大法人 (逐日)、股票清單、依產業別批次同步日線 *@
+﻿@* 證交所：日線、三大法人 (逐日)、股票清單、依產業別批次同步日線 *@
 <section class="source-group">
     <div class="source-header">
         <span class="source-name">🏛️ 證交所 TWSE</span>
@@ -122,54 +122,57 @@
         </div>
 
         <div class="card-box card-wide">
-            <h3 class="card-title">📈 全市場日線回補（逐日，2004 年起，上市）</h3>
+            <h3 class="card-title collapsible" @onclick="() => _backfillOpen = !_backfillOpen" title="點一下展開／收合（回補已完成，平常用不到；回補執行中會自動展開）">@(BackfillExpanded ? "▾" : "▸") 📈 全市場日線回補（逐日，2004 年起，上市）</h3>
+            @if (BackfillExpanded)
+            {
             <div class="api-url"><code>twse.com.tw/exchangeReport/MI_INDEX?type=ALLBUT0999</code></div>
-            <p class="description">
-                證交所「每日收盤行情」一個請求就是<b>某一天所有上市證券</b>（含 ETF、已下市的股票），存入 <code class="code-tag">StockDailyPrice</code>（同代號同日覆蓋）。
-                回補 2004 年起約 5,600 個交易日、請求間隔約 3 秒，<b>全部約要跑 5 小時</b>（建議先備份資料庫，完成後約增加 0.6～1 GB）。
-                <b>可以隨時「停止」，之後再按「繼續回補」接著跑</b>（例如今天跑兩小時、明天再跑兩小時）：每查完一天就記錄，已查過的日期不會重抓，關閉網站也一樣。
-                可以離開頁面或關閉分頁，網站程式開著就會繼續跑；被證交所封鎖時會自動停止。
-                日常更新請用上方的「一鍵更新」。
-            </p>
-
-            <div class="list-sync-row">
-                <span class="description list-summary">
-                    @if (MarketDailySummary is { WithData: > 0 } md)
-                    {
-                        <span>已有 <b>@md.WithData</b> 個交易日（@md.FirstDate ~ @md.LastDate）；</span>
-                        @if (md.Remaining > 0)
+                <p class="description">
+                    證交所「每日收盤行情」一個請求就是<b>某一天所有上市證券</b>（含 ETF、已下市的股票），存入 <code class="code-tag">StockDailyPrice</code>（同代號同日覆蓋）。
+                    回補 2004 年起約 5,600 個交易日、請求間隔約 3 秒，<b>全部約要跑 5 小時</b>（建議先備份資料庫，完成後約增加 0.6～1 GB）。
+                    <b>可以隨時「停止」，之後再按「繼續回補」接著跑</b>（例如今天跑兩小時、明天再跑兩小時）：每查完一天就記錄，已查過的日期不會重抓，關閉網站也一樣。
+                    可以離開頁面或關閉分頁，網站程式開著就會繼續跑；被證交所封鎖時會自動停止。
+                    日常更新請用上方的「一鍵更新」。
+                </p>
+    
+                <div class="list-sync-row">
+                    <span class="description list-summary">
+                        @if (MarketDailySummary is { WithData: > 0 } md)
                         {
-                            <span>還有 <b>@md.Remaining</b> 個平日待查（約 @((md.Remaining * 3.0 / 3600).ToString("0.0")) 小時）</span>
+                            <span>已有 <b>@md.WithData</b> 個交易日（@md.FirstDate ~ @md.LastDate）；</span>
+                            @if (md.Remaining > 0)
+                            {
+                                <span>還有 <b>@md.Remaining</b> 個平日待查（約 @((md.Remaining * 3.0 / 3600).ToString("0.0")) 小時）</span>
+                            }
+                            else
+                            {
+                                <span>已回補到 @StockDashboard.Services.MarketDailySyncService.FirstDate.ToString("yyyy-MM-dd")，沒有待查的日期</span>
+                            }
                         }
                         else
                         {
-                            <span>已回補到 @StockDashboard.Services.MarketDailySyncService.FirstDate.ToString("yyyy-MM-dd")，沒有待查的日期</span>
+                            <span>尚未回補</span>
                         }
-                    }
-                    else
-                    {
-                        <span>尚未回補</span>
-                    }
-                </span>
-                <span class="btn-group">
-                    @if (MarketDailyRunner.IsRunning)
-                    {
-                        <button @onclick="StopMarketDailySync" class="action-btn stop-btn">⏹ 暫停</button>
-                    }
-                    else
-                    {
-                        <button @onclick="StartMarketDailyBackfill" class="action-btn" disabled="@GateBusy" title="@(GateBusyTitle ?? "從今天往前補到 2004-02-11，已查過的日期略過 (可隨時暫停、之後續跑)")">
-                            @(MarketDailySummary is { Checked: > 0, Remaining: > 0 } ? "⏩ 繼續回補" : "⏪ 回補 2004 年起")
-                        </button>
-                    }
-                </span>
-            </div>
-
-            @if (!string.IsNullOrEmpty(MarketDailyStatusMessage))
-            {
-                <div class="status-box @(MarketDailyIsError ? "error" : "success")">
-                    @MarketDailyStatusMessage
+                    </span>
+                    <span class="btn-group">
+                        @if (MarketDailyRunner.IsRunning)
+                        {
+                            <button @onclick="StopMarketDailySync" class="action-btn stop-btn">⏹ 暫停</button>
+                        }
+                        else
+                        {
+                            <button @onclick="StartMarketDailyBackfill" class="action-btn" disabled="@GateBusy" title="@(GateBusyTitle ?? "從今天往前補到 2004-02-11，已查過的日期略過 (可隨時暫停、之後續跑)")">
+                                @(MarketDailySummary is { Checked: > 0, Remaining: > 0 } ? "⏩ 繼續回補" : "⏪ 回補 2004 年起")
+                            </button>
+                        }
+                    </span>
                 </div>
+    
+                @if (!string.IsNullOrEmpty(MarketDailyStatusMessage))
+                {
+                    <div class="status-box @(MarketDailyIsError ? "error" : "success")">
+                        @MarketDailyStatusMessage
+                    </div>
+                }
             }
         </div>
 

@@ -1,4 +1,4 @@
-@* FinMind：個股多年三大法人、上櫃日線補資料、除權除息 *@
+﻿@* FinMind：個股多年三大法人、上櫃日線補資料、除權除息 *@
 <section class="source-group">
     <div class="source-header">
         <span class="source-name">📦 FinMind</span>
@@ -135,6 +135,11 @@
                     <button @onclick="SyncActionsByIndustry" class="action-btn" disabled="@IsSyncingAction">🏭 依產業別同步</button>
                 </div>
             </div>
+
+            <label class="description full-reload">
+                <input type="checkbox" @bind="ActionForceReload" disabled="@IsSyncingAction" />
+                重新完整下載（忽略同步紀錄；預設略過 @StockDashboard.Services.StockCorporateActionSyncService.ExpireDays 天內已同步過的股票，中斷後再按一次會接著做剩下的）
+            </label>
 
             @if (ActionSummary is { Events: > 0 })
             {

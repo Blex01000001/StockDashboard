@@ -44,6 +44,8 @@ namespace StockDashboard.Components.UpdateSources
         public string MarketDailyStatusMessage => MarketDailyMessage();
         public bool MarketDailyIsError => !MarketDailyRunner.IsRunning && MarketDailyRunner.LastResult?.Error != null;
         private bool _marketDailyWasRunning;
+        private bool _backfillOpen;   // 全市場日線回補卡片預設收合；執行中自動展開
+        private bool BackfillExpanded => _backfillOpen || MarketDailyRunner.IsRunning;
 
         // ── 股票清單同步 ──
         public StockNameSummary? NameSummary { get; set; }

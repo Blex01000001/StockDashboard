@@ -23,6 +23,11 @@
     padding-left: 8px;
 }
 
+.dashboard-panel ::deep .card-title.collapsible {
+    cursor: pointer;
+    user-select: none;
+}
+
 .dashboard-panel ::deep .form-group {
     display: flex;
     flex-direction: column;
