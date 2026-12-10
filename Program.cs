@@ -105,6 +105,7 @@ builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
 builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>();   // 單例：關閉頁面也繼續跑
+builder.Services.AddSingleton<IFinMindBackfillRunner, FinMindBackfillRunner>();       // 單例：FinMind 全部「繼續回補」，關閉頁面也繼續跑
 builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();

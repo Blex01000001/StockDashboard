@@ -18,6 +18,55 @@ namespace StockDashboard.Components.UpdateSources
         [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
         [Inject] private IIndustryRepository IndustryRepository { get; set; } = default!;
         [Inject] private IJSRuntime JS { get; set; } = default!;
+        [Inject] private IFinMindBackfillRunner Backfill { get; set; } = default!;
+
+        // ── FinMind 全部回補 (背景執行，關閉頁面也繼續跑) ──
+        public bool BackfillAutoResume { get; set; }
+        public FinMindBackfillRemaining? BackfillRemaining { get; private set; }
+        private bool _backfillWasRunning;
+        public void StartBackfill() => Backfill.Start(BackfillAutoResume);
+        public async Task StopBackfill()
+        {
+            if (await ConfirmStopAsync("FinMind 全部回補", "之後再按「繼續回補」會接著做剩下的股票")) Backfill.Stop();
+        }
+
+        private void OnBackfillChanged() => InvokeAsync(async () =>
+        {
+            // 結束時重算剩餘檔數與摘要
+            if (_backfillWasRunning && !Backfill.IsRunning)
+            {
+                await LoadBackfillRemainingAsync();
+                await LoadFinMindSummaryAsync();
+                await LoadActionSummaryAsync();
+            }
+            _backfillWasRunning = Backfill.IsRunning;
+            StateHasChanged();
+        });
+
+        private async Task LoadBackfillRemainingAsync()
+        {
+            try { BackfillRemaining = await Backfill.GetRemainingAsync(); }
+            catch (Exception) { BackfillRemaining = null; }
+        }
+
+        public string BackfillMessage()
+        {
+            var p = Backfill.Progress;
+            var r = Backfill.LastResult;
+            if (Backfill.IsRunning)
+            {
+                if (Backfill.ResumeAt is { } at) return $"額度用完，等待中：{at:HH:mm} 自動續跑。{p?.Message}";
+                return p == null ? "回補：準備中..." : $"回補［{p.Stage}］{p.Done}/{p.Total} — {p.Message}";
+            }
+            if (r == null) return string.Empty;
+            string summary = $"本次完成 除權除息 {r.ActionStocks} 檔、三大法人 {r.InstitutionalStocks} 檔，向 FinMind 請求 {r.Requests} 次。";
+            if (r.Blocked) return $"FinMind 額度已用完（{r.BlockedAt:HH:mm}），已停止。{summary}約一小時後（{r.BlockedAt?.AddMinutes(61):HH:mm} 之後）再按「繼續回補」。";
+            if (r.Error != null) return $"回補中斷：{r.Error}。已完成的都已存入，{summary}";
+            if (r.Cancelled) return $"已停止。{summary}再按「繼續回補」會接著做剩下的。";
+            return $"全部回補完成。{summary}";
+        }
+
+        public bool BackfillIsError => !Backfill.IsRunning && Backfill.LastResult is { Error: not null } or { Blocked: true };
 
         public List<IndustryOption> Industries { get; private set; } = new();   // 讀取失敗或沒有產業別欄位時為空
 
@@ -53,10 +102,14 @@ namespace StockDashboard.Components.UpdateSources
             Industries = await SyncUi.LoadIndustriesAsync(IndustryRepository);
             await LoadFinMindSummaryAsync();
             await LoadActionSummaryAsync();
+            await LoadBackfillRemainingAsync();
+            _backfillWasRunning = Backfill.IsRunning;
+            Backfill.Changed += OnBackfillChanged;
         }
 
         public void Dispose()
         {
+            Backfill.Changed -= OnBackfillChanged;   // 只取消訂閱，背景回補繼續跑
             // 離開頁面時停止同步 (同步中的頁面元件已銷毀，進度無處顯示)
             _finMindCts?.Cancel();
             _actionCts?.Cancel();

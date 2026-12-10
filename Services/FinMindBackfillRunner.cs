@@ -1,0 +1,228 @@
+using StockDashboard.Repositories.Interfaces;
+
+namespace StockDashboard.Services
+{
+    /// <summary>FinMind 全部回補的進度：Stage = 目前階段 (除權除息／三大法人)，Done／Total = 該階段已完成／總共要做的檔數</summary>
+    public record FinMindBackfillProgress(string Stage, int Done, int Total, string Message);
+
+    /// <summary>某次 (或自動續跑後累計) 回補的結果</summary>
+    public class FinMindBackfillResult
+    {
+        public int ActionStocks { get; set; }          // 除權除息本次完成的檔數
+        public int InstitutionalStocks { get; set; }   // 三大法人本次完成的檔數
+        public int Requests { get; set; }
+        public bool Completed { get; set; }            // 兩個階段都沒有剩下的股票
+        public bool Cancelled { get; set; }
+        public bool Blocked { get; set; }              // FinMind 達請求上限或封鎖 IP 而停止
+        public DateTime? BlockedAt { get; set; }
+        public string? Error { get; set; }
+    }
+
+    /// <summary>還沒同步 (或已過期) 的檔數</summary>
+    public record FinMindBackfillRemaining(int Total, int Actions, int Institutional);
+
+    public interface IFinMindBackfillRunner
+    {
+        bool IsRunning { get; }
+        FinMindBackfillProgress? Progress { get; }
+        FinMindBackfillResult? LastResult { get; }
+
+        /// <summary>自動續跑模式下，下一次續跑的時間 (正在等額度恢復時才有值)</summary>
+        DateTime? ResumeAt { get; }
+
+        event Action? Changed;
+
+        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑</summary>
+        void Start(bool autoResume);
+        void Stop();
+        Task<FinMindBackfillRemaining> GetRemainingAsync();
+    }
+
+    /// <summary>
+    /// FinMind 全部股票「繼續回補」的背景執行者 (單例，關閉頁面也繼續跑；做法同 MarketDailySyncRunner)：
+    /// 股票範圍 = StockList 全部產業別 (含 ETF，ETF 排最後)，依序做 ① 除權除息 (含股利、EPS，90 天內已同步的略過)、
+    /// ② 三大法人 (7 天內已同步的略過)。達到 FinMind 請求上限就停止 (已完成的都已存入)，再按一次接著做剩下的。
+    /// 不含上櫃日線補資料 (使用者決定先不做)。
+    /// </summary>
+    public class FinMindBackfillRunner : IFinMindBackfillRunner
+    {
+        public const int InstitutionalFreshDays = 7;
+        /// <summary>額度用完後自動續跑要等多久 (FinMind 額度以小時計，多等一點避免剛好還沒恢復)</summary>
+        public static readonly TimeSpan ResumeWait = TimeSpan.FromMinutes(61);
+
+        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly object _lock = new();
+        private CancellationTokenSource? _cts;
+
+        public FinMindBackfillRunner(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
+
+        public bool IsRunning { get; private set; }
+        public FinMindBackfillProgress? Progress { get; private set; }
+        public FinMindBackfillResult? LastResult { get; private set; }
+        public DateTime? ResumeAt { get; private set; }
+        public event Action? Changed;
+
+        public void Start(bool autoResume)
+        {
+            lock (_lock)
+            {
+                if (IsRunning) return;
+                IsRunning = true;
+                Progress = null;
+                LastResult = null;
+                ResumeAt = null;
+                _cts = new CancellationTokenSource();
+            }
+            Notify();
+            var token = _cts!.Token;
+            _ = Task.Run(() => RunAsync(autoResume, token));
+        }
+
+        public void Stop()
+        {
+            try { _cts?.Cancel(); }
+            catch (ObjectDisposedException) { /* 剛好跑完 */ }
+        }
+
+        public async Task<FinMindBackfillRemaining> GetRemainingAsync()
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var sp = scope.ServiceProvider;
+            var ids = await LoadStockIdsAsync(sp.GetRequiredService<IIndustryRepository>());
+            var actions = await PendingActionIdsAsync(sp.GetRequiredService<IStockCorporateActionRepository>(), ids);
+            var inst = await PendingInstitutionalIdsAsync(sp.GetRequiredService<IInstitutionalRepository>(), ids);
+            return new FinMindBackfillRemaining(ids.Count, actions.Count, inst.Count);
+        }
+
+        private async Task RunAsync(bool autoResume, CancellationToken token)
+        {
+            var total = new FinMindBackfillResult();
+            try
+            {
+                while (true)
+                {
+                    var round = await RunOnceAsync(token);
+                    total.ActionStocks += round.ActionStocks;
+                    total.InstitutionalStocks += round.InstitutionalStocks;
+                    total.Requests += round.Requests;
+                    total.Completed = round.Completed;
+                    total.Cancelled = round.Cancelled;
+                    total.Blocked = round.Blocked;
+                    total.BlockedAt = round.BlockedAt;
+                    total.Error = round.Error;
+
+                    if (!(round.Blocked && autoResume && !token.IsCancellationRequested)) break;
+
+                    // 額度用完：等一小時多再接著做 (可以隨時按停止)
+                    ResumeAt = DateTime.Now + ResumeWait;
+                    Progress = new FinMindBackfillProgress("等待", 0, 0, $"FinMind 額度用完，{ResumeAt:HH:mm} 自動續跑");
+                    Notify();
+                    try { await Task.Delay(ResumeWait, token); }
+                    catch (OperationCanceledException) { total.Cancelled = true; break; }
+                    ResumeAt = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                total.Error = ex.Message;
+            }
+            lock (_lock)
+            {
+                LastResult = total;
+                ResumeAt = null;
+                IsRunning = false;
+                _cts?.Dispose();
+                _cts = null;
+            }
+            Notify();
+        }
+
+        // 跑一輪：除權除息 → 三大法人；任何一個階段中斷 (取消、封鎖、錯誤) 就不做下一個
+        private async Task<FinMindBackfillResult> RunOnceAsync(CancellationToken token)
+        {
+            var result = new FinMindBackfillResult();
+            using var scope = _scopeFactory.CreateScope();
+            var sp = scope.ServiceProvider;
+            var ids = await LoadStockIdsAsync(sp.GetRequiredService<IIndustryRepository>());
+
+            // ① 除權除息 (含股利、EPS)
+            var actionIds = await PendingActionIdsAsync(sp.GetRequiredService<IStockCorporateActionRepository>(), ids);
+            if (actionIds.Count > 0)
+            {
+                var actionResult = await sp.GetRequiredService<IStockCorporateActionSyncService>().SyncAsync(actionIds,
+                    new Direct<StockCorporateActionSyncProgress>(p => Report("除權除息", p.Done, p.Total, p.Message)), token);
+                result.ActionStocks = actionResult.StocksDone;
+                result.Requests += actionResult.Requests;
+                if (Stopped(result, actionResult.Cancelled, actionResult.Blocked, actionResult.Error)) return result;
+            }
+
+            // ② 三大法人
+            var instIds = await PendingInstitutionalIdsAsync(sp.GetRequiredService<IInstitutionalRepository>(), ids);
+            if (instIds.Count > 0)
+            {
+                var instResult = await sp.GetRequiredService<IFinMindSyncService>().SyncAsync(instIds, false,
+                    new Direct<FinMindSyncProgress>(p => Report("三大法人", p.Done, p.Total, p.Message)), token);
+                result.InstitutionalStocks = instResult.StocksDone;
+                result.Requests += instResult.Requests;
+                if (Stopped(result, instResult.Cancelled, instResult.Blocked, instResult.Error)) return result;
+            }
+
+            result.Completed = true;
+            return result;
+        }
+
+        private static bool Stopped(FinMindBackfillResult result, bool cancelled, bool blocked, string? error)
+        {
+            if (!cancelled && !blocked && error == null) return false;
+            result.Cancelled = cancelled;
+            result.Blocked = blocked;
+            result.BlockedAt = blocked ? DateTime.Now : null;
+            result.Error = error;
+            return true;
+        }
+
+        private void Report(string stage, int done, int total, string message)
+        {
+            Progress = new FinMindBackfillProgress(stage, done, total, message);
+            Notify();
+        }
+
+        // 全部產業別 (含 ETF) 的股票代號；一般股票在前、ETF (00 開頭) 在後，各自依代號排序
+        private static async Task<List<string>> LoadStockIdsAsync(IIndustryRepository industries)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var industry in await industries.GetIndustriesAsync())
+                foreach (var id in await industries.GetStockIdsByIndustryAsync(industry.Code)) ids.Add(id);
+            return ids.OrderBy(i => i.StartsWith("00", StringComparison.Ordinal) ? 1 : 0).ThenBy(i => i, StringComparer.Ordinal).ToList();
+        }
+
+        private static async Task<List<string>> PendingActionIdsAsync(IStockCorporateActionRepository repository, List<string> ids)
+        {
+            Dictionary<string, DateTime> synced;
+            try { synced = await repository.GetSyncedAtAsync(); }
+            catch (Exception) { synced = new(); }
+            return ids.Where(id => !synced.TryGetValue(id, out var at) || (DateTime.Now - at).TotalDays >= StockCorporateActionSyncService.ExpireDays).ToList();
+        }
+
+        private static async Task<List<string>> PendingInstitutionalIdsAsync(IInstitutionalRepository repository, List<string> ids)
+        {
+            string from = DateTime.Today.AddDays(-InstitutionalFreshDays).ToString("yyyy-MM-dd");
+            var trading = await repository.GetFinMindSyncedAsync(FinMindSyncService.TradingDataset);
+            var holding = await repository.GetFinMindSyncedAsync(FinMindSyncService.HoldingDataset);
+            bool Fresh(Dictionary<string, string> d, string id) => d.TryGetValue(id, out var last) && string.CompareOrdinal(last, from) >= 0;
+            return ids.Where(id => !(Fresh(trading, id) && Fresh(holding, id))).ToList();
+        }
+
+        private void Notify()
+        {
+            try { Changed?.Invoke(); }
+            catch (Exception) { /* 頁面已關閉等情況，不影響同步 */ }
+        }
+
+        // 不用 Progress<T>：它會用 SynchronizationContext 轉送，背景執行緒上直接更新即可
+        private sealed class Direct<T>(Action<T> action) : IProgress<T>
+        {
+            public void Report(T value) => action(value);
+        }
+    }
+}

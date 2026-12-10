@@ -6,6 +6,50 @@
     </div>
 
     <div class="update-grid">
+        @* 全部股票「繼續回補」：每小時按一次就好 (背景執行，額度用完自動停止) *@
+        <div class="card-box card-wide">
+            <h3 class="card-title">🔁 FinMind 全部回補（繼續回補）</h3>
+            <p class="description">
+                對 StockList 的<b>全部股票</b>（ETF 排最後）依序補：① 除權除息（含股利、EPS，90 天內已同步的略過）② 三大法人（7 天內已同步的略過）。
+                FinMind 匿名請求有每小時上限，<b>達到上限會自動停止，約一小時後再按「繼續回補」</b>就會接著做剩下的（已完成的不會重抓）。
+                可以離開頁面，網站程式開著就會繼續跑。不含上櫃日線補資料。
+            </p>
+            <div class="list-sync-row">
+                <span class="description list-summary">
+                    @if (BackfillRemaining is { } rem)
+                    {
+                        <span>共 <b>@rem.Total</b> 檔；待做：除權除息 <b>@rem.Actions</b> 檔（每檔 3 個請求）、三大法人 <b>@rem.Institutional</b> 檔（每檔 2 個請求）</span>
+                    }
+                    else
+                    {
+                        <span>讀不到股票清單（StockList）</span>
+                    }
+                </span>
+                <span class="btn-group">
+                    @if (Backfill.IsRunning)
+                    {
+                        <button @onclick="StopBackfill" class="action-btn stop-btn">⏹ 停止</button>
+                    }
+                    else
+                    {
+                        <button @onclick="StartBackfill" class="action-btn" disabled="@(IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)">
+                            @(BackfillRemaining is { Actions: 0, Institutional: 0 } ? "🔁 重新檢查" : "⏩ 繼續回補")
+                        </button>
+                    }
+                </span>
+            </div>
+            <label class="description full-reload">
+                <input type="checkbox" @bind="BackfillAutoResume" disabled="@Backfill.IsRunning" />
+                額度用完後自動等約 1 小時再續跑（不用每小時按；睡覺或離開時用）
+            </label>
+            @if (!string.IsNullOrEmpty(BackfillMessage()))
+            {
+                <div class="status-box @(BackfillIsError ? "error" : "success")">
+                    @BackfillMessage()
+                </div>
+            }
+        </div>
+
         <div class="card-box card-wide">
             <h3 class="card-title">🏦 三大法人（個股，多年）</h3>
             <div class="api-url">
@@ -27,7 +71,7 @@
                     }
                     else
                     {
-                        <button @onclick="SyncFinMind" class="action-btn">🔄 同步三大法人</button>
+                        <button @onclick="SyncFinMind" class="action-btn" disabled="@Backfill.IsRunning" title="@(Backfill.IsRunning ? "全部回補執行中 (FinMind 一次只跑一個)" : null)">🔄 同步三大法人</button>
                     }
                 </div>
             </div>
@@ -43,7 +87,7 @@
                             <option value="@industry.Code">@industry.Label</option>
                         }
                     </select>
-                    <button @onclick="SyncFinMindByIndustry" class="action-btn" disabled="@IsSyncingFinMind">🏭 依產業別同步</button>
+                    <button @onclick="SyncFinMindByIndustry" class="action-btn" disabled="@(IsSyncingFinMind || Backfill.IsRunning)">🏭 依產業別同步</button>
                 </div>
             </div>
 
@@ -82,7 +126,7 @@
                     }
                     else
                     {
-                        <button @onclick="SyncPrices" class="action-btn">🔄 補上櫃日線</button>
+                        <button @onclick="SyncPrices" class="action-btn" disabled="@Backfill.IsRunning" title="@(Backfill.IsRunning ? "全部回補執行中 (FinMind 一次只跑一個)" : null)">🔄 補上櫃日線</button>
                     }
                 </div>
             </div>
@@ -116,7 +160,7 @@
                     }
                     else
                     {
-                        <button @onclick="SyncActions" class="action-btn">🔄 同步除權除息</button>
+                        <button @onclick="SyncActions" class="action-btn" disabled="@Backfill.IsRunning" title="@(Backfill.IsRunning ? "全部回補執行中 (FinMind 一次只跑一個)" : null)">🔄 同步除權除息</button>
                     }
                 </div>
             </div>
@@ -132,7 +176,7 @@
                             <option value="@industry.Code">@industry.Label</option>
                         }
                     </select>
-                    <button @onclick="SyncActionsByIndustry" class="action-btn" disabled="@IsSyncingAction">🏭 依產業別同步</button>
+                    <button @onclick="SyncActionsByIndustry" class="action-btn" disabled="@(IsSyncingAction || Backfill.IsRunning)">🏭 依產業別同步</button>
                 </div>
             </div>
 
