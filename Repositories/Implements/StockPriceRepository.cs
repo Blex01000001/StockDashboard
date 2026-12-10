@@ -11,8 +11,25 @@ namespace StockDashboard.Repositories.Implements
     /// StockDailyPrice 資料表的唯一存取入口。
     /// 所有頁面 / Service 都應透過此類別讀寫股價，不要在 Razor 元件內直接寫 SQL。
     /// </summary>
-    public class StockPriceRepository : IStockPriceRepository, IPriceCoverageRepository
+    public class StockPriceRepository : IStockPriceRepository, IPriceCoverageRepository, ILatestCloseRepository
     {
+        private sealed class LatestClose { public string TradeDate { get; set; } = string.Empty; public double ClosePrice { get; set; } }
+
+        public async Task<Dictionary<string, (string Date, double Close)>> GetLatestClosesAsync(IEnumerable<string> stockIds)
+        {
+            var result = new Dictionary<string, (string Date, double Close)>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            // 逐檔用 (StockId, TradeDate) 主鍵索引取最新一筆 (比整張表 GROUP BY 快)
+            foreach (string id in stockIds.Distinct())
+            {
+                var row = await connection.QueryFirstOrDefaultAsync<LatestClose>(
+                    "SELECT TradeDate, ClosePrice FROM StockDailyPrice WHERE StockId = @id AND ClosePrice IS NOT NULL ORDER BY TradeDate DESC LIMIT 1", new { id });
+                if (row != null) result[id] = (row.TradeDate, row.ClosePrice);
+            }
+            return result;
+        }
+
         private readonly string _connectionString;
 
         // 明確列出需要的欄位，避免使用 SELECT *，這在大型查詢中能顯著降低記憶體佔用與 I/O 成本

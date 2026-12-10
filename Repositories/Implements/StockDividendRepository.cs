@@ -32,6 +32,13 @@ namespace StockDashboard.Repositories.Implements
             return affected;
         }
 
+        public async Task<IEnumerable<StockDividendEntity>> GetAllAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.QueryAsync<StockDividendEntity>(
+                "SELECT StockId, Period, CashDividend, StockDividend, CashExDate, StockExDate FROM StockDividendPolicy ORDER BY StockId, Period");
+        }
+
         public async Task<IEnumerable<StockDividendEntity>> GetByStockIdAsync(string stockId)
         {
             using var connection = new SqliteConnection(_connectionString);

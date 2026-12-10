@@ -9,5 +9,8 @@ namespace StockDashboard.Repositories.Interfaces
 
         // 單一股票全部單季 EPS (依年、季由舊到新)
         Task<IEnumerable<StockEpsEntity>> GetByStockIdAsync(string stockId);
+
+        // 全部股票的單季 EPS (潛力掃描一次載入用)
+        Task<IEnumerable<StockEpsEntity>> GetAllAsync();
     }
 }

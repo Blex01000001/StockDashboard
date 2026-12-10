@@ -87,6 +87,7 @@ builder.Services.AddScoped<IOilPriceRepository, OilPriceRepository>();
 builder.Services.AddScoped<IMarketIndexRepository, MarketIndexRepository>();
 builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
+builder.Services.AddScoped<ILatestCloseRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
 builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
 builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
@@ -112,6 +113,7 @@ builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();
 builder.Services.AddScoped<IDividendArbitrageService, DividendArbitrageService>();
+builder.Services.AddScoped<IValueScanService, ValueScanService>();
 
 // 機器學習：特徵匯出 (C#)、Python 訓練介面 (Streamlit，ml/)、ONNX 模型打分與回測訊號
 builder.Services.AddSingleton<MlPaths>();
@@ -138,6 +140,7 @@ builder.Services.AddSingleton<ICandlePattern, ThreeBlackCrowsPattern>();
 // 型態掃描頁的畫面狀態 (每個瀏覽器分頁一份，切換頁面後保留)
 builder.Services.AddScoped<PatternScanState>();
 builder.Services.AddScoped<BacktestState>();
+builder.Services.AddScoped<ValueScanState>();
 builder.Services.AddScoped<MlLabState>();
 builder.Services.AddScoped<StockChartState>();
 builder.Services.AddScoped<TaiexChartState>();

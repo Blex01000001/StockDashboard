@@ -16,6 +16,12 @@ namespace StockDashboard.Repositories.Implements
                 ?? throw new ArgumentNullException(nameof(configuration), "系統設定中遺失 DefaultConnection 連線字串。");
         }
 
+        public async Task<IEnumerable<StockEpsEntity>> GetAllAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.QueryAsync<StockEpsEntity>("SELECT StockId, Year, Quarter, Eps FROM StockQuarterEps ORDER BY StockId, Year, Quarter");
+        }
+
         public async Task<int> UpsertAsync(IEnumerable<StockEpsEntity> rows)
         {
             using var connection = new SqliteConnection(_connectionString);

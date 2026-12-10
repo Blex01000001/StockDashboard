@@ -1,0 +1,173 @@
+.vs-header {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+}
+
+.header-actions {
+    margin-left: auto;
+}
+
+    .header-actions .action-btn {
+        padding: 5px 16px;
+        font-size: 0.85rem;
+    }
+
+.vs-page {
+    min-width: 0;
+}
+
+.vs-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 14px;
+    margin-bottom: 10px;
+}
+
+.vs-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.vs-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.vs-controls .dark-input {
+    padding: 8px 10px;
+}
+
+.vs-select {
+    width: 220px;
+}
+
+.vs-ids {
+    width: 240px;
+}
+
+.vs-num {
+    width: 90px;
+}
+
+.vs-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: #d1d4dc;
+    padding-bottom: 8px;
+}
+
+.vs-summary {
+    font-size: 0.85rem;
+    color: #d1d4dc;
+    margin: 8px 0;
+}
+
+.vs-skip {
+    color: var(--text-muted);
+    margin-left: 8px;
+}
+
+.vs-empty {
+    color: var(--text-muted);
+    padding: 24px 0;
+    text-align: center;
+}
+
+.vs-table-wrap {
+    overflow-x: auto;
+}
+
+.vs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+    .vs-table th, .vs-table td {
+        padding: 6px 10px;
+        text-align: right;
+        border-bottom: 1px solid #1e2634;
+        white-space: nowrap;
+    }
+
+    .vs-table th {
+        color: var(--text-muted);
+        font-weight: 500;
+        background-color: #0e131b;
+        position: sticky;
+        top: 0;
+    }
+
+    .vs-table .left {
+        text-align: left;
+    }
+
+    .vs-table tbody tr:hover {
+        background-color: #131a26;
+    }
+
+.vs-sortable {
+    cursor: pointer;
+    user-select: none;
+}
+
+    .vs-sortable:hover {
+        color: #f1f5f9;
+    }
+
+.vs-stock {
+    color: #f1f5f9;
+    text-decoration: none;
+}
+
+    .vs-stock span {
+        color: var(--text-muted);
+        margin-left: 4px;
+    }
+
+.vs-cheap {
+    outline: 1px solid #26a69a;
+    outline-offset: -2px;
+    color: #26a69a;
+}
+
+.vs-return {
+    font-weight: 600;
+}
+
+/* 台股配色：漲紅 #ef5350、跌綠 #26a69a */
+.ret-up {
+    color: #ef5350;
+}
+
+.ret-down {
+    color: #26a69a;
+}
+
+.vs-pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    margin: 12px 0;
+    font-size: 0.85rem;
+    color: #d1d4dc;
+}
+
+.vs-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 8px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
