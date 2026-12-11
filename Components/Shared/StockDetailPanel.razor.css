@@ -476,3 +476,20 @@
 }
 
     .dp-foot strong { color: #cbd5e1; font-weight: 500; }
+
+/* 圖表下方的「展開／收起列表」按鈕 (列表預設收折) */
+.dp-fold {
+    margin: 8px 0;
+    padding: 4px 12px;
+    background-color: #131924;
+    color: #c3ccda;
+    border: 1px solid #1e2634;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.dp-fold:hover {
+    border-color: #2a3447;
+    color: #f1f5f9;
+}

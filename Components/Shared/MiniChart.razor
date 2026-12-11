@@ -1,0 +1,43 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* 通用的小型 ECharts 圖：Option = 序列化成 JSON 的 ECharts option (由 Services/DetailChartOptions 建構)。
+   Option 內容變了 (換股票、換分頁) 才重畫；元件移除時銷毀圖表 *@
+<div class="mc-box" @ref="_el" style="height:@(Height)px"></div>
+
+@code {
+    [Parameter] public object? Option { get; set; }
+    [Parameter] public int Height { get; set; } = 260;
+
+    private ElementReference _el;
+    private IJSObjectReference? _module;
+    private string? _lastJson;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string? json = Option == null ? null : System.Text.Json.JsonSerializer.Serialize(Option);
+        if (json == null || json == _lastJson) return;
+        _lastJson = json;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", StockDashboard.Components.AssetVersion.Module("./Components/Shared/MiniChart.razor.js"));
+            await _module.InvokeVoidAsync("render", _el, json);
+        }
+        catch (JSDisconnectedException)
+        {
+            // 連線已中斷 (分頁關閉)，不必處理
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module == null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("dispose", _el);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}
