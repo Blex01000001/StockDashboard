@@ -7,8 +7,9 @@ namespace StockDashboard.Services
         public string CustomIds { get; set; } = string.Empty;
         public string BuyMultiple { get; set; } = "22";
         public string SellMultiple { get; set; } = "30";
-        public bool OnlyEpsHolds { get; set; } = true;        // 近四季 EPS ≥ 近五年平均 EPS
-        public bool OnlyCheap { get; set; } = true;           // 收盤 ≤ 買進價 (22 倍)
+        public string Years { get; set; } = "5";              // N 年平均
+        public bool OnlyEpsHolds { get; set; }        // 近四季 EPS ≥ N 年平均 EPS (預設不勾)
+        public bool OnlyCheap { get; set; }          // 收盤 ≤ 買進價 (22 倍)
         public string SortKey { get; set; } = "return";       // 欄位鍵
         public bool SortDesc { get; set; } = true;
         public int PageIndex { get; set; }

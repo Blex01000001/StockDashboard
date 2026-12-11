@@ -7,14 +7,11 @@
     padding-bottom: 6px;
 }
 
-.header-actions {
+.vs-scan-btn {
     margin-left: auto;
+    padding: 5px 16px;
+    font-size: 0.85rem;
 }
-
-    .header-actions .action-btn {
-        padding: 5px 16px;
-        font-size: 0.85rem;
-    }
 
 .vs-page {
     min-width: 0;
