@@ -18,7 +18,7 @@
 
     /// <summary>出場原因</summary>
     public enum ExitReason { Time, StopLoss, TakeProfit, Opposite, Open, TrailingStop, PriceTarget, BeforeExDividend }
-    // PriceTarget = 股利套利：收盤達 M 倍平均股利 (隔天開盤賣)；BeforeExDividend = 股利套利：預估除息日前 N 天收盤強制賣出
+    // PriceTarget = 潛力回測：收盤達賣出倍數價 (隔天開盤賣)；BeforeExDividend = 潛力回測：預估除息日前 N 天收盤賣出
 
     /// <summary>
     /// 回測規則 (使用者指定)：訊號隔天開盤價進場；出場條件 (持有滿 N 日收盤、停損、停利、移動停損、反向型態) 各自可啟用，符合任一個就出場 (先到先出)。

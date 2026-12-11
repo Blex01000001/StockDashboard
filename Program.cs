@@ -112,8 +112,8 @@ builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();
-builder.Services.AddScoped<IDividendArbitrageService, DividendArbitrageService>();
 builder.Services.AddScoped<IValueScanService, ValueScanService>();
+builder.Services.AddScoped<IValueBacktestService, ValueBacktestService>();
 
 // 機器學習：特徵匯出 (C#)、Python 訓練介面 (Streamlit，ml/)、ONNX 模型打分與回測訊號
 builder.Services.AddSingleton<MlPaths>();
@@ -141,6 +141,7 @@ builder.Services.AddSingleton<ICandlePattern, ThreeBlackCrowsPattern>();
 builder.Services.AddScoped<PatternScanState>();
 builder.Services.AddScoped<BacktestState>();
 builder.Services.AddScoped<ValueScanState>();
+builder.Services.AddScoped<ValueBacktestState>();
 builder.Services.AddScoped<MlLabState>();
 builder.Services.AddScoped<StockChartState>();
 builder.Services.AddScoped<TaiexChartState>();

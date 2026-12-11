@@ -17,6 +17,9 @@ namespace StockDashboard.Services
     {
         /// <param name="industryCode">"all" = 全部產業 (含 ETF)、產業代碼 = 該產業、空白 = 用 customIds</param>
         Task<ValueScanResult> ScanAsync(string industryCode, string customIds, ValueScanOptions options);
+
+        /// <summary>解析股票範圍成代號清單 (規則同 ScanAsync 的 industryCode／customIds)；潛力回測共用</summary>
+        Task<List<string>> ResolveIdsAsync(string industryCode, string customIds);
     }
 
     /// <summary>
@@ -65,7 +68,7 @@ namespace StockDashboard.Services
             return result;
         }
 
-        private async Task<List<string>> ResolveIdsAsync(string industryCode, string customIds)
+        public async Task<List<string>> ResolveIdsAsync(string industryCode, string customIds)
         {
             if (string.IsNullOrEmpty(industryCode))
                 return customIds.Split(new[] { ',', '，', '、', ' ', ';', '；' }, StringSplitOptions.RemoveEmptyEntries)
