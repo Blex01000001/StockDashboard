@@ -1,0 +1,125 @@
+@page "/value-scan"
+
+<PageTitle>QUANT STACK | 潛力掃描</PageTitle>
+
+<div class="dashboard-panel panel-standard fluid-page vs-page">
+    <div class="panel-header vs-header">
+        <h2 class="panel-title">💎 潛力掃描（股利 × EPS）</h2>
+        <span class="panel-subtitle">比對近五年平均現金股利與現價，找出 EPS 沒衰退、價格還沒反應的股票，依預計報酬由高到低排列（用原始價；資料需先到「API 資料更新」回補）</span>
+        <div class="header-actions">
+            <button @onclick="ScanAsync" class="action-btn" disabled="@IsScanning">🔍 @(IsScanning ? "掃描中..." : "開始掃描")</button>
+        </div>
+    </div>
+
+    <div class="vs-controls">
+        <label class="vs-field">
+            <span class="vs-label">範圍</span>
+            <select class="dark-input vs-select" @bind="State.Scope">
+                <option value="all">全部股票</option>
+                @foreach (var industry in Industries)
+                {
+                    <option value="@industry.Code">@industry.Label</option>
+                }
+                <option value="custom">自訂代號</option>
+            </select>
+        </label>
+        @if (State.Scope == "custom")
+        {
+            <label class="vs-field">
+                <span class="vs-label">股票代號（逗號分隔）</span>
+                <input type="text" class="dark-input vs-ids" placeholder="例如 2330,2317" @bind="State.CustomIds" />
+            </label>
+        }
+        <label class="vs-field" title="買進價 = 近 5 年平均現金股利 × 這個倍數（20 倍 = 殖利率 5%）">
+            <span class="vs-label">買進倍數</span>
+            <input type="number" min="1" step="0.5" class="dark-input vs-num" @bind="State.BuyMultiple" />
+        </label>
+        <label class="vs-field" title="賣出價（預計報酬的目標價）= 近 5 年平均現金股利 × 這個倍數">
+            <span class="vs-label">賣出倍數</span>
+            <input type="number" min="1" step="0.5" class="dark-input vs-num" @bind="State.SellMultiple" />
+        </label>
+        <label class="vs-check" title="近四季 EPS 不低於近五年平均年 EPS（EPS 沒有衰退）">
+            <input type="checkbox" checked="@State.OnlyEpsHolds" @onchange="e => OnFilterChanged(() => State.OnlyEpsHolds = e.Value is true)" /> 只看 EPS 沒衰退
+        </label>
+        <label class="vs-check" title="最近收盤 ≤ 買進價（價格還沒反應）">
+            <input type="checkbox" checked="@State.OnlyCheap" @onchange="e => OnFilterChanged(() => State.OnlyCheap = e.Value is true)" /> 只看收盤 ≤ 買進價
+        </label>
+    </div>
+
+    @if (!string.IsNullOrEmpty(State.Message))
+    {
+        <div class="alert-box">⚠️ @State.Message</div>
+    }
+
+    @if (State.Result is { } result)
+    {
+        <p class="vs-summary">
+            掃描 <b>@result.StocksTotal</b> 檔，資料齊全 <b>@result.Rows.Count</b> 檔，符合條件 <b>@Filtered.Count</b> 檔。
+            <span class="vs-skip">略過：沒有 EPS（或不足 3 個完整年度）@result.SkippedNoEps 檔、沒有股利 @result.SkippedNoDividend 檔、沒有收盤價 @result.SkippedNoClose 檔。</span>
+        </p>
+
+        @if (Filtered.Count == 0)
+        {
+            <p class="vs-empty">@(result.Rows.Count == 0 ? "沒有資料齊全的股票：請先到「API 資料更新」按「FinMind 全部回補」補齊除權除息（EPS 與股利）。" : "沒有符合條件的股票，可以取消上面的篩選看看。")</p>
+        }
+        else
+        {
+            <div class="vs-table-wrap">
+                <table class="vs-table">
+                    <thead>
+                        <tr>
+                            @Header("stock", "股票", left: true)
+                            @Header("ytd", "目前累計 EPS")
+                            @Header("ttm", "近四季 EPS")
+                            @Header("avg", "近五年平均 EPS")
+                            @Header("close", "最近收盤")
+                            @Header("cash", "平均現金股利")
+                            @Header("buy", $"{ParsedBuy:0.##} 倍價")
+                            @Header("sell", $"{ParsedSell:0.##} 倍價")
+                            @Header("return", "預計報酬")
+                            @Header("pe", "本益比")
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Paged)
+                        {
+                            <tr>
+                                <td class="left">
+                                    <a href="stock-chart?id=@row.StockId" class="vs-stock" title="開啟技術圖表">@row.StockId <span>@row.StockName</span></a>
+                                </td>
+                                <td title="@row.YtdLabel">@(row.YtdEps is { } y ? y.ToString("0.00") : "—")</td>
+                                <td class="@(row.EpsHolds ? "ret-up" : "ret-down")">@row.TtmEps.ToString("0.00")</td>
+                                <td title="近 @row.EpsYears 個完整年度">@row.AvgEps.ToString("0.00")</td>
+                                <td title="@row.CloseDate"><b>@row.Close.ToString("0.##")</b></td>
+                                <td title="近 @row.DividendYears 年">@row.AvgCash.ToString("0.00")</td>
+                                <td class="@(row.Cheap ? "vs-cheap" : "")">@row.BuyPrice.ToString("0.##")</td>
+                                <td>@row.SellPrice.ToString("0.##")</td>
+                                <td class="vs-return @(row.ExpectedReturnPct > 0 ? "ret-up" : "ret-down")">@(row.ExpectedReturnPct > 0 ? "+" : "")@row.ExpectedReturnPct.ToString("0.0")%</td>
+                                <td>@row.Pe.ToString("0.0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (TotalPages > 1)
+            {
+                <div class="vs-pager">
+                    <button class="link-btn" disabled="@(State.PageIndex == 0)" @onclick="() => State.PageIndex--">‹ 上一頁</button>
+                    <span>第 @(State.PageIndex + 1) / @TotalPages 頁</span>
+                    <button class="link-btn" disabled="@(State.PageIndex >= TotalPages - 1)" @onclick="() => State.PageIndex++">下一頁 ›</button>
+                </div>
+            }
+
+            <div class="vs-foot">
+                <span><b>預計報酬</b> = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 5 年平均現金股利 × 賣出倍數）</span>
+                <span><b>EPS 沒衰退</b>：近四季 EPS（紅）≥ 近五年平均年 EPS（綠＝衰退）；近五年平均取最近 5 個四季完整的年度，至少 3 年</span>
+                <span><b>買進倍數價</b>綠框＝收盤已低於買進價；<b>目前累計 EPS</b> = 最新年度 Q1 到最新一季（滑過看季別）</span>
+            </div>
+        }
+    }
+    else if (!IsScanning)
+    {
+        <p class="vs-empty">選好範圍後按「開始掃描」。</p>
+    }
+</div>
