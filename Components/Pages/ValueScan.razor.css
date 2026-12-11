@@ -92,14 +92,14 @@
     font-variant-numeric: tabular-nums;
 }
 
-    .vs-table th, .vs-table td {
+    .vs-table ::deep th, .vs-table td {
         padding: 6px 10px;
         text-align: center;
         border-bottom: 1px solid #1e2634;
         white-space: nowrap;
     }
 
-    .vs-table th {
+    .vs-table ::deep th {
         color: var(--text-muted);
         font-weight: 500;
         background-color: #0e131b;
@@ -107,16 +107,33 @@
         top: 0;
     }
 
+    .vs-table ::deep th.left, .vs-table td.left {
+        text-align: left;
+    }
+
+    .vs-table th.vs-group {
+        color: var(--text-muted);
+        font-weight: 500;
+        background-color: #0e131b;
+        position: sticky;
+        top: 0;
+        border-bottom: 1px solid #1e2634;
+    }
+
+    .vs-table ::deep .vs-sub th {
+        top: 31px;
+    }
+
     .vs-table tbody tr:hover {
         background-color: #131a26;
     }
 
-.vs-sortable {
+.vs-table ::deep .vs-sortable {
     cursor: pointer;
     user-select: none;
 }
 
-    .vs-sortable:hover {
+    .vs-table ::deep .vs-sortable:hover {
         color: #f1f5f9;
     }
 
@@ -134,6 +151,19 @@
     outline: 1px solid #26a69a;
     outline-offset: -2px;
     color: #26a69a;
+}
+
+.vs-table ::deep .vs-tip {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    line-height: 12px;
+    margin-left: 4px;
+    border: 1px solid var(--text-muted);
+    border-radius: 50%;
+    font-size: 0.7rem;
+    text-align: center;
+    cursor: help;
 }
 
 .vs-return {
