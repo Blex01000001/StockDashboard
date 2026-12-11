@@ -3,7 +3,7 @@ namespace StockDashboard.Services
     /// <summary>
     /// 個股詳細面板的圖表 (股利政策、盈餘) 的 ECharts option 建構 (純函式，不查資料庫)。
     /// 股利：每年一組直條 (現金股利、股票股利堆疊)＋殖利率／現金配發率折線 (右軸 %，配發率預設不顯示，點圖例開關)。
-    /// 盈餘：每季一根直條 (單季 EPS，正紅負綠)＋年增率折線 (右軸 %)。皆由舊到新排列。
+    /// 盈餘：每年一條堆疊直條 (Q1~Q4 四季堆疊)＋全年年增率折線 (右軸 %)。皆由舊到新排列。
     /// </summary>
     public static class DetailChartOptions
     {
@@ -30,23 +30,26 @@ namespace StockDashboard.Services
                 "元／股", legendOff: new[] { "現金配發率 %" });
         }
 
-        /// <summary>沒有資料回傳 null；EpsYears 由新到舊，Quarters[0..3] = Q1~Q4</summary>
+        private static readonly string[] QuarterColors = { "#4aa3ff", "#26c6da", "#f5b942", "#ef5350" };
+
+        /// <summary>沒有資料回傳 null；EpsYears 由新到舊，Quarters[0..3] = Q1~Q4。一年一條，四季堆疊；折線 = 全年 EPS 年增率</summary>
         public static object? Eps(IReadOnlyList<EpsYearRow> years)
         {
-            var rows = years.OrderBy(y => y.Year).SelectMany(y => y.Quarters.Where(q => q != null).Select(q => q!)).ToList();
-            if (rows.Count == 0) return null;
-            return Base(
-                rows.Select(r => $"{r.Year}Q{r.Quarter}").ToArray(),
-                new object[]
+            var asc = years.Where(y => y.Quarters.Any(q => q != null)).OrderBy(y => y.Year).ToList();
+            if (asc.Count == 0) return null;
+            var series = new List<object>();
+            for (int q = 0; q < 4; q++)
+            {
+                int idx = q;
+                series.Add(new
                 {
-                    new
-                    {
-                        name = "單季 EPS", type = "bar",
-                        data = rows.Select(r => new { value = r.Eps, itemStyle = new { color = r.Eps < 0 ? Down : Up } }).ToArray(),
-                    },
-                    Line("年增率 %", Line1, rows.Select(r => Pct(r.YoyPct)).ToArray()),
-                },
-                "元", legendOff: Array.Empty<string>());
+                    name = $"Q{q + 1}", type = "bar", stack = "eps",
+                    itemStyle = new { color = QuarterColors[q] },
+                    data = asc.Select(y => y.Quarters[idx] is { } r ? (double?)Math.Round(r.Eps, 4) : null).ToArray(),
+                });
+            }
+            series.Add(Line("全年年增率 %", Line2, asc.Select(y => Pct(y.YearYoyPct)).ToArray()));
+            return Base(asc.Select(y => y.Year.ToString()).ToArray(), series.ToArray(), "元", legendOff: Array.Empty<string>());
         }
 
         private static double? Pct(double? v) => v is { } x ? Math.Round(x, 2) : null;
