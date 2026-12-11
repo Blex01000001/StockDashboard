@@ -8,12 +8,6 @@ namespace StockDashboard.Services
     /// </summary>
     public class BacktestState
     {
-        // 策略：pattern = 型態訊號 (原本)、dividend = 股利套利 (每年 1~3 月依平均現金股利的倍數買賣，預估除息前賣出)
-        public string Strategy { get; set; } = "pattern";
-        public string DivBuyMultiple { get; set; } = "22";
-        public string DivSellMultiple { get; set; } = "30";
-        public string DivEarlyDays { get; set; } = "5";
-
         // 進出場規則 (輸入框原文)
         // 出場條件：各自勾選啟用，符合任一個就出場 (數值預設給一組範例，沒勾選時不生效)
         public bool HoldEnabled { get; set; } = true;
