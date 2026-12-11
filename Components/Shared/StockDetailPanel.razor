@@ -25,6 +25,10 @@
             }
             else
             {
+                <MiniChart Option="DetailChartOptions.Eps(EpsYears)" />
+                <button class="dp-fold" @onclick="() => _epsTableOpen = !_epsTableOpen">@(_epsTableOpen ? "▾ 收起盈餘列表" : "▸ 展開盈餘列表")</button>
+                @if (_epsTableOpen)
+                {
                 <div class="dp-eps-box">
                     <div class="dp-eps-head">
                         <div class="dp-kpis">
@@ -126,11 +130,20 @@
                         <span><strong>全年</strong>：四季合計（四季都有才算；全年年增率對去年全年，紅漲綠跌）</span>
                     </div>
                 </div>
+                }
             }
         }
         else
         {
-            <DividendCard Rows="DividendRows" StockId="@StockId" StockName="@StockName" ShowMarkers="ShowMarkers" ShowMarkersChanged="ShowMarkersChanged" />
+            @if (DividendRows.Count > 0)
+            {
+                <MiniChart Option="DetailChartOptions.Dividend(DividendRows)" />
+            }
+            <button class="dp-fold" @onclick="() => _divTableOpen = !_divTableOpen">@(_divTableOpen ? "▾ 收起股利列表" : "▸ 展開股利列表")</button>
+            @if (_divTableOpen)
+            {
+                <DividendCard Rows="DividendRows" StockId="@StockId" StockName="@StockName" ShowMarkers="ShowMarkers" ShowMarkersChanged="ShowMarkersChanged" />
+            }
         }
     </div>
 </div>
@@ -251,6 +264,8 @@
 
     // ── 盈餘表：精簡／完整切換、游標停在某格時的欄位高亮與下方說明列 ──
     private bool _compact;
+    private bool _divTableOpen;   // 列表預設收折，圖表在上
+    private bool _epsTableOpen;
     private int _hoverYear = -1, _hoverCol = -1;
     private const string DefaultAudit = "將游標移至任一季度數值上，檢視單季、累計與去年同期（YoY）比較基準";
 
