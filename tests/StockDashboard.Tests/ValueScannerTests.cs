@@ -25,7 +25,7 @@ public class ValueScannerTests
         Assert.Equal((5.0, 110.0, 150.0), (row.AvgCash, row.BuyPrice, row.SellPrice));
         Assert.Equal(62.5, row.PayoutPct!.Value, 6);               // 5 ÷ 8
         Assert.Equal(50.0, row.ExpectedReturnPct, 6);              // 150 ÷ 100 − 1
-        Assert.Equal(100.0 / 11, row.Pe, 6);
+        Assert.Equal(100.0 / 8, row.Pe!.Value, 6);                 // 收盤 ÷ 5 年平均 EPS
         Assert.True(row.EpsHolds);                                 // 近四季 11 ≥ 平均 8
         Assert.True(row.Cheap);                                    // 收盤 100 ≤ 110
     }

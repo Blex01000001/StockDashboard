@@ -123,7 +123,7 @@ namespace StockDashboard.Components.Pages
                     "payout" => Nullable.Compare(x.PayoutPct, y.PayoutPct),
                     "buy" => x.BuyPrice.CompareTo(y.BuyPrice),
                     "sell" => x.SellPrice.CompareTo(y.SellPrice),
-                    "pe" => x.Pe.CompareTo(y.Pe),
+                    "pe" => Nullable.Compare(x.Pe, y.Pe),
                     _ => x.ExpectedReturnPct.CompareTo(y.ExpectedReturnPct)
                 };
                 if (desc) c = -c;
