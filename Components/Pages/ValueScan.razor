@@ -69,16 +69,19 @@
                     <thead>
                         <tr>
                             @Header("stock", "股票", left: true, rowspan2: true)
-                            @Header("ytd", "今年累計 EPS", rowspan2: true)
-                            @Header("ttm", "近四季 EPS", rowspan2: true)
-                            @Header("avg", "近5年平均 EPS", rowspan2: true)
+                            <th class="vs-group" colspan="3">EPS</th>
+                            <th class="vs-group" colspan="2">近5年平均</th>
                             @Header("close", "最近收盤", rowspan2: true)
-                            @Header("cash", "近5年平均現金股利", rowspan2: true)
                             <th class="vs-group" colspan="2">5年平均現金股利</th>
                             @Header("return", "預計報酬", rowspan2: true, tip: "預計報酬 = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 5 年平均現金股利 × 賣出倍數）")
                             @Header("pe", "本益比", rowspan2: true)
                         </tr>
                         <tr class="vs-sub">
+                            @Header("ytd", "今年累計")
+                            @Header("ttm", "近四季")
+                            @Header("avg", "近5年平均")
+                            @Header("cash", "現金股利")
+                            @Header("payout", "股利配發率", tip: "股利配發率 = 近 5 年平均現金股利 ÷ 近五年平均 EPS")
                             @Header("buy", $"{ParsedBuy:0.##} 倍價")
                             @Header("sell", $"{ParsedSell:0.##} 倍價")
                         </tr>
@@ -93,8 +96,9 @@
                                 <td title="@row.YtdLabel">@(row.YtdEps is { } y ? y.ToString("0.00") : "—")</td>
                                 <td class="@(row.EpsHolds ? "ret-up" : "ret-down")">@row.TtmEps.ToString("0.00")</td>
                                 <td title="近 @row.EpsYears 個完整年度">@row.AvgEps.ToString("0.00")</td>
-                                <td title="@row.CloseDate"><b>@row.Close.ToString("0.##")</b></td>
                                 <td title="近 @row.DividendYears 年">@row.AvgCash.ToString("0.00")</td>
+                                <td>@(row.PayoutPct is { } po ? po.ToString("0") + "%" : "—")</td>
+                                <td title="@row.CloseDate"><b>@row.Close.ToString("0.##")</b></td>
                                 <td class="@(row.Cheap ? "vs-cheap" : "")">@row.BuyPrice.ToString("0.##")</td>
                                 <td>@row.SellPrice.ToString("0.##")</td>
                                 <td class="vs-return @(row.ExpectedReturnPct > 0 ? "ret-up" : "ret-down")">@(row.ExpectedReturnPct > 0 ? "+" : "")@row.ExpectedReturnPct.ToString("0.0")%</td>

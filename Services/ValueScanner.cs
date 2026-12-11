@@ -9,11 +9,12 @@ namespace StockDashboard.Services
     /// 潛力掃描的一列：YtdEps = 最新一年到最新季的累計 EPS (YtdLabel 如「2026 Q3」，缺季為 null)；TtmEps = 近四季 EPS 合計；
     /// AvgEps = 近 EpsYears 個完整年度的平均年 EPS；AvgCash = 近 5 年平均現金股利；
     /// BuyPrice／SellPrice = AvgCash × 22／30；ExpectedReturnPct = SellPrice ÷ Close − 1 (%)；
+    /// PayoutPct = 股利配發率 (%) = 近 5 年平均現金股利 ÷ 近五年平均 EPS (平均 EPS ≤ 0 為 null)；
     /// EpsHolds = 近四季 EPS ≥ 近五年平均 EPS (EPS 沒有衰退)；Cheap = 收盤 ≤ BuyPrice (價格還沒反應)。
     /// </summary>
     public record ValueScanRow(string StockId, string? StockName, double? YtdEps, string? YtdLabel, double TtmEps, double AvgEps, int EpsYears,
         double AvgCash, int DividendYears, double Close, string CloseDate, double BuyPrice, double SellPrice, double ExpectedReturnPct,
-        double Pe, bool EpsHolds, bool Cheap);
+        double Pe, bool EpsHolds, bool Cheap, double? PayoutPct);
 
     public enum ValueScanSkip { NoClose, NoEps, NoDividend }
 
@@ -53,7 +54,7 @@ namespace StockDashboard.Services
             double buy = range.AvgCash * options.BuyMultiple, sell = range.AvgCash * options.SellMultiple;
             return (new ValueScanRow(stockId, name, ytd, ytd == null ? null : $"{lastYear} Q{lastQuarter}", ttm.TtmEps, avgEps, yearTotals.Count,
                 range.AvgCash, range.Years, close.Value, closeDate, Math.Round(buy, 2), Math.Round(sell, 2),
-                (sell / close.Value - 1) * 100, close.Value / ttm.TtmEps, ttm.TtmEps >= avgEps, close.Value <= buy), null);
+                (sell / close.Value - 1) * 100, close.Value / ttm.TtmEps, ttm.TtmEps >= avgEps, close.Value <= buy, avgEps > 0 ? range.AvgCash / avgEps * 100 : null), null);
         }
     }
 }
