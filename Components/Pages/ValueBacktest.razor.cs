@@ -162,6 +162,9 @@ namespace StockDashboard.Components.Pages
                     "ret-asc" => x.NetReturnPct.CompareTo(y.NetReturnPct),
                     _ => string.CompareOrdinal(y.EntryDate, x.EntryDate)
                 };
+                if (c != 0) return c;
+                // 同一天進場：依資金模擬的買進順序 (所選報酬算法的報酬由高到低) 排，看得出哪些買了、哪些因持股上限被略過
+                c = y.Strength.CompareTo(x.Strength);
                 return c != 0 ? c : string.CompareOrdinal(x.StockId, y.StockId);
             }
         }
