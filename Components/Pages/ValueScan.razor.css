@@ -78,9 +78,9 @@
     text-align: center;
 }
 
+/* 不可設 overflow／max-height：會讓表格自己變成捲動區，表頭就不會跟著頁面捲動固定 */
 .vs-table-wrap {
-    overflow: auto;
-    max-height: 75vh;   /* 表頭 sticky 要有自己的捲動區，往下捲時標題固定在表格上緣 */
+    min-width: 0;
 }
 
 .vs-table {
