@@ -22,6 +22,9 @@ namespace StockDashboard.Services
         // 資金模擬 (預設啟用，使用者指定)
         public bool CapitalEnabled { get; set; } = true;
         public string InitialCapital { get; set; } = "1000000";
+        public string Sizing { get; set; } = "pct";           // pct = 固定資產 %、amount = 固定金額、shares = 固定股數
+        public string PositionAmount { get; set; } = "100000";
+        public string PositionShares { get; set; } = "1000";
         public string PositionPct { get; set; } = "10";
         public string MaxPositions { get; set; } = "10";
         public string LotMode { get; set; } = "odd";
