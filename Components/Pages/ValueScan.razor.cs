@@ -6,7 +6,7 @@ using StockDashboard.Services;
 
 namespace StockDashboard.Components.Pages
 {
-    /// <summary>/value-scan：比對近五年平均現金股利、EPS 與現價，找出價格還沒反應的股票 (依預計報酬由高到低)</summary>
+    /// <summary>/value-scan：比對近 N 年平均現金股利、EPS 與現價，找出價格還沒反應的股票 (依預計報酬由高到低)</summary>
     public partial class ValueScan : ComponentBase
     {
         private const int PageSize = 50;
@@ -37,6 +37,8 @@ namespace StockDashboard.Components.Pages
             { State.Message = "買進倍數請輸入大於 0 的數字（例如 22）。"; return; }
             if (!double.TryParse(State.SellMultiple?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double sell) || sell <= buy)
             { State.Message = "賣出倍數請輸入大於買進倍數的數字（例如 30）。"; return; }
+            if (!int.TryParse(State.Years?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int years) || years < 1 || years > 30)
+            { State.Message = "N 年平均請輸入 1～30 的整數（預設 5）。"; return; }
             if (State.Scope == "custom" && string.IsNullOrWhiteSpace(State.CustomIds)) { State.Message = "請輸入至少一檔股票代號。"; return; }
 
             IsScanning = true;
@@ -45,7 +47,7 @@ namespace StockDashboard.Components.Pages
             await Task.Delay(30);   // SQLite 查詢實際上是同步完成的，先讓出執行緒讓「掃描中」畫面更新
             try
             {
-                State.Result = await Service.ScanAsync(State.Scope == "custom" ? string.Empty : State.Scope, State.CustomIds ?? string.Empty, new ValueScanOptions(buy, sell));
+                State.Result = await Service.ScanAsync(State.Scope == "custom" ? string.Empty : State.Scope, State.CustomIds ?? string.Empty, new ValueScanOptions(buy, sell, years));
                 State.PageIndex = 0;
             }
             catch (Exception ex)
@@ -69,6 +71,9 @@ namespace StockDashboard.Components.Pages
         protected List<ValueScanRow> Filtered => (State.Result?.Rows ?? new())
             .Where(r => (!State.OnlyEpsHolds || r.EpsHolds) && (!State.OnlyCheap || r.Cheap))
             .OrderBy(r => r, new RowComparer(State.SortKey, State.SortDesc)).ToList();
+
+        protected int Y => State.Result?.Years ?? ValueScanner.AvgYears;
+        protected int ShortCount => (State.Result?.Rows ?? new()).Count(r => r.EpsYears < Y || r.DividendYears < Y);
 
         protected int TotalPages => (Filtered.Count + PageSize - 1) / PageSize;
         protected List<ValueScanRow> Paged => Filtered.Skip(State.PageIndex * PageSize).Take(PageSize).ToList();
@@ -113,6 +118,8 @@ namespace StockDashboard.Components.Pages
                     "avg" => x.AvgEps.CompareTo(y.AvgEps),
                     "close" => x.Close.CompareTo(y.Close),
                     "cash" => x.AvgCash.CompareTo(y.AvgCash),
+                    "estdiv" => Nullable.Compare(x.EstDividend, y.EstDividend),
+                    "estret" => Nullable.Compare(x.EstReturnPct, y.EstReturnPct),
                     "payout" => Nullable.Compare(x.PayoutPct, y.PayoutPct),
                     "buy" => x.BuyPrice.CompareTo(y.BuyPrice),
                     "sell" => x.SellPrice.CompareTo(y.SellPrice),

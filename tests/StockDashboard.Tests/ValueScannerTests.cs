@@ -31,6 +31,23 @@ public class ValueScannerTests
     }
 
     [Fact]
+    public void 近四季估算股利與估算報酬_用配發率和賣出倍數()
+    {
+        var row = ValueScanner.Build("X", null, Eps(), Dividends(), 100, "2026-12-09", new ValueScanOptions()).Row!;
+        Assert.Equal(11 * 0.625, row.EstDividend!.Value, 6);                    // 近四季 EPS 11 × 配發率 62.5%
+        Assert.Equal((11 * 0.625 * 30 / 100 - 1) * 100, row.EstReturnPct!.Value, 6);
+    }
+
+    [Fact]
+    public void N年平均_可調整_年份不足用現有年數()
+    {
+        var two = ValueScanner.Build("X", null, Eps(), Dividends(), 100, "d", new ValueScanOptions(Years: 2)).Row!;
+        Assert.Equal((2, 2), (two.EpsYears, two.DividendYears));
+        var ten = ValueScanner.Build("X", null, Eps(), Dividends(), 100, "d", new ValueScanOptions(Years: 10)).Row!;
+        Assert.Equal((5, 5), (ten.EpsYears, ten.DividendYears));              // 只有 5 年就用 5 年
+    }
+
+    [Fact]
     public void 收盤高於買進價_不算便宜_近四季低於平均_EPS衰退()
     {
         var eps = Enumerable.Range(2021, 5).SelectMany(y => Enumerable.Range(1, 4).Select(q => E(y, q, 2)))

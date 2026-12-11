@@ -7,6 +7,7 @@ namespace StockDashboard.Services
     {
         public List<ValueScanRow> Rows { get; set; } = new();     // 資料齊全的股票 (尚未套用畫面上的篩選)
         public int StocksTotal { get; set; }
+        public int Years { get; set; } = ValueScanner.AvgYears;   // 這次掃描使用的平均年數
         public int SkippedNoClose { get; set; }
         public int SkippedNoEps { get; set; }
         public int SkippedNoDividend { get; set; }
@@ -49,7 +50,7 @@ namespace StockDashboard.Services
             var closes = await _closes.GetLatestClosesAsync(ids.Where(eps.ContainsKey));
             var names = await _names.GetStockNamesOrEmptyAsync(eps.Keys);
 
-            var result = new ValueScanResult { StocksTotal = ids.Count };
+            var result = new ValueScanResult { StocksTotal = ids.Count, Years = Math.Max(1, options.Years) };
             foreach (string id in ids)
             {
                 if (!eps.TryGetValue(id, out var e)) { result.SkippedNoEps++; continue; }

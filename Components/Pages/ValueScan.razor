@@ -5,10 +5,7 @@
 <div class="dashboard-panel panel-standard fluid-page vs-page">
     <div class="panel-header vs-header">
         <h2 class="panel-title">💎 潛力掃描（股利 × EPS）</h2>
-        <span class="panel-subtitle">比對近五年平均現金股利與現價，找出 EPS 沒衰退、價格還沒反應的股票，依預計報酬由高到低排列（用原始價；資料需先到「API 資料更新」回補）</span>
-        <div class="header-actions">
-            <button @onclick="ScanAsync" class="action-btn" disabled="@IsScanning">🔍 @(IsScanning ? "掃描中..." : "開始掃描")</button>
-        </div>
+        <span class="panel-subtitle">比對近 N 年平均現金股利與現價，找出 EPS 沒衰退、價格還沒反應的股票，依預計報酬由高到低排列（用原始價；資料需先到「API 資料更新」回補）</span>
     </div>
 
     <div class="vs-controls">
@@ -30,20 +27,25 @@
                 <input type="text" class="dark-input vs-ids" placeholder="例如 2330,2317" @bind="State.CustomIds" />
             </label>
         }
-        <label class="vs-field" title="買進價 = 近 5 年平均現金股利 × 這個倍數（20 倍 = 殖利率 5%）">
+        <label class="vs-field" title="買進價 = 近 N 年平均現金股利 × 這個倍數（20 倍 = 殖利率 5%）">
             <span class="vs-label">買進倍數</span>
             <input type="number" min="1" step="0.5" class="dark-input vs-num" @bind="State.BuyMultiple" />
         </label>
-        <label class="vs-field" title="賣出價（預計報酬的目標價）= 近 5 年平均現金股利 × 這個倍數">
+        <label class="vs-field" title="賣出價（預計報酬的目標價）= 近 N 年平均現金股利 × 這個倍數">
             <span class="vs-label">賣出倍數</span>
             <input type="number" min="1" step="0.5" class="dark-input vs-num" @bind="State.SellMultiple" />
         </label>
-        <label class="vs-check" title="近四季 EPS 不低於近五年平均年 EPS（EPS 沒有衰退）">
+        <label class="vs-field" title="股利與 EPS 都取最近 N 個完整年度平均（預設 5；年份不足時用現有的年數並標 *）">
+            <span class="vs-label">N 年平均</span>
+            <input type="number" min="1" max="30" step="1" class="dark-input vs-num" @bind="State.Years" />
+        </label>
+        <label class="vs-check" title="近四季 EPS 不低於 N 年平均年 EPS（EPS 沒有衰退）">
             <input type="checkbox" checked="@State.OnlyEpsHolds" @onchange="e => OnFilterChanged(() => State.OnlyEpsHolds = e.Value is true)" /> 只看 EPS 沒衰退
         </label>
         <label class="vs-check" title="最近收盤 ≤ 買進價（價格還沒反應）">
             <input type="checkbox" checked="@State.OnlyCheap" @onchange="e => OnFilterChanged(() => State.OnlyCheap = e.Value is true)" /> 只看收盤 ≤ 買進價
         </label>
+        <button @onclick="ScanAsync" class="action-btn vs-scan-btn" disabled="@IsScanning">🔍 @(IsScanning ? "掃描中..." : "開始掃描")</button>
     </div>
 
     @if (!string.IsNullOrEmpty(State.Message))
@@ -57,6 +59,10 @@
             掃描 <b>@result.StocksTotal</b> 檔，資料齊全 <b>@result.Rows.Count</b> 檔，符合條件 <b>@Filtered.Count</b> 檔。
             <span class="vs-skip">略過：沒有 EPS（或不足 3 個完整年度）@result.SkippedNoEps 檔、沒有股利 @result.SkippedNoDividend 檔、沒有收盤價 @result.SkippedNoClose 檔。</span>
         </p>
+        @if (ShortCount > 0)
+        {
+            <p class="vs-skip">* 有 @ShortCount 檔的 EPS 或股利不足 @result.Years 年，已用現有最接近的年數平均（滑過數字看實際年數）。</p>
+        }
 
         @if (Filtered.Count == 0)
         {
@@ -69,21 +75,23 @@
                     <thead>
                         <tr>
                             @Header("stock", "股票", left: true, rowspan2: true)
-                            <th class="vs-group" colspan="3">EPS</th>
-                            <th class="vs-group" colspan="2">近5年平均</th>
+                            <th class="vs-group vs-gedge" colspan="3">EPS</th>
+                            <th class="vs-group vs-gedge" colspan="2">近@(Y)年平均</th>
+                            @Header("estdiv", "近四季估算股利", rowspan2: true, tip: "近四季估算股利 = 近四季 EPS × 股利配發率")
                             @Header("close", "最近收盤", rowspan2: true)
-                            <th class="vs-group" colspan="2">5年平均現金股利</th>
-                            @Header("return", "預計報酬", rowspan2: true, tip: "預計報酬 = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 5 年平均現金股利 × 賣出倍數）")
+                            <th class="vs-group vs-gedge" colspan="4">@(Y)年平均現金股利</th>
                             @Header("pe", "本益比", rowspan2: true)
                         </tr>
                         <tr class="vs-sub">
                             @Header("ytd", "今年累計")
                             @Header("ttm", "近四季")
-                            @Header("avg", "近5年平均")
+                            @Header("avg", $"近{Y}年平均")
                             @Header("cash", "現金股利")
-                            @Header("payout", "股利配發率", tip: "股利配發率 = 近 5 年平均現金股利 ÷ 近五年平均 EPS")
+                            @Header("payout", "股利配發率", tip: $"股利配發率 = 近 {Y} 年平均現金股利 ÷ 近 {Y} 年平均 EPS")
                             @Header("buy", $"{ParsedBuy:0.##} 倍價")
                             @Header("sell", $"{ParsedSell:0.##} 倍價")
+                            @Header("return", "預計報酬", tip: $"預計報酬 = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 {Y} 年平均現金股利 × 賣出倍數）")
+                            @Header("estret", "近四季估算報酬", tip: "近四季估算報酬 = 近四季估算股利 × 賣出倍數 ÷ 最近收盤 − 1")
                         </tr>
                     </thead>
                     <tbody>
@@ -95,13 +103,15 @@
                                 </td>
                                 <td title="@row.YtdLabel">@(row.YtdEps is { } y ? y.ToString("0.00") : "—")</td>
                                 <td class="@(row.EpsHolds ? "ret-up" : "ret-down")">@row.TtmEps.ToString("0.00")</td>
-                                <td title="近 @row.EpsYears 個完整年度">@row.AvgEps.ToString("0.00")</td>
-                                <td title="近 @row.DividendYears 年">@row.AvgCash.ToString("0.00")</td>
+                                <td title="近 @row.EpsYears 個完整年度@(row.EpsYears < Y ? $"（不足 {Y} 年）" : "")">@row.AvgEps.ToString("0.00")@(row.EpsYears < Y ? "*" : "")</td>
+                                <td title="近 @row.DividendYears 年@(row.DividendYears < Y ? $"（不足 {Y} 年）" : "")">@row.AvgCash.ToString("0.00")@(row.DividendYears < Y ? "*" : "")</td>
                                 <td>@(row.PayoutPct is { } po ? po.ToString("0") + "%" : "—")</td>
+                                <td>@(row.EstDividend is { } ed ? ed.ToString("0.00") : "—")</td>
                                 <td title="@row.CloseDate"><b>@row.Close.ToString("0.##")</b></td>
                                 <td class="@(row.Cheap ? "vs-cheap" : "")">@row.BuyPrice.ToString("0.##")</td>
                                 <td>@row.SellPrice.ToString("0.##")</td>
                                 <td class="vs-return @(row.ExpectedReturnPct > 0 ? "ret-up" : "ret-down")">@(row.ExpectedReturnPct > 0 ? "+" : "")@row.ExpectedReturnPct.ToString("0.0")%</td>
+                                <td class="vs-return @(row.EstReturnPct is > 0 ? "ret-up" : "ret-down")">@(row.EstReturnPct is { } er ? (er > 0 ? "+" : "") + er.ToString("0.0") + "%" : "—")</td>
                                 <td>@row.Pe.ToString("0.0")</td>
                             </tr>
                         }
@@ -119,8 +129,8 @@
             }
 
             <div class="vs-foot">
-                <span><b>預計報酬</b> = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 5 年平均現金股利 × 賣出倍數）</span>
-                <span><b>EPS 沒衰退</b>：近四季 EPS（紅）≥ 近五年平均年 EPS（綠＝衰退）；近五年平均取最近 5 個四季完整的年度，至少 3 年</span>
+                <span><b>預計報酬</b> = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 N 年平均現金股利 × 賣出倍數）</span>
+                <span><b>EPS 沒衰退</b>：近四季 EPS（紅）≥ N 年平均年 EPS（綠＝衰退）；N 年平均取最近 N 個四季完整的年度（EPS 至少 3 年；不足 N 年用現有年數並標 *）</span>
                 <span><b>買進倍數價</b>綠框＝收盤已低於買進價；<b>今年累計 EPS</b> = 最新年度 Q1 到最新一季（滑過看季別）</span>
             </div>
         }

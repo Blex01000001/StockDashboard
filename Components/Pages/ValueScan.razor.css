@@ -7,14 +7,11 @@
     padding-bottom: 6px;
 }
 
-.header-actions {
+.vs-scan-btn {
     margin-left: auto;
+    padding: 5px 16px;
+    font-size: 0.85rem;
 }
-
-    .header-actions .action-btn {
-        padding: 5px 16px;
-        font-size: 0.85rem;
-    }
 
 .vs-page {
     min-width: 0;
@@ -82,7 +79,8 @@
 }
 
 .vs-table-wrap {
-    overflow-x: auto;
+    overflow: auto;
+    max-height: 75vh;   /* 表頭 sticky 要有自己的捲動區，往下捲時標題固定在表格上緣 */
 }
 
 .vs-table {
@@ -124,8 +122,25 @@
         top: 31px;
     }
 
+    /* 群組（EPS／近N年平均／N年平均現金股利）的左右邊界垂直線：群組標題、第二列表頭、資料列同一欄 */
+    .vs-table .vs-gedge,
+    .vs-table td:nth-child(2), .vs-table td:nth-child(5), .vs-table td:nth-child(9),
+    .vs-table ::deep .vs-sub th:nth-child(1), .vs-table ::deep .vs-sub th:nth-child(4), .vs-table ::deep .vs-sub th:nth-child(6) {
+        border-left: 1px solid #3a475c;
+    }
+
+    .vs-table .vs-gedge,
+    .vs-table td:nth-child(4), .vs-table td:nth-child(6), .vs-table td:nth-child(12),
+    .vs-table ::deep .vs-sub th:nth-child(3), .vs-table ::deep .vs-sub th:nth-child(5), .vs-table ::deep .vs-sub th:nth-child(9) {
+        border-right: 1px solid #3a475c;
+    }
+
+    .vs-table tbody tr:nth-child(even) {
+        background-color: #151c28;   /* 隔列底色，方便辨識 */
+    }
+
     .vs-table tbody tr:hover {
-        background-color: #131a26;
+        background-color: #1b2535;
     }
 
 .vs-table ::deep .vs-sortable {
