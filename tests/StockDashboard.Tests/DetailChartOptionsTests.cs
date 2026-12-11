@@ -29,15 +29,22 @@ public class DetailChartOptionsTests
     }
 
     [Fact]
-    public void Eps_依年季由舊到新並跳過缺季()
+    public void Eps_一年一條且四季堆疊()
     {
         var y2024 = new EpsYearRow(2024, new EpsRow?[] { new(2024, 1, 1.5, 1.5, 20), null, null, null }, null, null);
-        var y2023 = new EpsYearRow(2023, new EpsRow?[] { null, new(2023, 2, -0.5, null, null), null, null }, null, null);
-        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(DetailChartOptions.Eps(new[] { y2024, y2023 })));
-        var x = doc.RootElement.GetProperty("xAxis").GetProperty("data");
+        var y2023 = new EpsYearRow(2023, new EpsRow?[] { null, new(2023, 2, -0.5, null, null), null, null }, null, 12.5);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(DetailChartOptions.Eps(new[] { y2024, y2023 })));   // 由新到舊
+        var root = doc.RootElement;
+        var x = root.GetProperty("xAxis").GetProperty("data");
         Assert.Equal(2, x.GetArrayLength());
-        Assert.Equal("2023Q2", x[0].GetString());
-        Assert.Equal("#26a69a", doc.RootElement.GetProperty("series")[0].GetProperty("data")[0].GetProperty("itemStyle").GetProperty("color").GetString());
+        Assert.Equal("2023", x[0].GetString());
+        var series = root.GetProperty("series");
+        Assert.Equal(5, series.GetArrayLength());                                   // Q1~Q4 + 年增率折線
+        Assert.Equal("eps", series[1].GetProperty("stack").GetString());
+        Assert.Equal(-0.5, series[1].GetProperty("data")[0].GetDouble());            // 2023 Q2
+        Assert.Equal(JsonValueKind.Null, series[0].GetProperty("data")[0].ValueKind); // 2023 缺 Q1
+        Assert.Equal(1.5, series[0].GetProperty("data")[1].GetDouble());             // 2024 Q1
+        Assert.Equal(12.5, series[4].GetProperty("data")[0].GetDouble());
     }
 
     [Fact]
