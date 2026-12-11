@@ -79,8 +79,9 @@
                             <th class="vs-group vs-gedge" colspan="2">近@(Y)年平均</th>
                             @Header("estdiv", "近四季估算股利", rowspan2: true, tip: "近四季估算股利 = 近四季 EPS × 股利配發率")
                             @Header("close", "最近收盤", rowspan2: true)
-                            <th class="vs-group vs-gedge" colspan="4">@(Y)年平均現金股利</th>
-                            @Header("pe", "本益比", rowspan2: true)
+                            <th class="vs-group vs-gedge" colspan="3">@(Y)年平均現金股利</th>
+                            @Header("estret", "近四季估算報酬", rowspan2: true, tip: "近四季估算報酬 = 近四季估算股利 × 賣出倍數 ÷ 最近收盤 − 1")
+                            @Header("pe", "本益比", rowspan2: true, tip: $"本益比 = 最近收盤 ÷ 近 {Y} 年平均 EPS（平均 EPS ≤ 0 顯示 —）")
                         </tr>
                         <tr class="vs-sub">
                             @Header("ytd", "今年累計")
@@ -91,7 +92,6 @@
                             @Header("buy", $"{ParsedBuy:0.##} 倍價")
                             @Header("sell", $"{ParsedSell:0.##} 倍價")
                             @Header("return", "預計報酬", tip: $"預計報酬 = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 {Y} 年平均現金股利 × 賣出倍數）")
-                            @Header("estret", "近四季估算報酬", tip: "近四季估算報酬 = 近四季估算股利 × 賣出倍數 ÷ 最近收盤 − 1")
                         </tr>
                     </thead>
                     <tbody>
@@ -112,7 +112,7 @@
                                 <td>@row.SellPrice.ToString("0.##")</td>
                                 <td class="vs-return @(row.ExpectedReturnPct > 0 ? "ret-up" : "ret-down")">@(row.ExpectedReturnPct > 0 ? "+" : "")@row.ExpectedReturnPct.ToString("0.0")%</td>
                                 <td class="vs-return @(row.EstReturnPct is > 0 ? "ret-up" : "ret-down")">@(row.EstReturnPct is { } er ? (er > 0 ? "+" : "") + er.ToString("0.0") + "%" : "—")</td>
-                                <td>@row.Pe.ToString("0.0")</td>
+                                <td>@(row.Pe is { } pe ? pe.ToString("0.0") : "—")</td>
                             </tr>
                         }
                     </tbody>

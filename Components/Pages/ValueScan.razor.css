@@ -78,9 +78,9 @@
     text-align: center;
 }
 
+/* 不可設 overflow／max-height：會讓表格自己變成捲動區，表頭就不會跟著頁面捲動固定 */
 .vs-table-wrap {
-    overflow: auto;
-    max-height: 75vh;   /* 表頭 sticky 要有自己的捲動區，往下捲時標題固定在表格上緣 */
+    min-width: 0;
 }
 
 .vs-table {
@@ -130,17 +130,17 @@
     }
 
     .vs-table .vs-gedge,
-    .vs-table td:nth-child(4), .vs-table td:nth-child(6), .vs-table td:nth-child(12),
-    .vs-table ::deep .vs-sub th:nth-child(3), .vs-table ::deep .vs-sub th:nth-child(5), .vs-table ::deep .vs-sub th:nth-child(9) {
+    .vs-table td:nth-child(4), .vs-table td:nth-child(6), .vs-table td:nth-child(11),
+    .vs-table ::deep .vs-sub th:nth-child(3), .vs-table ::deep .vs-sub th:nth-child(5), .vs-table ::deep .vs-sub th:nth-child(8) {
         border-right: 1px solid #3a475c;
     }
 
     .vs-table tbody tr:nth-child(even) {
-        background-color: #151c28;   /* 隔列底色，方便辨識 */
+        background-color: #1e2839;   /* 隔列底色，方便辨識 */
     }
 
     .vs-table tbody tr:hover {
-        background-color: #1b2535;
+        background-color: #2a3750;
     }
 
 .vs-table ::deep .vs-sortable {
