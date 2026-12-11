@@ -376,6 +376,17 @@ public class BacktestV2Tests
     }
 
     [Fact]
+    public void 資金模擬_資產曲線只畫到最後一筆部位出場_之後的資料不延伸()
+    {
+        var candles = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110), (110, 111, 109, 110));
+        var (scan, _) = Scan(("2330", 0, 0.5, candles));
+        var result = BacktestService.Simulate(scan, Rules());
+
+        var trade = Assert.Single(result.Trades);
+        Assert.Equal(trade.ExitDate, result.Capital!.Curve[^1].Date);   // 出場後還有 2 天資料，但曲線不再往後畫
+    }
+
+    [Fact]
     public void 資金模擬_持股上限_同一天依強度先買_賣出的錢隔天才能用()
     {
         var a = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110), (110, 111, 109, 110), (110, 111, 109, 110));

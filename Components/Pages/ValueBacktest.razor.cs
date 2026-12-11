@@ -63,7 +63,8 @@ namespace StockDashboard.Components.Pages
             { error = "預估除息前天數請輸入 0 ~ 60 的整數。"; return false; }
             if (!TryOptional(State.PeMin, "本益比下限", out double? peMin, out error) || !TryOptional(State.PeMax, "本益比上限", out double? peMax, out error)) return false;
             if (peMin != null && peMax != null && peMin > peMax) { error = "本益比下限不可大於上限。"; return false; }
-            if (!TryOptional(State.MinReturn, "報酬門檻", out double? minReturn, out error)) return false;
+            if (!TryOptional(State.MinReturn, "報酬下限", out double? minReturn, out error) || !TryOptional(State.MaxReturn, "報酬上限", out double? maxReturn, out error)) return false;
+            if (minReturn != null && maxReturn != null && minReturn > maxReturn) { error = "報酬下限不可大於上限。"; return false; }
             if (State.Scope == "custom" && string.IsNullOrWhiteSpace(State.CustomIds)) { error = "請輸入至少一檔股票代號。"; return false; }
 
             options.BuyMultiple = buy;
@@ -74,6 +75,7 @@ namespace StockDashboard.Components.Pages
             options.PeMin = peMin;
             options.PeMax = peMax;
             options.MinReturnPct = minReturn;
+            options.MaxReturnPct = maxReturn;
             options.DateFrom = State.DateFrom.Length > 0 ? State.DateFrom : null;
             options.DateTo = State.DateTo.Length > 0 ? State.DateTo : null;
             return true;

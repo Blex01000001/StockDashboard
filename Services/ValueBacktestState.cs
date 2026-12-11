@@ -14,7 +14,8 @@ namespace StockDashboard.Services
         public string ReturnMode { get; set; } = "avg";       // avg = N 年平均現金股利報酬、est = 近四季估算報酬
         public string PeMin { get; set; } = string.Empty;     // 空白 = 不限
         public string PeMax { get; set; } = string.Empty;
-        public string MinReturn { get; set; } = string.Empty; // 報酬 > N% (空白 = 不限)
+        public string MinReturn { get; set; } = string.Empty; // N% ≤ 報酬 ≤ M% (空白 = 不限)
+        public string MaxReturn { get; set; } = string.Empty;
         public string DateFrom { get; set; } = string.Empty;  // Q4 進場日的範圍 (空白 = 不限)
         public string DateTo { get; set; } = string.Empty;
 

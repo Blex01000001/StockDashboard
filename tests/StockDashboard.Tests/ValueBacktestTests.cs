@@ -126,7 +126,10 @@ public class ValueBacktestTests
         var eps = Eps((y, q) => y == 2024 && q <= 3 ? 4 : null);
         Assert.Empty(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 100 }));
         Assert.Single(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 100, ReturnMode = ValueReturnMode.EstimatedTtm }));
-        Assert.Empty(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 162.5, ReturnMode = ValueReturnMode.EstimatedTtm }));   // 要「大於」
+        Assert.Single(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 162.5, ReturnMode = ValueReturnMode.EstimatedTtm }));   // 下限含等於
+        Assert.Empty(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 162.6, ReturnMode = ValueReturnMode.EstimatedTtm }));
+        Assert.Empty(Run(_ => 100, eps, opt: new ValueBacktestOptions { MaxReturnPct = 49 }));          // 上限：平均股利報酬 50% 超過
+        Assert.Single(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 50, MaxReturnPct = 50 }));
         Assert.Single(Run(_ => 100, eps, opt: new ValueBacktestOptions { MinReturnPct = 49 }));
     }
 
