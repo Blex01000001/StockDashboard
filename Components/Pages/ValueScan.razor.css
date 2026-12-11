@@ -79,7 +79,8 @@
 }
 
 .vs-table-wrap {
-    overflow-x: auto;
+    overflow: auto;
+    max-height: 75vh;   /* 表頭 sticky 要有自己的捲動區，往下捲時標題固定在表格上緣 */
 }
 
 .vs-table {
@@ -121,8 +122,12 @@
         top: 31px;
     }
 
+    .vs-table tbody tr:nth-child(even) {
+        background-color: #151c28;   /* 隔列底色，方便辨識 */
+    }
+
     .vs-table tbody tr:hover {
-        background-color: #131a26;
+        background-color: #1b2535;
     }
 
 .vs-table ::deep .vs-sortable {
