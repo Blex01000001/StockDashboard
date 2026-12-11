@@ -80,13 +80,23 @@ namespace StockDashboard.Components.Pages
             State.PageIndex = 0;
         }
 
-        protected RenderFragment Header(string key, string text, bool left = false) => builder =>
+        // rowspan2：跨兩列表頭（有分組標題時）；tip：標題旁的 ? 圈圈提示
+        protected RenderFragment Header(string key, string text, bool left = false, bool rowspan2 = false, string? tip = null) => builder =>
         {
             string arrow = State.SortKey == key ? (State.SortDesc ? " ▼" : " ▲") : string.Empty;
             builder.OpenElement(0, "th");
             builder.AddAttribute(1, "class", (left ? "left " : "") + "vs-sortable");
-            builder.AddAttribute(2, "onclick", EventCallback.Factory.Create(this, () => Sort(key)));
-            builder.AddContent(3, text + arrow);
+            if (rowspan2) builder.AddAttribute(2, "rowspan", 2);
+            builder.AddAttribute(3, "onclick", EventCallback.Factory.Create(this, () => Sort(key)));
+            builder.AddContent(4, text + arrow);
+            if (tip != null)
+            {
+                builder.OpenElement(5, "span");
+                builder.AddAttribute(6, "class", "vs-tip");
+                builder.AddAttribute(7, "title", tip);
+                builder.AddContent(8, "?");
+                builder.CloseElement();
+            }
             builder.CloseElement();
         };
 

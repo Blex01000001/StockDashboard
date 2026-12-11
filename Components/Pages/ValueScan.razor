@@ -68,16 +68,19 @@
                 <table class="vs-table">
                     <thead>
                         <tr>
-                            @Header("stock", "股票", left: true)
-                            @Header("ytd", "目前累計 EPS")
-                            @Header("ttm", "近四季 EPS")
-                            @Header("avg", "近五年平均 EPS")
-                            @Header("close", "最近收盤")
-                            @Header("cash", "平均現金股利")
+                            @Header("stock", "股票", left: true, rowspan2: true)
+                            @Header("ytd", "今年累計 EPS", rowspan2: true)
+                            @Header("ttm", "近四季 EPS", rowspan2: true)
+                            @Header("avg", "近5年平均 EPS", rowspan2: true)
+                            @Header("close", "最近收盤", rowspan2: true)
+                            @Header("cash", "近5年平均現金股利", rowspan2: true)
+                            <th class="vs-group" colspan="2">5年平均現金股利</th>
+                            @Header("return", "預計報酬", rowspan2: true, tip: "預計報酬 = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 5 年平均現金股利 × 賣出倍數）")
+                            @Header("pe", "本益比", rowspan2: true)
+                        </tr>
+                        <tr class="vs-sub">
                             @Header("buy", $"{ParsedBuy:0.##} 倍價")
                             @Header("sell", $"{ParsedSell:0.##} 倍價")
-                            @Header("return", "預計報酬")
-                            @Header("pe", "本益比")
                         </tr>
                     </thead>
                     <tbody>
@@ -114,7 +117,7 @@
             <div class="vs-foot">
                 <span><b>預計報酬</b> = 賣出倍數價 ÷ 最近收盤 − 1（賣出倍數價 = 近 5 年平均現金股利 × 賣出倍數）</span>
                 <span><b>EPS 沒衰退</b>：近四季 EPS（紅）≥ 近五年平均年 EPS（綠＝衰退）；近五年平均取最近 5 個四季完整的年度，至少 3 年</span>
-                <span><b>買進倍數價</b>綠框＝收盤已低於買進價；<b>目前累計 EPS</b> = 最新年度 Q1 到最新一季（滑過看季別）</span>
+                <span><b>買進倍數價</b>綠框＝收盤已低於買進價；<b>今年累計 EPS</b> = 最新年度 Q1 到最新一季（滑過看季別）</span>
             </div>
         }
     }
