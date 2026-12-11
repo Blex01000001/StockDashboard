@@ -94,9 +94,24 @@ namespace StockDashboard.Components.Pages
             if (State.CapitalEnabled)
             {
                 if (!TryNumber(State.InitialCapital, out double capital) || capital <= 0) { error = "本金請輸入大於 0 的金額。"; return false; }
-                if (!TryNumber(State.PositionPct, out double pct) || pct <= 0 || pct > 100) { error = "每筆投入請輸入 0 ~ 100 的百分比。"; return false; }
+                double pct = 10, amount = 0;
+                int fixedShares = 0;
+                if (State.Sizing == "amount")
+                {
+                    if (!TryNumber(State.PositionAmount, out amount) || amount <= 0) { error = "每筆投入金額請輸入大於 0 的數字。"; return false; }
+                }
+                else if (State.Sizing == "shares")
+                {
+                    if (!int.TryParse(State.PositionShares?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out fixedShares) || fixedShares < 1) { error = "每筆投入股數請輸入 1 以上的整數。"; return false; }
+                }
+                else if (!TryNumber(State.PositionPct, out pct) || pct <= 0 || pct > 100) { error = "每筆投入請輸入 0 ~ 100 的百分比。"; return false; }
                 if (!int.TryParse(State.MaxPositions?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int max) || max < 1) { error = "最多持股請輸入 1 以上的整數。"; return false; }
-                rules.Capital = new CapitalRules { InitialCapital = capital, PositionPct = pct, MaxPositions = max, LotSize = State.LotMode == "lot" ? 1000 : 1 };
+                rules.Capital = new CapitalRules
+                {
+                    InitialCapital = capital, PositionPct = pct, MaxPositions = max, LotSize = State.LotMode == "lot" ? 1000 : 1,
+                    Sizing = State.Sizing == "amount" ? PositionSizing.FixedAmount : State.Sizing == "shares" ? PositionSizing.FixedShares : PositionSizing.PercentOfEquity,
+                    FixedAmount = amount, FixedShares = fixedShares
+                };
             }
             return true;
         }
@@ -162,6 +177,9 @@ namespace StockDashboard.Components.Pages
                     "ret-asc" => x.NetReturnPct.CompareTo(y.NetReturnPct),
                     _ => string.CompareOrdinal(y.EntryDate, x.EntryDate)
                 };
+                if (c != 0) return c;
+                // 同一天進場：依資金模擬的買進順序 (所選報酬算法的報酬由高到低) 排，看得出哪些買了、哪些因持股上限被略過
+                c = y.Strength.CompareTo(x.Strength);
                 return c != 0 ? c : string.CompareOrdinal(x.StockId, y.StockId);
             }
         }

@@ -84,10 +84,35 @@
                 <span class="set-label">本金</span>
                 <span class="inline-box"><input type="number" min="1" step="10000" class="dark-input cap-input" @bind="State.InitialCapital" disabled="@(!State.CapitalEnabled)" /> 元</span>
             </label>
-            <label class="set-row @Dim(State.CapitalEnabled)" title="每買一檔股票，拿「進場前一天收盤的總資產 (現金 + 持股市值)」的這個百分比去買，不超過手上現金。例如總資產 100 萬、10% → 這檔買 10 萬">
-                <span class="set-label">每筆投入</span>
-                <span class="inline-box"><input type="number" min="0.1" max="100" step="1" class="dark-input num-input" @bind="State.PositionPct" disabled="@(!State.CapitalEnabled)" /> % 總資產</span>
+            <label class="set-row @Dim(State.CapitalEnabled)" title="每買一檔股票要投入多少：固定資產 % = 進場前一天收盤總資產 (現金 + 持股市值) 的比例；固定金額 = 每檔投入固定金額；固定股數 = 每檔買固定股數 (現金不夠就略過)">
+                <span class="set-label">投入方式</span>
+                <select class="dark-input" @bind="State.Sizing" disabled="@(!State.CapitalEnabled)">
+                    <option value="pct">固定資產 %</option>
+                    <option value="amount">固定金額</option>
+                    <option value="shares">固定股數</option>
+                </select>
             </label>
+            @if (State.Sizing == "amount")
+            {
+                <label class="set-row @Dim(State.CapitalEnabled)" title="每筆投入的金額，不超過手上現金；股數無條件捨去到交易單位">
+                    <span class="set-label">每筆投入</span>
+                    <span class="inline-box"><input type="number" min="1" step="10000" class="dark-input cap-input" @bind="State.PositionAmount" disabled="@(!State.CapitalEnabled)" /> 元</span>
+                </label>
+            }
+            else if (State.Sizing == "shares")
+            {
+                <label class="set-row @Dim(State.CapitalEnabled)" title="每筆買的股數 (整張模式會捨去到 1,000 的倍數)；現金不夠買就略過">
+                    <span class="set-label">每筆投入</span>
+                    <span class="inline-box"><input type="number" min="1" step="100" class="dark-input cap-input" @bind="State.PositionShares" disabled="@(!State.CapitalEnabled)" /> 股</span>
+                </label>
+            }
+            else
+            {
+                <label class="set-row @Dim(State.CapitalEnabled)" title="每買一檔股票，拿「進場前一天收盤的總資產 (現金 + 持股市值)」的這個百分比去買，不超過手上現金。例如總資產 100 萬、10% → 這檔買 10 萬">
+                    <span class="set-label">每筆投入</span>
+                    <span class="inline-box"><input type="number" min="0.1" max="100" step="1" class="dark-input num-input" @bind="State.PositionPct" disabled="@(!State.CapitalEnabled)" /> % 總資產</span>
+                </label>
+            }
             <label class="set-row @Dim(State.CapitalEnabled)" title="同時持有達上限就不再進場；同一天符合的股票太多時，預計報酬高的先買">
                 <span class="set-label">最多持股</span>
                 <span class="inline-box"><input type="number" min="1" step="1" class="dark-input num-input" @bind="State.MaxPositions" disabled="@(!State.CapitalEnabled)" /> 檔</span>
@@ -177,13 +202,6 @@
                         <span class="summary-main">@s.AvgHoldDays.ToString("0.0") 個交易日</span>
                     </span>
                 </span>
-                <span class="summary-tile" title="每筆等額、報酬 % 直接加總 (不是資金複利)；最大回落 = 累積曲線由前高往下掉的最大百分點">
-                    <span class="summary-icon">📈</span>
-                    <span>
-                        <span class="summary-label">累積報酬（單利，最大回落 -@s.MaxDrawdown.ToString("0.0")）</span>
-                        <span class="summary-main @Tone(s.TotalReturn)">@Pct(s.TotalReturn)</span>
-                    </span>
-                </span>
             </div>
         </div>
 
@@ -195,6 +213,10 @@
                 {
                     <span class="exit-chip">@text <b>@n</b></span>
                 }
+            }
+            @if (result.Capital is { SkippedMaxPositions: > 0 } skipCap)
+            {
+                <span class="exit-chip" title="資金模擬：符合條件但持股已達上限而沒有買進">持股上限略過 <b>@skipCap.SkippedMaxPositions</b></span>
             }
             <span class="exit-chip dim">價格：@result.Adjusted</span>
         </div>
@@ -230,6 +252,13 @@
                         <span>
                             <span class="summary-label">實際執行 / 略過（持股上限 @cap.SkippedMaxPositions．資金不足 @cap.SkippedNoCash）</span>
                             <span class="summary-main">@cap.Executed.ToString("N0") / @((cap.SkippedMaxPositions + cap.SkippedNoCash).ToString("N0"))</span>
+                        </span>
+                    </span>
+                    <span class="summary-tile" title="符合條件但持股已達上限、沒有買進的筆數 (同一天太多檔時，依報酬由高到低先買)">
+                        <span class="summary-icon">🚫</span>
+                        <span>
+                            <span class="summary-label">因持股已達上限而略過</span>
+                            <span class="summary-main"><b class="result-count">@cap.SkippedMaxPositions.ToString("N0")</b> 筆</span>
                         </span>
                     </span>
                     <span class="summary-tile">

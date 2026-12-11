@@ -6,7 +6,7 @@ namespace StockDashboard.Services
     /// <summary>
     /// 資金模擬：在每筆交易的進出場 (已由規則決定，與部位大小無關) 之上，依資金與持股上限挑出實際執行的交易並算資產曲線。
     /// 規則 (使用者指定)：
-    /// - 每筆投入 = 進場前一天收盤的總資產 (現金 + 持股市值) × 比例，不超過現金；股數無條件捨去到交易單位
+    /// - 每筆投入 = 進場前一天收盤的總資產 (現金 + 持股市值) × 比例，不超過現金；股數無條件捨去到交易單位 (潛力回測另有固定金額、固定股數：見 CapitalRules.Sizing)
     /// - 同時持有達上限就略過；同一天進場的交易依型態強度由高到低先買
     /// - 賣出的錢「隔天」才能再用 (出場日當天進場的交易用不到)
     /// - 手續費 = 金額 × 0.1425% × 折扣，有最低手續費 (整張 20 元、零股 1 元)；賣出另付證交稅
@@ -74,11 +74,20 @@ namespace StockDashboard.Services
                 {
                     if (open.Count >= cap.MaxPositions) { trade.Skipped = "持股已達上限"; result.SkippedMaxPositions++; continue; }
 
-                    double budget = Math.Min(cash, equity * cap.PositionPct / 100);
                     int lot = Math.Max(1, cap.LotSize);
-                    int shares = (int)Math.Floor(budget / (trade.EntryPrice * (1 + feeRate)) / lot) * lot;
                     double Cost(int s) => s * trade.EntryPrice + Fee(s * trade.EntryPrice);
-                    while (shares > 0 && Cost(shares) > budget) shares -= lot;   // 最低手續費可能讓估算的股數超出預算
+                    int shares;
+                    if (cap.Sizing == PositionSizing.FixedShares)
+                    {
+                        shares = cap.FixedShares / lot * lot;   // 固定股數：現金不夠就略過，不減量
+                        if (shares >= lot && Cost(shares) > cash) shares = 0;
+                    }
+                    else
+                    {
+                        double budget = Math.Min(cash, cap.Sizing == PositionSizing.FixedAmount ? cap.FixedAmount : equity * cap.PositionPct / 100);
+                        shares = (int)Math.Floor(budget / (trade.EntryPrice * (1 + feeRate)) / lot) * lot;
+                        while (shares > 0 && Cost(shares) > budget) shares -= lot;   // 最低手續費可能讓估算的股數超出預算
+                    }
                     if (shares < lot) { trade.Skipped = "資金不足"; result.SkippedNoCash++; continue; }
 
                     var position = new Position { Trade = trade, Shares = shares, BuyCost = Cost(shares), Dates = DatesOf(trade.StockId), Candles = candlesByStock[trade.StockId] };

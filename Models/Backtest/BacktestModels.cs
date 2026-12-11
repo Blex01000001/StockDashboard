@@ -60,8 +60,17 @@
     /// 資金模擬設定 (使用者指定第二版)：每筆投入 = 進場前一天收盤的總資產 × PositionPct；同時持有達 MaxPositions 檔就不再進場；
     /// 同一天訊號太多時依型態強度由高到低先買；賣出的錢隔天才能再用。LotSize 1 = 零股、1000 = 整張。
     /// </summary>
+    /// <summary>每筆投入的算法：總資產的固定 % (預設)、固定金額、固定股數</summary>
+    public enum PositionSizing { PercentOfEquity, FixedAmount, FixedShares }
+
     public class CapitalRules
     {
+        public PositionSizing Sizing { get; set; } = PositionSizing.PercentOfEquity;
+        /// <summary>Sizing = FixedAmount：每筆投入的金額 (元)，不超過現金</summary>
+        public double FixedAmount { get; set; } = 100_000;
+        /// <summary>Sizing = FixedShares：每筆買的股數 (無條件捨去到交易單位)，現金不夠就略過</summary>
+        public int FixedShares { get; set; } = 1000;
+
         public double InitialCapital { get; set; } = 1_000_000;
         public double PositionPct { get; set; } = 10;
         public int MaxPositions { get; set; } = 10;

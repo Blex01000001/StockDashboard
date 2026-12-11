@@ -134,6 +134,15 @@ public class ValueBacktestTests
     }
 
     [Fact]
+    public void 同日排序值是所選報酬算法的報酬_超過100也不會同分()
+    {
+        // N 年平均報酬 = 150 ÷ 100 − 1 = 50%；近四季估算報酬 162.5% (見上一個測試的 EPS)
+        var eps = Eps((y, q) => y == 2024 && q <= 3 ? 4 : null);
+        Assert.Equal(50.0, Assert.Single(Run(_ => 100, eps)).Strength, 6);
+        Assert.Equal(162.5, Assert.Single(Run(_ => 100, eps, opt: new ValueBacktestOptions { ReturnMode = ValueReturnMode.EstimatedTtm })).Strength, 6);
+    }
+
+    [Fact]
     public void 持有期間收盤達賣出倍數價_隔天開盤賣()
     {
         // 2025-02-10 起漲到 160 (≥ 150)；2/10 收盤達標 → 2/11 開盤賣

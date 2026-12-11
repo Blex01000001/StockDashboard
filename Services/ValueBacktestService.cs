@@ -199,7 +199,7 @@ namespace StockDashboard.Services
 
             var trade = BacktestService.BuildTrade(stockId, candles, signal, entry, candles[entry].Open, exit, exitPrice, reason, rules);
             trade.PatternName = $"{Name}（預計 {returnPct:+0;-0}%｜PE {(row.Pe is double pe ? pe.ToString("0.0", CultureInfo.InvariantCulture) : "-")}）";
-            trade.Strength = Math.Clamp(returnPct / 100, 0, 1);   // 資金模擬同日訊號太多時，預計報酬高的先買
+            trade.Strength = returnPct;   // 資金模擬同日訊號太多時依這個值由高到低先買 = 所選報酬算法的報酬 % (不設上限，才不會多檔同分又退回依代號排序)
             return trade;
         }
 

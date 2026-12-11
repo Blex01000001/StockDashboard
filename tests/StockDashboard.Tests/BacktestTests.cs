@@ -405,6 +405,26 @@ public class BacktestV2Tests
     }
 
     [Fact]
+    public void 資金模擬_固定金額與固定股數()
+    {
+        var candles = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110));
+        var (scan, _) = Scan(("2330", 0, 0.5, candles));
+
+        // 固定金額 50,000：進場價 100、手續費最低 1 元 → 499 股 (49,900 + 1 ≤ 50,000；500 股要 50,001)
+        var amount = BacktestService.Simulate(scan, Rules(c => { c.Sizing = PositionSizing.FixedAmount; c.FixedAmount = 50_000; }));
+        Assert.Equal(499, Assert.Single(amount.Trades).Shares);
+
+        // 固定股數 300：不看資產比例，剛好 300 股
+        var shares = BacktestService.Simulate(scan, Rules(c => { c.Sizing = PositionSizing.FixedShares; c.FixedShares = 300; }));
+        Assert.Equal(300, Assert.Single(shares.Trades).Shares);
+
+        // 固定股數買不起 (本金 10,000 < 300 股 × 100)：略過，不會減量去買
+        var poor = BacktestService.Simulate(scan, Rules(c => { c.Sizing = PositionSizing.FixedShares; c.FixedShares = 300; c.InitialCapital = 10_000; }));
+        var skipped = Assert.Single(poor.Trades);
+        Assert.Equal(("資金不足", 0), (skipped.Skipped, skipped.Shares));
+    }
+
+    [Fact]
     public void 資金模擬_賣出當天進場用不到那筆錢()
     {
         var a = Candles(Signal, (100, 105, 99, 102), (102, 108, 101, 106), (106, 112, 105, 110), (110, 111, 109, 110));
