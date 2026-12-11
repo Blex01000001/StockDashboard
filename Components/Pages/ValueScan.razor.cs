@@ -113,6 +113,7 @@ namespace StockDashboard.Components.Pages
                     "avg" => x.AvgEps.CompareTo(y.AvgEps),
                     "close" => x.Close.CompareTo(y.Close),
                     "cash" => x.AvgCash.CompareTo(y.AvgCash),
+                    "payout" => Nullable.Compare(x.PayoutPct, y.PayoutPct),
                     "buy" => x.BuyPrice.CompareTo(y.BuyPrice),
                     "sell" => x.SellPrice.CompareTo(y.SellPrice),
                     "pe" => x.Pe.CompareTo(y.Pe),
