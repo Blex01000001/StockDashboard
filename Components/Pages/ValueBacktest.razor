@@ -60,10 +60,10 @@
                 <span class="set-label">本益比</span>
                 <span class="inline-box"><input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不限" @bind="State.PeMin" /> ≤ PE ≤ <input type="number" min="0" step="0.5" class="dark-input num-input" placeholder="不限" @bind="State.PeMax" /></span>
             </div>
-            <label class="set-row" title="報酬 (依上面的算法) 要大於這個 %；留白 = 不限">
-                <span class="set-label">報酬 &gt;</span>
-                <span class="inline-box"><input type="number" step="1" class="dark-input num-input" placeholder="不限" @bind="State.MinReturn" /> %</span>
-            </label>
+            <div class="set-row" title="報酬 (依上面的算法) 要在這個範圍內 (含上下限)；留白 = 不限">
+                <span class="set-label">報酬</span>
+                <span class="inline-box"><input type="number" step="1" class="dark-input num-input" placeholder="不限" @bind="State.MinReturn" /> % ≤ 報酬 ≤ <input type="number" step="1" class="dark-input num-input" placeholder="不限" @bind="State.MaxReturn" /> %</span>
+            </div>
             <div class="set-row" title="只回測 Q4 進場日落在這個範圍內的年份；留白 = 不限">
                 <span class="set-label">進場日範圍</span>
                 <span class="inline-box">
@@ -84,7 +84,7 @@
                 <span class="set-label">本金</span>
                 <span class="inline-box"><input type="number" min="1" step="10000" class="dark-input cap-input" @bind="State.InitialCapital" disabled="@(!State.CapitalEnabled)" /> 元</span>
             </label>
-            <label class="set-row @Dim(State.CapitalEnabled)" title="每筆投入 = 進場前一天收盤的總資產 (現金 + 持股市值) × 此比例，不超過現金">
+            <label class="set-row @Dim(State.CapitalEnabled)" title="每買一檔股票，拿「進場前一天收盤的總資產 (現金 + 持股市值)」的這個百分比去買，不超過手上現金。例如總資產 100 萬、10% → 這檔買 10 萬">
                 <span class="set-label">每筆投入</span>
                 <span class="inline-box"><input type="number" min="0.1" max="100" step="1" class="dark-input num-input" @bind="State.PositionPct" disabled="@(!State.CapitalEnabled)" /> % 總資產</span>
             </label>

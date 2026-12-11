@@ -103,7 +103,9 @@ namespace StockDashboard.Services
         private static void BuildCurve(CapitalResult result, CapitalRules cap, List<Position> executed, IReadOnlyDictionary<string, List<StockDataPoint>> candlesByStock)
         {
             string first = executed.Min(p => p.Trade.EntryDate)!;
-            var dates = executed.SelectMany(p => p.Candles.Select(c => c.Date)).Where(d => string.CompareOrdinal(d, first) >= 0)
+            // 曲線到「最後一筆執行部位出場」為止 (有未平倉的部位就到資料結束)；之後全是現金、曲線是一條平線，只會稀釋年化報酬與平均持股
+            string last = executed.Max(p => p.Trade.IsOpen ? p.Candles[^1].Date : p.Trade.ExitDate)!;
+            var dates = executed.SelectMany(p => p.Candles.Select(c => c.Date)).Where(d => string.CompareOrdinal(d, first) >= 0 && string.CompareOrdinal(d, last) <= 0)
                 .Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList();
 
             var byEntry = executed.OrderBy(p => p.Trade.EntryDate, StringComparer.Ordinal).ToList();

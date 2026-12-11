@@ -12,7 +12,7 @@ namespace StockDashboard.Services
 
     /// <summary>
     /// 潛力回測設定 (使用者指定)：每年 Q4 固定進場；買進倍數／賣出倍數／N 年平均同潛力掃描；
-    /// 預估除息前 EarlyDays 天收盤賣出；報酬算法；本益比 PeMin ≤ PE ≤ PeMax；報酬 &gt; MinReturnPct。null = 不限。
+    /// 預估除息前 EarlyDays 天收盤賣出；報酬算法；本益比 PeMin ≤ PE ≤ PeMax；MinReturnPct ≤ 報酬 ≤ MaxReturnPct。null = 不限。
     /// </summary>
     public class ValueBacktestOptions
     {
@@ -24,6 +24,7 @@ namespace StockDashboard.Services
         public double? PeMin { get; set; }
         public double? PeMax { get; set; }
         public double? MinReturnPct { get; set; }
+        public double? MaxReturnPct { get; set; }
         /// <summary>訊號日 (Q4 進場日) 的範圍 yyyy-MM-dd；null = 不限</summary>
         public string? DateFrom { get; set; }
         public string? DateTo { get; set; }
@@ -158,8 +159,9 @@ namespace StockDashboard.Services
                     if (opt.PeMax != null && pe > opt.PeMax) continue;
                 }
                 double? ret = opt.ReturnMode == ValueReturnMode.AvgDividend ? row.ExpectedReturnPct : row.EstReturnPct;
-                if (opt.MinReturnPct != null && (ret == null || ret <= opt.MinReturnPct)) continue;
                 if (ret == null) continue;
+                if (opt.MinReturnPct != null && ret < opt.MinReturnPct) continue;
+                if (opt.MaxReturnPct != null && ret > opt.MaxReturnPct) continue;
 
                 if (EstimateNextExDate(dividends, signalDate) is not { } estEx) continue;
                 string sellBy = estEx.AddDays(-opt.EarlyDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
