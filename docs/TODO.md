@@ -33,7 +33,7 @@
 
 14. 【使用者】雲端 session 的 commit 作者是 `Claude <noreply@anthropic.com>`，不會算進你的 GitHub contributions；想算進去，提供你的 GitHub noreply email（`ID+名稱@users.noreply.github.com`），之後 session 會設成 git 作者（舊 commit 不改）。
 
-15. 【使用者】個股詳細新增「月營收」「三率」tab（技術圖表頁；沙盒連不到 ECharts／FinMind，只驗證過測試）：月營收要先跑 FinMind 回補（待辦 0）；三率的資料在 `StockQuarterIncome`，要到 `/stock-update` 的除權除息同步勾「重新完整下載」才會補（與 EPS 同一個請求，不增加請求數）。請對照幾檔的毛利率、營業利益率、淨利率（如 2330 與財報狗／公開資訊觀測站）確認 FinMind `Revenue`、`GrossProfit`、`OperatingIncome`、`IncomeAfterTaxes` 的科目對得上；金融業沒有毛利是預期行為。
+15. 【使用者】個股詳細新增「月營收」「三率」tab（技術圖表頁；沙盒連不到 ECharts／FinMind，只驗證過測試）：月營收要先跑 FinMind 回補（待辦 0）；三率的資料在 `StockQuarterIncome`，要到 `/stock-update` 的除權除息同步勾「重新完整下載」才會補（與 EPS 同一個請求，不增加請求數）。請對照幾檔的毛利率、營業利益率、淨利率（如 2330 與財報狗／公開資訊觀測站）確認 FinMind `Revenue`、`GrossProfit`、`OperatingIncome`、`IncomeAfterTaxes` 的科目對得上；金融業沒有毛利是預期行為。「資產負債表」「現金流量表」tab 吃 FinMind 全部回補的 `StockBalanceSheet`／`StockCashFlow`；**科目代號（如 `TotalAssets`、`CashFlowsFromOperatingActivities`）是依印象寫的，找不到時改比中文原名**，請對照財報確認各欄有值、數字對得上（沒值的欄位顯示「—」），不對再告訴我實際的科目名。
 
 ## 已知問題／限制
 

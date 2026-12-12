@@ -125,3 +125,51 @@ public class RevenueMarginTests : IDisposable
         Assert.Null(DetailChartOptions.Margins(Array.Empty<MarginRow>()));
     }
 }
+
+public class FinancialReportTests
+{
+    private static StockFinancialItemEntity Item(string date, string type, double v, string origin = "") =>
+        new() { StockId = "2330", Date = date, Type = type, Value = v, OriginName = origin };
+
+    [Fact]
+    public void 資產負債表_比率與權益推算()
+    {
+        var rows = FinancialReport.BuildBalance(new[]
+        {
+            Item("2024-03-31", "TotalAssets", 1000), Item("2024-03-31", "Liabilities", 400),
+            Item("2024-03-31", "CurrentAssets", 600), Item("2024-03-31", "CurrentLiabilities", 300),
+            Item("2024-06-30", "X", 1, "資產總額"), Item("2024-06-30", "Y", 5, "負債總額"), Item("2024-06-30", "Z", 3, "權益總額"),
+            Item("2024-05-15", "TotalAssets", 9),   // 非季底：略過
+        });
+        Assert.Equal(2, rows.Count);
+        Assert.Equal((2024, 2), (rows[0].Year, rows[0].Quarter));   // 由新到舊；中文原名比對
+        Assert.Equal((1d, 5d, 3d), (rows[0].TotalAssets!.Value, rows[0].Liabilities!.Value, rows[0].Equity!.Value));
+        Assert.Equal((600d, 40d, 200d), (rows[1].Equity!.Value, rows[1].DebtRatio!.Value, rows[1].CurrentRatio!.Value));
+    }
+
+    [Fact]
+    public void 現金流量表_年初累計換算成單季()
+    {
+        var rows = FinancialReport.BuildCashFlow(new[]
+        {
+            Item("2024-03-31", "CashFlowsFromOperatingActivities", 100), Item("2024-03-31", "CashProvidedByInvestingActivities", -40),
+            Item("2024-06-30", "CashFlowsFromOperatingActivities", 250), Item("2024-06-30", "CashProvidedByInvestingActivities", -50),
+            Item("2024-12-31", "CashFlowsFromOperatingActivities", 900),   // Q3 累計缺：Q4 單季不算
+        });
+        Assert.Equal(2, rows.Count);   // Q4 單季算不出來 (缺 Q3 累計)：整列略過
+        var q2 = rows[0]; var q1 = rows[1];
+        Assert.Equal((150d, -10d, 140d), (q2.Operating!.Value, q2.Investing!.Value, q2.FreeCashFlow!.Value));
+        Assert.Equal(60d, q1.FreeCashFlow);
+    }
+
+    [Fact]
+    public void 圖表_資產負債表與現金流量表()
+    {
+        var bal = FinancialReport.BuildBalance(new[] { Item("2024-03-31", "TotalAssets", 5e8), Item("2024-03-31", "Liabilities", 2e8) });
+        using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(DetailChartOptions.Balance(bal)));
+        Assert.Equal(2.0, doc.RootElement.GetProperty("series")[0].GetProperty("data")[0].GetDouble());
+        Assert.Equal(3.0, doc.RootElement.GetProperty("series")[1].GetProperty("data")[0].GetDouble());
+        Assert.Null(DetailChartOptions.Balance(Array.Empty<BalanceRow>()));
+        Assert.Null(DetailChartOptions.CashFlow(Array.Empty<CashFlowRow>()));
+    }
+}

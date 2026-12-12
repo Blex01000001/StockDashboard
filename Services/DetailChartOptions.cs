@@ -84,6 +84,42 @@ namespace StockDashboard.Services
                 "%", legendOff: Array.Empty<string>(), tooltipLine: true);
         }
 
+        /// <summary>資產負債表：每季一條堆疊直條 (負債＋權益＝資產總額，億元)＋負債比折線 (右軸 %)；最近 quarters 季，由舊到新</summary>
+        public static object? Balance(IReadOnlyList<BalanceRow> rows, int quarters = 20)
+        {
+            if (rows.Count == 0) return null;
+            var asc = rows.Take(quarters).Reverse().ToList();   // rows 由新到舊
+            static double? Yi(double? v) => v is { } x ? Math.Round(x / 1e8, 4) : null;
+            return Base(
+                asc.Select(r => $"{r.Year} Q{r.Quarter}").ToArray(),
+                new object[]
+                {
+                    new { name = "負債 (億元)", type = "bar", stack = "bs", itemStyle = new { color = Down }, data = asc.Select(r => Yi(r.Liabilities)).ToArray() },
+                    new { name = "權益 (億元)", type = "bar", stack = "bs", itemStyle = new { color = Stock }, data = asc.Select(r => Yi(r.Equity)).ToArray() },
+                    Line("負債比 %", Line1, asc.Select(r => Pct(r.DebtRatio)).ToArray()),
+                    Line("流動比率 %", Line2, asc.Select(r => Pct(r.CurrentRatio)).ToArray()),
+                },
+                "億元", legendOff: new[] { "流動比率 %" });
+        }
+
+        /// <summary>現金流量表：每季三條直條 (營業、投資、籌資活動單季現金流，億元)＋自由現金流折線 (同一軸)；最近 quarters 季，由舊到新</summary>
+        public static object? CashFlow(IReadOnlyList<CashFlowRow> rows, int quarters = 20)
+        {
+            if (rows.Count == 0) return null;
+            var asc = rows.Take(quarters).Reverse().ToList();
+            static double? Yi(double? v) => v is { } x ? Math.Round(x / 1e8, 4) : null;
+            return Base(
+                asc.Select(r => $"{r.Year} Q{r.Quarter}").ToArray(),
+                new object[]
+                {
+                    new { name = "營業活動", type = "bar", itemStyle = new { color = Up }, data = asc.Select(r => Yi(r.Operating)).ToArray() },
+                    new { name = "投資活動", type = "bar", itemStyle = new { color = Stock }, data = asc.Select(r => Yi(r.Investing)).ToArray() },
+                    new { name = "籌資活動", type = "bar", itemStyle = new { color = Line1 }, data = asc.Select(r => Yi(r.Financing)).ToArray() },
+                    new { name = "營業＋投資", type = "line", connectNulls = false, symbolSize = 6, itemStyle = new { color = Line2 }, lineStyle = new { color = Line2, width = 2 }, data = asc.Select(r => Yi(r.FreeCashFlow)).ToArray() },
+                },
+                "億元", legendOff: Array.Empty<string>());
+        }
+
         private static object MarginLine(string name, string color, double?[] data) => new
         {
             name, type = "line", connectNulls = false, symbolSize = 6,

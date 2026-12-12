@@ -36,9 +36,11 @@ namespace StockDashboard.Services
         public List<StockDashboard.Models.Entities.StockCorporateActionEntity> ExEvents { get; set; } = new();
         public List<StockDashboard.Models.Entities.StockMonthRevenueEntity> MonthRevenues { get; set; } = new();   // 月營收 (個股詳細的月營收 tab)
         public List<StockDashboard.Models.Entities.StockIncomeEntity> Incomes { get; set; } = new();               // 單季損益 (個股詳細的三率 tab)
+        public List<StockDashboard.Models.Entities.StockFinancialItemEntity> BalanceItems { get; set; } = new();   // 資產負債表科目 (資產負債表 tab)
+        public List<StockDashboard.Models.Entities.StockFinancialItemEntity> CashFlowItems { get; set; } = new();  // 現金流量表科目 (現金流量表 tab，年初累計)
         public List<StockDashboard.Models.Entities.StockEpsEntity> Eps { get; set; } = new();   // 單季 EPS (除權息表的 EPS、現金配發率用)
 
-        // K 線下方「個股詳細」面板：目前的 tab (dividend = 股利政策、eps = 盈餘、revenue = 月營收、margin = 三率)；
+        // K 線下方「個股詳細」面板：目前的 tab (dividend = 股利政策、eps = 盈餘、revenue = 月營收、margin = 三率、balance = 資產負債表、cashflow = 現金流量表)；
         // K 線上畫哪一組估價線 (高／合理／低價)：null = 不畫、dividend = 股利法、pe = 本益比法、peHist = 歷史本益比區間法、yieldHist = 歷史殖利率區間法 (一次只能畫一組；預設不畫)
         public string DetailTab { get; set; } = "dividend";
         public string? ValuationLines { get; set; }
