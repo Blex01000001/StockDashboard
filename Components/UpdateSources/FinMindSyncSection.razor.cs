@@ -24,14 +24,16 @@ namespace StockDashboard.Components.UpdateSources
         public bool BackfillAutoResume { get; set; }
         public FinMindBackfillRemaining? BackfillRemaining { get; private set; }
         private bool _backfillWasRunning;
-        public void StartBackfill() => Backfill.Start(BackfillAutoResume);
+        public const int DefaultBackfillDelayMs = 300;
+        public int BackfillDelayMs { get; set; } = DefaultBackfillDelayMs;   // 回補的請求間隔 (匿名與會員共用)，每次回補依輸入框的值
+        public void StartBackfill() => Backfill.Start(BackfillAutoResume, null, Math.Max(0, BackfillDelayMs));
         public string MemberToken { get; set; } = string.Empty;   // 只在畫面輸入框；按下會員回補就交給這次回補並清空，不存檔
         public void StartBackfillWithToken()
         {
             string token = MemberToken.Trim();
             MemberToken = string.Empty;
             if (token.Length == 0) return;
-            Backfill.Start(BackfillAutoResume, token);
+            Backfill.Start(BackfillAutoResume, token, Math.Max(0, BackfillDelayMs));
         }
         public async Task StopBackfill()
         {

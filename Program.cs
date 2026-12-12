@@ -29,8 +29,6 @@ builder.Services.AddHttpClient<ITwseApiClient, TwseApiClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 
-if (int.TryParse(builder.Configuration["FinMind:MemberRequestDelayMs"], out int memberDelayMs) && memberDelayMs >= 0)
-    FinMindToken.MemberDelayMs = memberDelayMs;   // 會員 Token 的請求間隔 (預設 1000 毫秒)
 builder.Services.AddTransient<FinMindTokenHandler>();   // 只有「會員回補」流程會帶 Token，其餘仍匿名
 
 // ── 外部 API：FinMind (個股多年三大法人；預設匿名，會員回補時才帶 Token) ──
