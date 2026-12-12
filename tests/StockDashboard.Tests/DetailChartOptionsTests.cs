@@ -52,4 +52,20 @@ public class DetailChartOptionsTests
     {
         Assert.Null(DetailChartOptions.Eps(Array.Empty<EpsYearRow>()));
     }
+
+    [Fact]
+    public void 折線資料點_一律實心圓且大小9()
+    {
+        var eps = new EpsYearRow(2024, new EpsRow?[] { new(2024, 1, 1.5, 1.5, 20), null, null, null }, null, 5);
+        var margins = StockDashboard.Services.RevenueReport.BuildMargins(new[] { new StockDashboard.Models.Entities.StockIncomeEntity { StockId = "x", Year = 2024, Quarter = 1, Revenue = 100, GrossProfit = 40 } });
+        foreach (var option in new[] { DetailChartOptions.Eps(new[] { eps }), DetailChartOptions.Margins(margins) })
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(option));
+            foreach (var s in doc.RootElement.GetProperty("series").EnumerateArray().Where(x => x.GetProperty("type").GetString() == "line"))
+            {
+                Assert.Equal("circle", s.GetProperty("symbol").GetString());   // 預設是空心圓 (emptyCircle)
+                Assert.Equal(9, s.GetProperty("symbolSize").GetInt32());
+            }
+        }
+    }
 }
