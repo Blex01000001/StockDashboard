@@ -1,6 +1,5 @@
 using StockDashboard.Repositories;
 using StockDashboard.Tests;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StockDashboard.Models;
 using StockDashboard.Repositories.Implements;
@@ -46,10 +45,7 @@ public class FinMindBackfillRunnerTests : IDisposable
         }
     }
 
-    private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(bool block = false, params string[] ids) =>
-        await CreateAsync(null, block, ids);
-
-    private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(string? token, bool block, params string[] ids)
+    private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(bool block = false, params string[] ids)
     {
         await DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         var repo = new StockCorporateActionRepository(_db.Configuration);
@@ -62,8 +58,7 @@ public class FinMindBackfillRunnerTests : IDisposable
             .AddSingleton<IStockCorporateActionSyncService>(action)
             .AddSingleton<IFinMindSyncService>(inst)
             .BuildServiceProvider();
-        return (new FinMindBackfillRunner(services.GetRequiredService<IServiceScopeFactory>(),
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FinMind:Token"] = token }).Build()), action, inst, repo);
+        return (new FinMindBackfillRunner(services.GetRequiredService<IServiceScopeFactory>()), action, inst, repo);
     }
 
     private static async Task WaitAsync(FinMindBackfillRunner runner)
@@ -113,23 +108,31 @@ public class FinMindBackfillRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task 會員回補_只有指定useToken才帶Token_沒設定Token時維持匿名()
+    public async Task 會員回補_只有帶Token的那次回補用Token_結束後不留下()
     {
-        var (runner, action, _, _) = await CreateAsync("abc", false, "2330");
-        Assert.True(runner.HasToken);
+        var (runner, action, _, _) = await CreateAsync(false, "2330");
         runner.Start(autoResume: false);
         await WaitAsync(runner);
-        runner.Start(autoResume: false, useToken: true);
+        runner.Start(autoResume: false, memberToken: " abc ");
         await WaitAsync(runner);
-        Assert.Equal(new string?[] { null }, action.Tokens.Take(1));   // 一般回補不帶
-        Assert.Equal("abc", action.Tokens.Last());                     // 第二次 (會員回補) 帶 Token
-        Assert.Null(FinMindToken.Current);                              // 不影響呼叫端
+        runner.Start(autoResume: false);   // 沒重新輸入就是匿名
+        await WaitAsync(runner);
 
-        var (noToken, action2, _, _) = await CreateAsync(null, false, "2330");
-        Assert.False(noToken.HasToken);
-        noToken.Start(autoResume: false, useToken: true);
-        await WaitAsync(noToken);
-        Assert.Null(action2.Tokens.Single());
+        Assert.Equal(new string?[] { null, "abc", null }, action.Tokens);
+        Assert.Null(FinMindToken.Current);
+    }
+
+    [Fact]
+    public void 會員Token_請求間隔縮短_匿名維持原設定()
+    {
+        Assert.Equal(2000, FinMindToken.DelayMs(2000));
+        FinMindToken.Current = "abc";
+        try
+        {
+            Assert.Equal(FinMindToken.MemberDelayMs, FinMindToken.DelayMs(2000));
+            Assert.Equal(500, FinMindToken.DelayMs(500));   // 原設定更短就不拉長
+        }
+        finally { FinMindToken.Current = null; }
     }
 
     [Fact]

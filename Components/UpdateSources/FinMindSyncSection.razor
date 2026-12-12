@@ -11,8 +11,8 @@
             <h3 class="card-title">🔁 FinMind 全部回補（繼續回補）</h3>
             <p class="description">
                 對 StockList 的<b>全部股票</b>（ETF 排最後）依序補：① 除權除息（含股利、EPS，90 天內已同步的略過）② 三大法人（7 天內已同步的略過）。
-                FinMind 匿名請求每小時約 300 次；<b>登入會員的 Token 約 600 次</b>（在 <code>appsettings.json</code> 的 <code>FinMind:Token</code> 填入，不要提交到 Git）。
-                下方兩個按鈕：「繼續回補」不帶 Token（沒登入也能用）、「會員回補」帶 Token。<b>達到上限會自動停止，約一小時後再按「繼續回補」</b>就會接著做剩下的（已完成的不會重抓）。
+                FinMind 匿名請求每小時約 300 次；<b>登入會員的 Token 約 600 次</b>（<b>每次按「會員回補」都要在下方輸入</b>，只用於這一次回補、不會存檔；停止、中斷或程式結束後要重新輸入，請求間隔也縮短（預設 1 秒，可在 <code>FinMind:MemberRequestDelayMs</code> 調整））。
+                「繼續回補」不帶 Token（沒登入也能用）。<b>達到上限會自動停止，約一小時後再按「繼續回補」</b>就會接著做剩下的（已完成的不會重抓）。
                 可以離開頁面，網站程式開著就會繼續跑。不含上櫃日線補資料。
             </p>
             <div class="list-sync-row">
@@ -36,8 +36,9 @@
                         <button @onclick="StartBackfill" class="action-btn" disabled="@(IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)">
                             @(BackfillRemaining is { Actions: 0, Institutional: 0 } ? "🔁 重新檢查" : "⏩ 繼續回補")
                         </button>
-                        <button @onclick="StartBackfillWithToken" class="action-btn" disabled="@(!Backfill.HasToken || IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)"
-                                title="@(Backfill.HasToken ? "帶 FinMind 會員 Token 回補 (額度較高)" : "尚未在 appsettings.json 設定 FinMind:Token")">
+                        <input type="password" @bind="MemberToken" @bind:event="oninput" placeholder="FinMind 會員 Token" autocomplete="off" class="dark-input" />
+                        <button @onclick="StartBackfillWithToken" class="action-btn" disabled="@(string.IsNullOrWhiteSpace(MemberToken) || IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)"
+                                title="帶這次輸入的 FinMind 會員 Token 回補 (額度較高、間隔 1 秒)">
                             🔑 會員回補（帶 Token）
                         </button>
                     }
