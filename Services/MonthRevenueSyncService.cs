@@ -20,6 +20,7 @@ namespace StockDashboard.Services
         public override string Dataset => DatasetName;
         public override string Label => "月營收";
         public override int FreshDays => 20;
+        public override DateTime FreshSince(DateTime today) => ReleaseCalendar.MonthlySince(today);   // 每月只更新一次 (11 日起才有上月營收)
         protected override DateTime EarliestDate => new(2005, 1, 1);
         protected override int OverlapDays => 90;   // 往前多抓 3 個月，補上事後更正的營收
 

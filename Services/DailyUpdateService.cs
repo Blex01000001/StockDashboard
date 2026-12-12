@@ -22,8 +22,8 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 (Yahoo) ⑤上櫃日線 (FinMind)。
-    /// - 證交所兩步 (日線→三大法人) 與 Yahoo 兩步 (加權指數→費半) 各自是一組：組內任何一步出錯就略過同組後面的步驟
+    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表；月資料每月、季資料每季只更新一次)。
+    /// - 證交所兩步 (日線→三大法人) 與 Yahoo 三步 (加權指數→費半→原油) 各自是一組：組內任何一步出錯就略過同組後面的步驟
     ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
     /// - 上櫃日線：自動找「最近停止更新」的股票 (最後一天落後資料庫最新日期、60 天內、最多 30 檔；多半是上櫃) 用 FinMind 補到今天
     /// - 日線：從最後一個有資料的日期補到今天 (MarketDailySyncService.SyncRecentAsync)
@@ -40,15 +40,21 @@ namespace StockDashboard.Services
         private readonly IInstitutionalRepository _institutionalRepository;
         private readonly IMarketIndexSyncService _index;
         private readonly IFinMindPriceSyncService? _otcPrice;
+        private readonly IYahooOilSyncService? _oil;
+        private readonly IFinMindDailyUpdateService? _finMindData;
         private readonly Func<DateTime> _now;
 
-        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, IFinMindPriceSyncService otcPrice)
-            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice) { }
+        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, IFinMindPriceSyncService otcPrice,
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null)
+            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData) { }
 
         // 測試用：可指定「現在時間」；不給 otcPrice 就沒有「上櫃日線」這一步
-        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now, IFinMindPriceSyncService? otcPrice = null)
+        public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now, IFinMindPriceSyncService? otcPrice = null,
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null)
         {
             _otcPrice = otcPrice;
+            _oil = oil;
+            _finMindData = finMindData;
             _market = market;
             _institutional = institutional;
             _institutionalRepository = institutionalRepository;
@@ -127,6 +133,19 @@ namespace StockDashboard.Services
                 return step;
             });
 
+            // Brent 原油期貨 (Yahoo BZ=F)：與加權指數、費半同一組；一次請求取回全部日線 (同日覆蓋)
+            if (_oil != null)
+            {
+                await Step("Brent 原油", yahooFailed, "Yahoo 上一步出錯，略過 (同一個來源，請稍後再試)", () => yahooFailed = true, async report =>
+                {
+                    report.Report("更新 Brent 原油期貨 (BZ=F)...");
+                    var r = await _oil.SyncAsync(cancellationToken);
+                    return r.Error != null ? new DailyStepResult("Brent 原油", DailyStepStatus.Failed, r.Error)
+                        : r.Cancelled ? new DailyStepResult("Brent 原油", DailyStepStatus.Cancelled, "已停止")
+                        : new DailyStepResult("Brent 原油", DailyStepStatus.Done, $"寫入 {r.RowsWritten} 筆（{r.FirstDate} ~ {r.LastDate}）");
+                });
+            }
+
             // FinMind 自成一組：補證交所全市場日線沒有的上櫃股票 (最近停止更新的股票)，失敗不影響其他步驟
             if (_otcPrice != null)
             {
@@ -136,6 +155,20 @@ namespace StockDashboard.Services
                     return r.Error != null ? new DailyStepResult("上櫃日線", DailyStepStatus.Failed, $"中斷：{r.Error}")
                         : r.Cancelled ? new DailyStepResult("上櫃日線", DailyStepStatus.Cancelled, "已停止")
                         : new DailyStepResult("上櫃日線", DailyStepStatus.Done, r.Requests == 0 ? "沒有需要補的股票" : $"補了 {r.StocksDone - r.StocksWithoutData} 檔、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）");
+                });
+            }
+
+            // FinMind 財報與籌碼 (除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表)：
+            // 月資料每月、季資料每季只更新一次，其餘 7 天內同步過的略過；同一組，上櫃日線出錯 (多半是額度) 就略過
+            if (_finMindData != null)
+            {
+                await Step("FinMind 財報與籌碼", finMindFailed, "FinMind 上一步出錯，略過 (同一個來源，多半是額度用完，請稍後再試)", () => finMindFailed = true, async report =>
+                {
+                    var r = await _finMindData.RunAsync(report, cancellationToken);
+                    string detail = r.Details.Count == 0 ? "都已是最新（月資料每月、季資料每季只更新一次）" : string.Join("、", r.Details) + $"（請求 {r.Requests} 次）";
+                    return r.Cancelled ? new DailyStepResult("FinMind 財報與籌碼", DailyStepStatus.Cancelled, "已停止（已完成的已存入，下次接著做）")
+                        : r.Error != null ? new DailyStepResult("FinMind 財報與籌碼", DailyStepStatus.Failed, $"中斷：{r.Error}（已完成的已存入，下次接著做）；{detail}")
+                        : new DailyStepResult("FinMind 財報與籌碼", DailyStepStatus.Done, detail);
                 });
             }
 

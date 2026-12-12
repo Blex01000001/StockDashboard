@@ -145,7 +145,7 @@ public class FinMindDatasetTests : IDisposable
     }
 
     [Fact]
-    public async Task 財報同步_寫入並記錄_30天內視為最新()
+    public async Task 財報同步_寫入並記錄_當季已同步視為最新_下一季公布後才重抓()
     {
         await InitAsync();
         var repo = new StockFinancialRepository(_db.Configuration);
@@ -163,7 +163,10 @@ public class FinMindDatasetTests : IDisposable
         await cash.SyncAsync(new[] { "2330" }, false, null, default);
         Assert.Equal(3, (await repo.GetCashFlowAsync("2330")).Count());
 
-        var later = new BalanceSheetSyncService(Client(handler), repo, log, 0, () => Now.AddDays(31));
+        // 每季只更新一次：2026-11-15 之後同步過，到 2027-04-01 (年報公布期限後) 前都視為最新
+        var stillFresh = new BalanceSheetSyncService(Client(handler), repo, log, 0, () => Now.AddDays(31));
+        Assert.Empty(await stillFresh.GetPendingAsync(new[] { "2330" }));
+        var later = new BalanceSheetSyncService(Client(handler), repo, log, 0, () => new DateTime(2027, 4, 2));
         Assert.Equal(new[] { "2330" }, await later.GetPendingAsync(new[] { "2330" }));
         await later.SyncAsync(new[] { "2330" }, false, null, default);
         Assert.Contains("start_date=2026-05-26", handler.Requests.Last().ToString());   // 上次 12-12 往前 200 天

@@ -20,6 +20,7 @@ namespace StockDashboard.Services
         public override string Dataset => DatasetName;
         public override string Label => "資產負債表";
         public override int FreshDays => 30;
+        public override DateTime FreshSince(DateTime today) => ReleaseCalendar.QuarterlySince(today);   // 每季只更新一次 (財報公布期限後)
         protected override DateTime EarliestDate => new(2005, 1, 1);
         protected override int OverlapDays => 200;   // 往前多抓兩季，補上事後更正的財報
 
@@ -48,6 +49,7 @@ namespace StockDashboard.Services
         public override string Dataset => DatasetName;
         public override string Label => "現金流量表";
         public override int FreshDays => 30;
+        public override DateTime FreshSince(DateTime today) => ReleaseCalendar.QuarterlySince(today);   // 每季只更新一次 (財報公布期限後)
         protected override DateTime EarliestDate => new(2005, 1, 1);
         protected override int OverlapDays => 200;
 
