@@ -157,7 +157,7 @@ namespace StockDashboard.Services
         // 每次請求前等間隔 (第一個請求不等)；等待中被取消時丟出取消例外，由呼叫端的 catch 處理
         private async Task DelayBeforeRequestAsync(StockCorporateActionSyncResult result, CancellationToken cancellationToken)
         {
-            if (result.Requests > 0 && _delayMs > 0) await Task.Delay(_delayMs, cancellationToken);
+            if (result.Requests > 0 && _delayMs > 0) await Task.Delay(FinMindToken.DelayMs(_delayMs), cancellationToken);
         }
     }
 }

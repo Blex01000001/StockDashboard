@@ -82,7 +82,7 @@ namespace StockDashboard.Services
 
                     if (result.Requests > 0 && _delayMs > 0)
                     {
-                        try { await Task.Delay(_delayMs, cancellationToken); }
+                        try { await Task.Delay(FinMindToken.DelayMs(_delayMs), cancellationToken); }
                         catch (OperationCanceledException) { result.Cancelled = true; return result; }
                     }
 

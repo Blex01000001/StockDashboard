@@ -82,7 +82,7 @@ namespace StockDashboard.Services
                     if (from > today) { result.StocksUpToDate++; result.StocksDone++; continue; }
 
                     progress?.Report(new FinMindPriceSyncProgress(i, stockIds.Count, stockId, $"下載 {stockId} 日線（{from:yyyy-MM-dd} 起）"));
-                    if (result.Requests > 0 && _delayMs > 0) await Task.Delay(_delayMs, cancellationToken);
+                    if (result.Requests > 0 && _delayMs > 0) await Task.Delay(FinMindToken.DelayMs(_delayMs), cancellationToken);
 
                     result.Requests++;
                     var rows = await _api.GetDailyPricesAsync(stockId, from, today, cancellationToken);

@@ -32,11 +32,8 @@ namespace StockDashboard.Services
 
         event Action? Changed;
 
-        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑；useToken = 帶會員 Token (額度 600 次／小時，未設定 Token 時忽略並維持匿名)</summary>
-        void Start(bool autoResume, bool useToken = false);
-
-        /// <summary>appsettings (或使用者機密) 是否已設定 FinMind:Token</summary>
-        bool HasToken { get; }
+        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑；memberToken = 使用者這次輸入的會員 Token (額度 600 次／小時、請求間隔較短)；只存在這次回補 (含自動續跑) 的記憶體裡，停止、中斷、結束就丟掉，不寫入設定檔或資料庫；null = 匿名</summary>
+        void Start(bool autoResume, string? memberToken = null);
         void Stop();
         Task<FinMindBackfillRemaining> GetRemainingAsync();
     }
@@ -61,16 +58,7 @@ namespace StockDashboard.Services
         public const int LockedRetries = 3;
         public static readonly TimeSpan LockedRetryWait = TimeSpan.FromSeconds(5);
 
-        private readonly string? _token;
-
-        public FinMindBackfillRunner(IServiceScopeFactory scopeFactory, IConfiguration? configuration = null)
-        {
-            _scopeFactory = scopeFactory;
-            string? token = configuration?["FinMind:Token"];
-            _token = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
-        }
-
-        public bool HasToken => _token != null;
+        public FinMindBackfillRunner(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
 
         public bool IsRunning { get; private set; }
         public FinMindBackfillProgress? Progress { get; private set; }
@@ -78,7 +66,7 @@ namespace StockDashboard.Services
         public DateTime? ResumeAt { get; private set; }
         public event Action? Changed;
 
-        public void Start(bool autoResume, bool useToken = false)
+        public void Start(bool autoResume, string? memberToken = null)
         {
             lock (_lock)
             {
@@ -91,7 +79,7 @@ namespace StockDashboard.Services
             }
             Notify();
             var token = _cts!.Token;
-            string? finMindToken = useToken ? _token : null;
+            string? finMindToken = string.IsNullOrWhiteSpace(memberToken) ? null : memberToken.Trim();
             _ = Task.Run(() => RunAsync(autoResume, finMindToken, token));
         }
 
@@ -160,6 +148,7 @@ namespace StockDashboard.Services
             {
                 total.Error = ex.Message;
             }
+            FinMindToken.Current = null;   // 結束 (含停止、錯誤) 就丟掉 Token，下次要重新輸入
             lock (_lock)
             {
                 LastResult = total;

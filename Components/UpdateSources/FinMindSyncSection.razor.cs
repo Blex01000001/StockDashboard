@@ -25,7 +25,14 @@ namespace StockDashboard.Components.UpdateSources
         public FinMindBackfillRemaining? BackfillRemaining { get; private set; }
         private bool _backfillWasRunning;
         public void StartBackfill() => Backfill.Start(BackfillAutoResume);
-        public void StartBackfillWithToken() => Backfill.Start(BackfillAutoResume, useToken: true);
+        public string MemberToken { get; set; } = string.Empty;   // 只在畫面輸入框；按下會員回補就交給這次回補並清空，不存檔
+        public void StartBackfillWithToken()
+        {
+            string token = MemberToken.Trim();
+            MemberToken = string.Empty;
+            if (token.Length == 0) return;
+            Backfill.Start(BackfillAutoResume, token);
+        }
         public async Task StopBackfill()
         {
             if (await ConfirmStopAsync("FinMind 全部回補", "之後再按「繼續回補」會接著做剩下的股票")) Backfill.Stop();
