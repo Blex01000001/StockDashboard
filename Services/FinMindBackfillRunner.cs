@@ -32,8 +32,11 @@ namespace StockDashboard.Services
 
         event Action? Changed;
 
-        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑</summary>
-        void Start(bool autoResume);
+        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑；useToken = 帶會員 Token (額度 600 次／小時，未設定 Token 時忽略並維持匿名)</summary>
+        void Start(bool autoResume, bool useToken = false);
+
+        /// <summary>appsettings (或使用者機密) 是否已設定 FinMind:Token</summary>
+        bool HasToken { get; }
         void Stop();
         Task<FinMindBackfillRemaining> GetRemainingAsync();
     }
@@ -54,7 +57,20 @@ namespace StockDashboard.Services
         private readonly object _lock = new();
         private CancellationTokenSource? _cts;
 
-        public FinMindBackfillRunner(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
+        /// <summary>鎖定資料庫 (SQLite Error 5) 時，整輪最多重試幾次、每次等多久 (進度都已存入，重跑會接著做)</summary>
+        public const int LockedRetries = 3;
+        public static readonly TimeSpan LockedRetryWait = TimeSpan.FromSeconds(5);
+
+        private readonly string? _token;
+
+        public FinMindBackfillRunner(IServiceScopeFactory scopeFactory, IConfiguration? configuration = null)
+        {
+            _scopeFactory = scopeFactory;
+            string? token = configuration?["FinMind:Token"];
+            _token = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
+        }
+
+        public bool HasToken => _token != null;
 
         public bool IsRunning { get; private set; }
         public FinMindBackfillProgress? Progress { get; private set; }
@@ -62,7 +78,7 @@ namespace StockDashboard.Services
         public DateTime? ResumeAt { get; private set; }
         public event Action? Changed;
 
-        public void Start(bool autoResume)
+        public void Start(bool autoResume, bool useToken = false)
         {
             lock (_lock)
             {
@@ -75,7 +91,8 @@ namespace StockDashboard.Services
             }
             Notify();
             var token = _cts!.Token;
-            _ = Task.Run(() => RunAsync(autoResume, token));
+            string? finMindToken = useToken ? _token : null;
+            _ = Task.Run(() => RunAsync(autoResume, finMindToken, token));
         }
 
         public void Stop()
@@ -94,14 +111,31 @@ namespace StockDashboard.Services
             return new FinMindBackfillRemaining(ids.Count, actions.Count, inst.Count);
         }
 
-        private async Task RunAsync(bool autoResume, CancellationToken token)
+        private async Task RunAsync(bool autoResume, string? finMindToken, CancellationToken token)
         {
+            FinMindToken.Current = finMindToken;   // AsyncLocal：只影響這條回補流程裡發出的 FinMind 請求
             var total = new FinMindBackfillResult();
             try
             {
                 while (true)
                 {
                     var round = await RunOnceAsync(token);
+                    // 資料庫剛好被別的程式鎖住：稍等再接著做 (已完成的檔都已存入，不會重抓)
+                    for (int retry = 0; retry < LockedRetries && IsLocked(round.Error) && !token.IsCancellationRequested; retry++)
+                    {
+                        Report("等待", 0, 0, $"資料庫被鎖定，{LockedRetryWait.TotalSeconds:0} 秒後重試 ({retry + 1}/{LockedRetries})");
+                        try { await Task.Delay(LockedRetryWait, token); }
+                        catch (OperationCanceledException) { break; }
+                        var again = await RunOnceAsync(token);
+                        round.ActionStocks += again.ActionStocks;
+                        round.InstitutionalStocks += again.InstitutionalStocks;
+                        round.Requests += again.Requests;
+                        round.Completed = again.Completed;
+                        round.Cancelled = again.Cancelled;
+                        round.Blocked = again.Blocked;
+                        round.BlockedAt = again.BlockedAt;
+                        round.Error = again.Error;
+                    }
                     total.ActionStocks += round.ActionStocks;
                     total.InstitutionalStocks += round.InstitutionalStocks;
                     total.Requests += round.Requests;
@@ -170,6 +204,9 @@ namespace StockDashboard.Services
             result.Completed = true;
             return result;
         }
+
+        private static bool IsLocked(string? error) =>
+            error != null && error.Contains("database is locked", StringComparison.OrdinalIgnoreCase);
 
         private static bool Stopped(FinMindBackfillResult result, bool cancelled, bool blocked, string? error)
         {
