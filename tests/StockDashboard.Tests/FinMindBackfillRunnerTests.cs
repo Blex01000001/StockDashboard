@@ -171,6 +171,45 @@ public class FinMindBackfillRunnerTests : IDisposable
         Assert.Equal("Bearer tok123", inner.Last!.Headers.Authorization!.ToString());
     }
 
+    [Fact]
+    public async Task Token處理器_連線錯誤會重試_成功就回傳且保留Token標頭()
+    {
+        var inner = new FlakyHandler(failures: 2);
+        using var http = new HttpClient(new FinMindTokenHandler { InnerHandler = inner, RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero] });
+        FinMindToken.Current = "tok";
+        try { using var r = await http.GetAsync("http://localhost/x?a=1"); Assert.True(r.IsSuccessStatusCode); }
+        finally { FinMindToken.Current = null; }
+
+        Assert.Equal(3, inner.Calls);
+        Assert.Equal("Bearer tok", inner.LastAuth);
+    }
+
+    [Fact]
+    public async Task Token處理器_重試用完仍失敗_訊息包含內層錯誤與重試次數()
+    {
+        var inner = new FlakyHandler(failures: 99);
+        using var http = new HttpClient(new FinMindTokenHandler { InnerHandler = inner, RetryDelays = [TimeSpan.Zero, TimeSpan.Zero] });
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync("http://localhost/x"));
+
+        Assert.Equal(3, inner.Calls);
+        Assert.Contains("connection reset", ex.Message);
+        Assert.Contains("已重試 2 次", ex.Message);
+    }
+
+    private sealed class FlakyHandler(int failures) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        public string? LastAuth { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            LastAuth = request.Headers.Authorization?.ToString();
+            if (Calls <= failures) throw new HttpRequestException("An error occurred while sending the request.", new IOException("connection reset"));
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        }
+    }
+
     private sealed class CaptureHandler : HttpMessageHandler
     {
         public HttpRequestMessage? Last { get; private set; }

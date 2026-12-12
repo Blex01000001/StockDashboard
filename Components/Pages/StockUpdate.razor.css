@@ -127,6 +127,27 @@
         flex-shrink: 0;
     }
 
+/* FinMind 回補的第二列：請求間隔、會員 Token 輸入與按鈕，高度一致、靠左排列 */
+.dashboard-panel ::deep .backfill-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin: 10px 0;
+}
+
+    .dashboard-panel ::deep .backfill-controls .dark-input.delay-input {
+        width: 90px;
+    }
+
+    .dashboard-panel ::deep .backfill-controls .dark-input.token-input {
+        width: 280px;
+    }
+
+    .dashboard-panel ::deep .backfill-controls .action-btn {
+        padding: 10px 20px;
+    }
+
 .dashboard-panel ::deep .list-sync-row.industry-row {
     justify-content: flex-start;   /* 下拉選單與按鈕靠在一起，不要被 space-between 拉開 */
 }
