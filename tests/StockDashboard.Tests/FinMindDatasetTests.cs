@@ -1,0 +1,106 @@
+using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
+using StockDashboard.Models.Entities;
+using StockDashboard.Repositories;
+using StockDashboard.Repositories.Implements;
+using StockDashboard.Services;
+
+namespace StockDashboard.Tests;
+
+/// <summary>FinMind 個股資料集 (月營收、財報、本益比、融資融券、股權分散表) 的解析、寫入與同步。</summary>
+public class FinMindDatasetTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    private static string Wrap(string rows) => $"{{\"msg\":\"success\",\"status\":200,\"data\":[{rows}]}}";
+    private static FinMindDatasetClient Client(FakeHttpHandler handler) => new(new HttpClient(handler));
+    private static readonly DateTime Now = new(2026, 12, 12, 10, 0, 0);
+
+    private async Task InitAsync() => await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+
+    // ── 月營收 ──
+
+    private const string RevenueJson = @"
+        {""date"":""2026-02-01"",""stock_id"":""2330"",""country"":""Taiwan"",""revenue"":293_000,""revenue_month"":1,""revenue_year"":2026},
+        {""date"":""2026-03-01"",""stock_id"":""2330"",""country"":""Taiwan"",""revenue"":260000,""revenue_month"":2,""revenue_year"":2026},
+        {""date"":""2026-03-01"",""stock_id"":""2330"",""country"":""Taiwan"",""revenue"":1,""revenue_month"":13,""revenue_year"":2026}";
+
+    [Fact]
+    public async Task 月營收_以營收年月為鍵_略過不合法的月份()
+    {
+        var handler = FakeHttpHandler.Always(Wrap(RevenueJson.Replace("293_000", "293000")));
+        var rows = await Client(handler).GetMonthRevenueAsync("2330", new DateTime(2026, 1, 1), new DateTime(2026, 3, 31));
+
+        Assert.Equal(new[] { (2026, 1), (2026, 2) }, rows.Select(r => (r.RevenueYear, r.RevenueMonth)));
+        Assert.Equal(293000, rows[0].Revenue);
+        Assert.Equal("2026-02-01", rows[0].ReportDate);
+        var url = handler.Requests.Single().ToString();
+        Assert.Contains("dataset=TaiwanStockMonthRevenue", url);
+        Assert.Contains("data_id=2330", url);
+    }
+
+    [Fact]
+    public async Task 月營收_同年月覆蓋_不重複()
+    {
+        await InitAsync();
+        var repo = new StockMonthRevenueRepository(_db.Configuration);
+        await repo.UpsertAsync(new[] { new StockMonthRevenueEntity { StockId = "2330", RevenueYear = 2026, RevenueMonth = 1, Revenue = 100, ReportDate = "2026-02-01" } });
+        await repo.UpsertAsync(new[]
+        {
+            new StockMonthRevenueEntity { StockId = "2330", RevenueYear = 2026, RevenueMonth = 1, Revenue = 120, ReportDate = "2026-02-01" },
+            new StockMonthRevenueEntity { StockId = "2330", RevenueYear = 2026, RevenueMonth = 2, Revenue = 90, ReportDate = "2026-03-01" },
+        });
+
+        var rows = (await repo.GetByStockIdAsync("2330")).ToList();
+        Assert.Equal(new long[] { 120, 90 }, rows.Select(r => r.Revenue));
+    }
+
+    private (MonthRevenueSyncService Service, FakeHttpHandler Handler, StockMonthRevenueRepository Repo) RevenueService(FakeHttpHandler? handler = null)
+    {
+        handler ??= FakeHttpHandler.Always(Wrap(RevenueJson.Replace("293_000", "293000")));
+        var repo = new StockMonthRevenueRepository(_db.Configuration);
+        return (new MonthRevenueSyncService(Client(handler), repo, new FinMindSyncLogRepository(_db.Configuration), 0, () => Now), handler, repo);
+    }
+
+    [Fact]
+    public async Task 月營收同步_第一次從2005年_之後從上次往前90天_已最新的略過()
+    {
+        await InitAsync();
+        var (service, handler, repo) = RevenueService();
+
+        var first = await service.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Equal(1, first.StocksDone);
+        Assert.Equal(2, first.RowsWritten);
+        Assert.Contains("start_date=2005-01-01", handler.Requests[0].ToString());
+        Assert.Contains("end_date=2026-12-12", handler.Requests[0].ToString());
+        Assert.Equal(2, (await repo.GetByStockIdAsync("2330")).Count());
+
+        Assert.Empty(await service.GetPendingAsync(new[] { "2330" }));          // 剛同步過
+        Assert.Equal(new[] { "2317" }, await service.GetPendingAsync(new[] { "2330", "2317" }));
+
+        // 一個月後再同步：從上次 (2026-12-12) 往前 90 天
+        var later = new MonthRevenueSyncService(Client(handler), repo, new FinMindSyncLogRepository(_db.Configuration), 0, () => Now.AddDays(30));
+        Assert.Equal(new[] { "2330" }, await later.GetPendingAsync(new[] { "2330" }));
+        await later.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Contains("start_date=2026-09-13", handler.Requests[1].ToString());
+    }
+
+    [Fact]
+    public async Task 同步_封鎖與會員等級不足_各自標記並停止()
+    {
+        await InitAsync();
+        var blocked = RevenueService(FakeHttpHandler.Always("{\"msg\":\"Requests reach the upper limit\",\"status\":402}"));
+        var r1 = await blocked.Service.SyncAsync(new[] { "2330", "2317" }, false, null, default);
+        Assert.True(r1.Blocked);
+        Assert.Equal(0, r1.StocksDone);
+        Assert.Single(blocked.Handler.Requests);
+
+        var level = RevenueService(FakeHttpHandler.Always("{\"msg\":\"Your level is register. Please update your user level.\",\"status\":400}", status: HttpStatusCode.BadRequest));
+        var r2 = await level.Service.SyncAsync(new[] { "2330", "2317" }, false, null, default);
+        Assert.True(r2.LevelDenied);
+        Assert.False(r2.Blocked);
+        Assert.Contains("月營收", r2.Error);
+        Assert.Single(level.Handler.Requests);
+    }
+}

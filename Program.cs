@@ -71,6 +71,14 @@ builder.Services.AddHttpClient<IStockEpsApiClient, FinMindEpsApiClient>(client =
 })
     .AddHttpMessageHandler<FinMindTokenHandler>();
 
+// ── 外部 API：FinMind 其他資料集 (月營收、財報、本益比、融資融券、股權分散表；會員 Token 同樣由 FinMindTokenHandler 帶入) ──
+builder.Services.AddHttpClient<IFinMindDatasetClient, FinMindDatasetClient>(client =>
+{
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(60);
+})
+    .AddHttpMessageHandler<FinMindTokenHandler>();
+
 // ── 外部 API：oilpriceapi.com (Brent 原油；API Key 在設定 OilPrice:ApiKey) ──
 builder.Services.AddHttpClient<IOilPriceApiClient, OilPriceApiClient>(client =>
 {
@@ -99,6 +107,8 @@ builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
 builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
 builder.Services.AddScoped<IStockEpsRepository, StockEpsRepository>();
+builder.Services.AddScoped<IFinMindSyncLogRepository, FinMindSyncLogRepository>();
+builder.Services.AddScoped<IStockMonthRevenueRepository, StockMonthRevenueRepository>();
 
 // ── 商業邏輯層 (Service) ──
 builder.Services.AddScoped<IStockPerformanceService, StockPerformanceService>();
@@ -116,6 +126,7 @@ builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>(); 
 builder.Services.AddSingleton<IFinMindBackfillRunner, FinMindBackfillRunner>();       // 單例：FinMind 全部「繼續回補」，關閉頁面也繼續跑
 builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
+builder.Services.AddScoped<IFinMindDatasetSync, MonthRevenueSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();

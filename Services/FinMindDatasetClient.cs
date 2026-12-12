@@ -1,0 +1,60 @@
+using System.Text.Json;
+using StockDashboard.Models.Entities;
+
+namespace StockDashboard.Services
+{
+    /// <summary>FinMind 個股資料集 (月營收、財報、本益比、融資融券、股權分散表)：一次請求取回單一股票一段期間的資料。</summary>
+    public interface IFinMindDatasetClient
+    {
+        // TaiwanStockMonthRevenue
+        Task<List<StockMonthRevenueEntity>> GetMonthRevenueAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>
+    /// 封鎖 / 達上限 / 會員等級不足的判斷沿用 FinMindApiClient.ParseResponse。
+    /// </summary>
+    public class FinMindDatasetClient : IFinMindDatasetClient
+    {
+        private readonly HttpClient _http;
+        private readonly string _dataUrl;
+
+        public FinMindDatasetClient(HttpClient http, IConfiguration? configuration = null)
+        {
+            _http = http;
+            _dataUrl = configuration?["FinMind:DataUrl"] ?? FinMindApiClient.DefaultDataUrl;
+        }
+
+        public async Task<List<StockMonthRevenueEntity>> GetMonthRevenueAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
+            ParseMonthRevenue(stockId, await GetDataAsync("TaiwanStockMonthRevenue", stockId, from, to, cancellationToken));
+
+        /// <summary>
+        /// date 是公布日 (當月 1 日)，revenue_year／revenue_month 才是營收所屬年月；缺年月的列略過；同一年月多筆以最後一筆為準。
+        /// </summary>
+        public static List<StockMonthRevenueEntity> ParseMonthRevenue(string stockId, IEnumerable<JsonElement> data)
+        {
+            var byMonth = new Dictionary<(int, int), StockMonthRevenueEntity>();
+            foreach (var e in data)
+            {
+                long? year = FinMindJson.Long(e, "revenue_year"), month = FinMindJson.Long(e, "revenue_month"), revenue = FinMindJson.Long(e, "revenue");
+                if (year == null || month is null or < 1 or > 12 || revenue == null) continue;
+                byMonth[((int)year, (int)month)] = new StockMonthRevenueEntity
+                {
+                    StockId = stockId,
+                    RevenueYear = (int)year,
+                    RevenueMonth = (int)month,
+                    Revenue = revenue.Value,
+                    ReportDate = FinMindJson.Str(e, "date") ?? string.Empty
+                };
+            }
+            return byMonth.Values.OrderBy(r => r.RevenueYear).ThenBy(r => r.RevenueMonth).ToList();
+        }
+
+        private async Task<List<JsonElement>> GetDataAsync(string dataset, string stockId, DateTime from, DateTime to, CancellationToken cancellationToken)
+        {
+            string url = $"{_dataUrl}?dataset={dataset}&data_id={Uri.EscapeDataString(stockId)}&start_date={from:yyyy-MM-dd}&end_date={to:yyyy-MM-dd}";
+            using var response = await _http.GetAsync(url, cancellationToken);
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            return FinMindApiClient.ParseResponse(body, (int)response.StatusCode);
+        }
+    }
+}

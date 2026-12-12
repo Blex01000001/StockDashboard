@@ -124,6 +124,16 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, Year, Quarter)
             );
 
+            -- 個股月營收 (FinMind TaiwanStockMonthRevenue)；鍵 = 營收所屬年月
+            CREATE TABLE IF NOT EXISTS StockMonthRevenue (
+                StockId      TEXT NOT NULL,
+                RevenueYear  INTEGER NOT NULL,        -- 西元年
+                RevenueMonth INTEGER NOT NULL,        -- 1~12
+                Revenue      INTEGER NOT NULL,        -- 當月營收 (元)
+                ReportDate   TEXT NOT NULL,           -- yyyy-MM-dd，FinMind 的 date (公布當月 1 日)
+                PRIMARY KEY (StockId, RevenueYear, RevenueMonth)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

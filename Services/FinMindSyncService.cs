@@ -12,6 +12,7 @@ namespace StockDashboard.Services
         public int Requests { get; set; }
         public bool Cancelled { get; set; }
         public bool Blocked { get; set; }          // FinMind 封鎖 IP 或達請求上限
+        public bool LevelDenied { get; set; }      // FinMind 會員等級不足以取得這個資料集 (Error 有說明)
         public string? Error { get; set; }
     }
 
