@@ -12,6 +12,9 @@ namespace StockDashboard.Services
         // TaiwanStockBalanceSheet (資產負債表)、TaiwanStockCashFlowsStatement (現金流量表)
         Task<List<StockFinancialItemEntity>> GetBalanceSheetAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
         Task<List<StockFinancialItemEntity>> GetCashFlowAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+
+        // TaiwanStockPER (本益比、殖利率、股價淨值比)
+        Task<List<StockValuationDailyEntity>> GetValuationAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -36,6 +39,29 @@ namespace StockDashboard.Services
 
         public async Task<List<StockFinancialItemEntity>> GetCashFlowAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
             ParseFinancialItems(stockId, await GetDataAsync("TaiwanStockCashFlowsStatement", stockId, from, to, cancellationToken));
+
+        public async Task<List<StockValuationDailyEntity>> GetValuationAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
+            ParseValuation(stockId, await GetDataAsync("TaiwanStockPER", stockId, from, to, cancellationToken));
+
+        /// <summary>欄位 PER、PBR、dividend_yield (大小寫以 FinMind 為準)；缺 date 的列略過；同日以最後一筆為準；由舊到新</summary>
+        public static List<StockValuationDailyEntity> ParseValuation(string stockId, IEnumerable<JsonElement> data)
+        {
+            var byDate = new Dictionary<string, StockValuationDailyEntity>();
+            foreach (var e in data)
+            {
+                string? date = FinMindJson.Str(e, "date");
+                if (string.IsNullOrEmpty(date)) continue;
+                byDate[date] = new StockValuationDailyEntity
+                {
+                    StockId = stockId,
+                    TradeDate = date,
+                    Per = FinMindJson.Double(e, "PER"),
+                    Pbr = FinMindJson.Double(e, "PBR"),
+                    DividendYield = FinMindJson.Double(e, "dividend_yield")
+                };
+            }
+            return byDate.Values.OrderBy(r => r.TradeDate, StringComparer.Ordinal).ToList();
+        }
 
         /// <summary>
         /// 財報是長格式 (一列一個科目：date、type、value、origin_name)；缺 date／type／value 的列略過；同日同科目以最後一筆為準。

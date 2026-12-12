@@ -154,6 +154,16 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, Date, Type)
             );
 
+            -- 個股每日本益比、殖利率、股價淨值比 (FinMind TaiwanStockPER)；虧損公司本益比為 0
+            CREATE TABLE IF NOT EXISTS StockValuationDaily (
+                StockId       TEXT NOT NULL,
+                TradeDate     TEXT NOT NULL,          -- yyyy-MM-dd
+                Per           REAL,                   -- 本益比 (倍)
+                Pbr           REAL,                   -- 股價淨值比 (倍)
+                DividendYield REAL,                   -- 殖利率 (%)
+                PRIMARY KEY (StockId, TradeDate)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

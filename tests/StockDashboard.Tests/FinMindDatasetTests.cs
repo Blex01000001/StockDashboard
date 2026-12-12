@@ -168,4 +168,46 @@ public class FinMindDatasetTests : IDisposable
         await later.SyncAsync(new[] { "2330" }, false, null, default);
         Assert.Contains("start_date=2026-05-26", handler.Requests.Last().ToString());   // 上次 12-12 往前 200 天
     }
+
+    // ── 本益比、殖利率、股價淨值比 ──
+
+    private const string PerJson = @"
+        {""date"":""2026-12-10"",""stock_id"":""2330"",""dividend_yield"":1.52,""PER"":24.3,""PBR"":6.8},
+        {""date"":""2026-12-09"",""stock_id"":""2330"",""dividend_yield"":""1.50"",""PER"":0,""PBR"":6.7},
+        {""stock_id"":""2330"",""PER"":1}";
+
+    [Fact]
+    public async Task 本益比_解析欄位_虧損的0原樣保留_缺日期略過()
+    {
+        var handler = FakeHttpHandler.Always(Wrap(PerJson));
+        var rows = await Client(handler).GetValuationAsync("2330", new DateTime(2026, 12, 1), new DateTime(2026, 12, 12));
+
+        Assert.Equal(new[] { "2026-12-09", "2026-12-10" }, rows.Select(r => r.TradeDate));
+        Assert.Equal(0, rows[0].Per);
+        Assert.Equal(1.50, rows[0].DividendYield);   // 字串數字也能讀
+        Assert.Equal(24.3, rows[1].Per);
+        Assert.Equal(6.8, rows[1].Pbr);
+        Assert.Contains("dataset=TaiwanStockPER", handler.Requests.Single().ToString());
+    }
+
+    [Fact]
+    public async Task 本益比同步_寫入_7天內最新_往前重抓7天()
+    {
+        await InitAsync();
+        var repo = new StockValuationRepository(_db.Configuration);
+        var log = new FinMindSyncLogRepository(_db.Configuration);
+        var handler = FakeHttpHandler.Always(Wrap(PerJson));
+        var service = new ValuationSyncService(Client(handler), repo, log, 0, () => Now);
+
+        var result = await service.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Equal(2, result.RowsWritten);
+        Assert.Contains("start_date=2005-01-01", handler.Requests[0].ToString());
+        Assert.Empty(await service.GetPendingAsync(new[] { "2330" }));
+
+        var later = new ValuationSyncService(Client(handler), repo, log, 0, () => Now.AddDays(8));
+        Assert.Equal(new[] { "2330" }, await later.GetPendingAsync(new[] { "2330" }));
+        await later.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Contains("start_date=2026-12-05", handler.Requests[1].ToString());
+        Assert.Equal(2, (await repo.GetByStockIdAsync("2330")).Count());   // 同日覆蓋，不重複
+    }
 }
