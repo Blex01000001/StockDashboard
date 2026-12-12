@@ -15,6 +15,9 @@ namespace StockDashboard.Services
 
         // TaiwanStockPER (本益比、殖利率、股價淨值比)
         Task<List<StockValuationDailyEntity>> GetValuationAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+
+        // TaiwanStockMarginPurchaseShortSale (融資融券)
+        Task<List<StockMarginDailyEntity>> GetMarginAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -58,6 +61,39 @@ namespace StockDashboard.Services
                     Per = FinMindJson.Double(e, "PER"),
                     Pbr = FinMindJson.Double(e, "PBR"),
                     DividendYield = FinMindJson.Double(e, "dividend_yield")
+                };
+            }
+            return byDate.Values.OrderBy(r => r.TradeDate, StringComparer.Ordinal).ToList();
+        }
+
+        public async Task<List<StockMarginDailyEntity>> GetMarginAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
+            ParseMargin(stockId, await GetDataAsync("TaiwanStockMarginPurchaseShortSale", stockId, from, to, cancellationToken));
+
+        /// <summary>FinMind 欄位 MarginPurchase* (融資)、ShortSale* (融券)；缺 date 的列略過；同日以最後一筆為準；由舊到新</summary>
+        public static List<StockMarginDailyEntity> ParseMargin(string stockId, IEnumerable<JsonElement> data)
+        {
+            var byDate = new Dictionary<string, StockMarginDailyEntity>();
+            foreach (var e in data)
+            {
+                string? date = FinMindJson.Str(e, "date");
+                if (string.IsNullOrEmpty(date)) continue;
+                byDate[date] = new StockMarginDailyEntity
+                {
+                    StockId = stockId,
+                    TradeDate = date,
+                    MarginBuy = FinMindJson.Long(e, "MarginPurchaseBuy"),
+                    MarginSell = FinMindJson.Long(e, "MarginPurchaseSell"),
+                    MarginCashRepay = FinMindJson.Long(e, "MarginPurchaseCashRepayment"),
+                    MarginPrevBalance = FinMindJson.Long(e, "MarginPurchaseYesterdayBalance"),
+                    MarginBalance = FinMindJson.Long(e, "MarginPurchaseTodayBalance"),
+                    MarginLimit = FinMindJson.Long(e, "MarginPurchaseLimit"),
+                    ShortSell = FinMindJson.Long(e, "ShortSaleSell"),
+                    ShortBuy = FinMindJson.Long(e, "ShortSaleBuy"),
+                    ShortCashRepay = FinMindJson.Long(e, "ShortSaleCashRepayment"),
+                    ShortPrevBalance = FinMindJson.Long(e, "ShortSaleYesterdayBalance"),
+                    ShortBalance = FinMindJson.Long(e, "ShortSaleTodayBalance"),
+                    ShortLimit = FinMindJson.Long(e, "ShortSaleLimit"),
+                    OffsetLoanAndShort = FinMindJson.Long(e, "OffsetLoanAndShort")
                 };
             }
             return byDate.Values.OrderBy(r => r.TradeDate, StringComparer.Ordinal).ToList();

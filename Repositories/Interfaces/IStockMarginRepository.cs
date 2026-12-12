@@ -1,0 +1,13 @@
+using StockDashboard.Models.Entities;
+
+namespace StockDashboard.Repositories.Interfaces
+{
+    public interface IStockMarginRepository
+    {
+        // 寫入 (同股票同日覆蓋)，回傳寫入筆數
+        Task<int> UpsertAsync(IEnumerable<StockMarginDailyEntity> rows);
+
+        // 單一股票全部每日融資融券 (由舊到新)
+        Task<IEnumerable<StockMarginDailyEntity>> GetByStockIdAsync(string stockId);
+    }
+}

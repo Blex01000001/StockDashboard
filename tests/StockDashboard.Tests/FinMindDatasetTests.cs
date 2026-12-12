@@ -210,4 +210,44 @@ public class FinMindDatasetTests : IDisposable
         Assert.Contains("start_date=2026-12-05", handler.Requests[1].ToString());
         Assert.Equal(2, (await repo.GetByStockIdAsync("2330")).Count());   // 同日覆蓋，不重複
     }
+
+    // ── 融資融券 ──
+
+    private const string MarginJson = @"
+        {""date"":""2026-12-10"",""stock_id"":""2330"",""MarginPurchaseBuy"":1200,""MarginPurchaseCashRepayment"":30,""MarginPurchaseLimit"":6000000,""MarginPurchaseSell"":1500,""MarginPurchaseTodayBalance"":170000,""MarginPurchaseYesterdayBalance"":170330,""Note"":"""",""OffsetLoanAndShort"":12,""ShortSaleBuy"":10,""ShortSaleCashRepayment"":0,""ShortSaleLimit"":6000000,""ShortSaleSell"":25,""ShortSaleTodayBalance"":3100,""ShortSaleYesterdayBalance"":3085},
+        {""date"":""2026-12-09"",""stock_id"":""2330"",""MarginPurchaseBuy"":1,""MarginPurchaseTodayBalance"":""100""}";
+
+    [Fact]
+    public async Task 融資融券_欄位對應_缺的欄位是null()
+    {
+        var handler = FakeHttpHandler.Always(Wrap(MarginJson));
+        var rows = await Client(handler).GetMarginAsync("2330", new DateTime(2026, 12, 1), new DateTime(2026, 12, 12));
+
+        Assert.Equal(new[] { "2026-12-09", "2026-12-10" }, rows.Select(r => r.TradeDate));
+        Assert.Equal(100, rows[0].MarginBalance);        // 字串數字也能讀
+        Assert.Null(rows[0].ShortBalance);
+        var d = rows[1];
+        Assert.Equal((1200, 1500, 30), (d.MarginBuy!.Value, d.MarginSell!.Value, d.MarginCashRepay!.Value));
+        Assert.Equal((170330, 170000, 6000000), (d.MarginPrevBalance!.Value, d.MarginBalance!.Value, d.MarginLimit!.Value));
+        Assert.Equal((25, 10, 0), (d.ShortSell!.Value, d.ShortBuy!.Value, d.ShortCashRepay!.Value));
+        Assert.Equal((3085, 3100, 12), (d.ShortPrevBalance!.Value, d.ShortBalance!.Value, d.OffsetLoanAndShort!.Value));
+        Assert.Contains("dataset=TaiwanStockMarginPurchaseShortSale", handler.Requests.Single().ToString());
+    }
+
+    [Fact]
+    public async Task 融資融券同步_寫入_同日覆蓋_7天內最新()
+    {
+        await InitAsync();
+        var repo = new StockMarginRepository(_db.Configuration);
+        var log = new FinMindSyncLogRepository(_db.Configuration);
+        var handler = FakeHttpHandler.Always(Wrap(MarginJson));
+        var service = new MarginSyncService(Client(handler), repo, log, 0, () => Now);
+
+        await service.SyncAsync(new[] { "2330" }, false, null, default);
+        await service.SyncAsync(new[] { "2330" }, true, null, default);   // 完整重新下載：同日覆蓋
+        var rows = (await repo.GetByStockIdAsync("2330")).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(170000, rows[1].MarginBalance);
+        Assert.Empty(await service.GetPendingAsync(new[] { "2330" }));
+    }
 }

@@ -164,6 +164,26 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, TradeDate)
             );
 
+            -- 個股每日融資融券 (FinMind TaiwanStockMarginPurchaseShortSale)，單位：張
+            CREATE TABLE IF NOT EXISTS StockMarginDaily (
+                StockId            TEXT NOT NULL,
+                TradeDate          TEXT NOT NULL,     -- yyyy-MM-dd
+                MarginBuy          INTEGER,           -- 融資買進
+                MarginSell         INTEGER,           -- 融資賣出
+                MarginCashRepay    INTEGER,           -- 融資現金償還
+                MarginPrevBalance  INTEGER,           -- 融資前日餘額
+                MarginBalance      INTEGER,           -- 融資今日餘額
+                MarginLimit        INTEGER,           -- 融資限額
+                ShortSell          INTEGER,           -- 融券賣出
+                ShortBuy           INTEGER,           -- 融券買進 (回補)
+                ShortCashRepay     INTEGER,           -- 融券現券償還
+                ShortPrevBalance   INTEGER,           -- 融券前日餘額
+                ShortBalance       INTEGER,           -- 融券今日餘額
+                ShortLimit         INTEGER,           -- 融券限額
+                OffsetLoanAndShort INTEGER,           -- 資券互抵
+                PRIMARY KEY (StockId, TradeDate)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,
