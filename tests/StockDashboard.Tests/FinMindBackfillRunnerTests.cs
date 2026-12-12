@@ -1,5 +1,6 @@
 using StockDashboard.Repositories;
 using StockDashboard.Tests;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StockDashboard.Models;
 using StockDashboard.Repositories.Implements;
@@ -20,8 +21,16 @@ public class FinMindBackfillRunnerTests : IDisposable
     private sealed class FakeActionSync(bool block = false) : IStockCorporateActionSyncService
     {
         public List<string> Ids { get; } = new();
+        public List<string?> Tokens { get; } = new();   // 每次呼叫當下看到的 FinMindToken.Current
+        public int LockedFirstCalls { get; set; }          // 前 N 次回傳 database is locked
         public Task<StockCorporateActionSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<StockCorporateActionSyncProgress>? progress, CancellationToken cancellationToken, bool forceReload = false)
         {
+            Tokens.Add(FinMindToken.Current);
+            if (LockedFirstCalls > 0)
+            {
+                LockedFirstCalls--;
+                return Task.FromResult(new StockCorporateActionSyncResult { Error = "SQLite Error 5: 'database is locked'." });
+            }
             Ids.AddRange(stockIds);
             return Task.FromResult(new StockCorporateActionSyncResult { StocksDone = block ? 1 : stockIds.Count, Requests = 3, Blocked = block, Error = block ? "limit" : null });
         }
@@ -37,7 +46,10 @@ public class FinMindBackfillRunnerTests : IDisposable
         }
     }
 
-    private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(bool block = false, params string[] ids)
+    private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(bool block = false, params string[] ids) =>
+        await CreateAsync(null, block, ids);
+
+    private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(string? token, bool block, params string[] ids)
     {
         await DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         var repo = new StockCorporateActionRepository(_db.Configuration);
@@ -50,7 +62,8 @@ public class FinMindBackfillRunnerTests : IDisposable
             .AddSingleton<IStockCorporateActionSyncService>(action)
             .AddSingleton<IFinMindSyncService>(inst)
             .BuildServiceProvider();
-        return (new FinMindBackfillRunner(services.GetRequiredService<IServiceScopeFactory>()), action, inst, repo);
+        return (new FinMindBackfillRunner(services.GetRequiredService<IServiceScopeFactory>(),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FinMind:Token"] = token }).Build()), action, inst, repo);
     }
 
     private static async Task WaitAsync(FinMindBackfillRunner runner)
@@ -97,5 +110,65 @@ public class FinMindBackfillRunnerTests : IDisposable
         var remaining = await runner.GetRemainingAsync();
 
         Assert.Equal(new FinMindBackfillRemaining(2, 1, 2), remaining);
+    }
+
+    [Fact]
+    public async Task 會員回補_只有指定useToken才帶Token_沒設定Token時維持匿名()
+    {
+        var (runner, action, _, _) = await CreateAsync("abc", false, "2330");
+        Assert.True(runner.HasToken);
+        runner.Start(autoResume: false);
+        await WaitAsync(runner);
+        runner.Start(autoResume: false, useToken: true);
+        await WaitAsync(runner);
+        Assert.Equal(new string?[] { null }, action.Tokens.Take(1));   // 一般回補不帶
+        Assert.Equal("abc", action.Tokens.Last());                     // 第二次 (會員回補) 帶 Token
+        Assert.Null(FinMindToken.Current);                              // 不影響呼叫端
+
+        var (noToken, action2, _, _) = await CreateAsync(null, false, "2330");
+        Assert.False(noToken.HasToken);
+        noToken.Start(autoResume: false, useToken: true);
+        await WaitAsync(noToken);
+        Assert.Null(action2.Tokens.Single());
+    }
+
+    [Fact]
+    public async Task 回補_資料庫被鎖定_稍等後重試而不是直接中斷()
+    {
+        var (runner, action, _, _) = await CreateAsync(false, "2330");
+        action.LockedFirstCalls = 1;
+
+        runner.Start(autoResume: false);
+        for (int i = 0; i < 400 && runner.IsRunning; i++) await Task.Delay(25);
+
+        Assert.False(runner.IsRunning);
+        Assert.Null(runner.LastResult!.Error);
+        Assert.True(runner.LastResult.Completed);
+        Assert.Equal(new[] { "2330" }, action.Ids);
+    }
+
+    [Fact]
+    public async Task Token處理器_有Token才加Authorization標頭()
+    {
+        var inner = new CaptureHandler();
+        using var http = new HttpClient(new FinMindTokenHandler { InnerHandler = inner });
+
+        await http.GetAsync("http://localhost/x");
+        Assert.Null(inner.Last!.Headers.Authorization);
+
+        FinMindToken.Current = "tok123";
+        try { await http.GetAsync("http://localhost/x"); }
+        finally { FinMindToken.Current = null; }
+        Assert.Equal("Bearer tok123", inner.Last!.Headers.Authorization!.ToString());
+    }
+
+    private sealed class CaptureHandler : HttpMessageHandler
+    {
+        public HttpRequestMessage? Last { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Last = request;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        }
     }
 }

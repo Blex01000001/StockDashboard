@@ -29,40 +29,47 @@ builder.Services.AddHttpClient<ITwseApiClient, TwseApiClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 
-// ── 外部 API：FinMind (個股多年三大法人；匿名使用，不帶 Token) ──
+builder.Services.AddTransient<FinMindTokenHandler>();   // 只有「會員回補」流程會帶 Token，其餘仍匿名
+
+// ── 外部 API：FinMind (個股多年三大法人；預設匿名，會員回補時才帶 Token) ──
 builder.Services.AddHttpClient<IFinMindApiClient, FinMindApiClient>(client =>
 {
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     client.Timeout = TimeSpan.FromSeconds(60);   // 一次回傳十幾年資料，給長一點
-});
+})
+    .AddHttpMessageHandler<FinMindTokenHandler>();
 
 // ── 外部 API：FinMind 個股日線 (上櫃股票證交所查不到時補用；匿名使用) ──
 builder.Services.AddHttpClient<IFinMindPriceApiClient, FinMindPriceApiClient>(client =>
 {
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     client.Timeout = TimeSpan.FromSeconds(60);
-});
+})
+    .AddHttpMessageHandler<FinMindTokenHandler>();
 
 // ── 外部 API：FinMind 除權除息結果表 (還原股價用；匿名使用) ──
 builder.Services.AddHttpClient<IStockCorporateActionApiClient, FinMindCorporateActionApiClient>(client =>
 {
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     client.Timeout = TimeSpan.FromSeconds(60);
-});
+})
+    .AddHttpMessageHandler<FinMindTokenHandler>();
 
 // ── 外部 API：FinMind 股利政策表 (除權息資訊：現金／股票股利、所屬季別；匿名使用) ──
 builder.Services.AddHttpClient<IStockDividendApiClient, FinMindDividendApiClient>(client =>
 {
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     client.Timeout = TimeSpan.FromSeconds(60);
-});
+})
+    .AddHttpMessageHandler<FinMindTokenHandler>();
 
 // ── 外部 API：FinMind 綜合損益表 (單季 EPS：除權息表的 EPS 與現金配發率；匿名使用) ──
 builder.Services.AddHttpClient<IStockEpsApiClient, FinMindEpsApiClient>(client =>
 {
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     client.Timeout = TimeSpan.FromSeconds(60);
-});
+})
+    .AddHttpMessageHandler<FinMindTokenHandler>();
 
 // ── 外部 API：oilpriceapi.com (Brent 原油；API Key 在設定 OilPrice:ApiKey) ──
 builder.Services.AddHttpClient<IOilPriceApiClient, OilPriceApiClient>(client =>
