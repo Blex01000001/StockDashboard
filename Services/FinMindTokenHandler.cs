@@ -9,11 +9,13 @@ namespace StockDashboard.Services
         private static readonly AsyncLocal<string?> _current = new();
         public static string? Current { get => _current.Value; set => _current.Value = value; }
 
-        /// <summary>會員 Token 的請求間隔 (毫秒)：額度 600 次／小時 (平均 6 秒一次) 遠比間隔先用完，所以預設只留 1 秒，避免連發被擋；FinMind 官方沒公布每秒上限</summary>
-        public static int MemberDelayMs { get; set; } = 1000;   // 啟動時由 FinMind:MemberRequestDelayMs 設定
+        private static readonly AsyncLocal<int?> _delay = new();
 
-        /// <summary>目前流程的請求間隔：帶會員 Token 時取較短者，匿名維持原設定</summary>
-        public static int DelayMs(int anonymousMs) => string.IsNullOrWhiteSpace(Current) ? anonymousMs : Math.Min(anonymousMs, MemberDelayMs);
+        /// <summary>這次回補指定的請求間隔 (毫秒)：匿名與會員共用，只影響設定它的那條流程；null = 用各同步服務自己的設定 (FinMind:RequestDelayMs)</summary>
+        public static int? DelayOverrideMs { get => _delay.Value; set => _delay.Value = value; }
+
+        /// <summary>目前流程的請求間隔：回補指定了就用它，否則維持原設定</summary>
+        public static int DelayMs(int configuredMs) => DelayOverrideMs ?? configuredMs;
     }
 
     /// <summary>有設定 FinMindToken.Current 時，在 FinMind 請求加上 Authorization: Bearer (會員額度 600 次／小時)；沒設定就維持匿名</summary>

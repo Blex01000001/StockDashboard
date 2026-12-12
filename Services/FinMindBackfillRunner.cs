@@ -32,8 +32,8 @@ namespace StockDashboard.Services
 
         event Action? Changed;
 
-        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑；memberToken = 使用者這次輸入的會員 Token (額度 600 次／小時、請求間隔較短)；只存在這次回補 (含自動續跑) 的記憶體裡，停止、中斷、結束就丟掉，不寫入設定檔或資料庫；null = 匿名</summary>
-        void Start(bool autoResume, string? memberToken = null);
+        /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑；delayMs = 這次回補的請求間隔 (匿名與會員共用，null = 用 FinMind:RequestDelayMs)；memberToken = 使用者這次輸入的會員 Token (額度 600 次／小時)；只存在這次回補 (含自動續跑) 的記憶體裡，停止、中斷、結束就丟掉，不寫入設定檔或資料庫；null = 匿名</summary>
+        void Start(bool autoResume, string? memberToken = null, int? delayMs = null);
         void Stop();
         Task<FinMindBackfillRemaining> GetRemainingAsync();
     }
@@ -66,7 +66,7 @@ namespace StockDashboard.Services
         public DateTime? ResumeAt { get; private set; }
         public event Action? Changed;
 
-        public void Start(bool autoResume, string? memberToken = null)
+        public void Start(bool autoResume, string? memberToken = null, int? delayMs = null)
         {
             lock (_lock)
             {
@@ -80,7 +80,7 @@ namespace StockDashboard.Services
             Notify();
             var token = _cts!.Token;
             string? finMindToken = string.IsNullOrWhiteSpace(memberToken) ? null : memberToken.Trim();
-            _ = Task.Run(() => RunAsync(autoResume, finMindToken, token));
+            _ = Task.Run(() => RunAsync(autoResume, finMindToken, delayMs is >= 0 ? delayMs : null, token));
         }
 
         public void Stop()
@@ -99,8 +99,9 @@ namespace StockDashboard.Services
             return new FinMindBackfillRemaining(ids.Count, actions.Count, inst.Count);
         }
 
-        private async Task RunAsync(bool autoResume, string? finMindToken, CancellationToken token)
+        private async Task RunAsync(bool autoResume, string? finMindToken, int? delayMs, CancellationToken token)
         {
+            FinMindToken.DelayOverrideMs = delayMs;
             FinMindToken.Current = finMindToken;   // AsyncLocal：只影響這條回補流程裡發出的 FinMind 請求
             var total = new FinMindBackfillResult();
             try

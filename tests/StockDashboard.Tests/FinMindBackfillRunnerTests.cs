@@ -20,11 +20,13 @@ public class FinMindBackfillRunnerTests : IDisposable
     private sealed class FakeActionSync(bool block = false) : IStockCorporateActionSyncService
     {
         public List<string> Ids { get; } = new();
+        public List<int?> Delays { get; } = new();   // 每次呼叫當下看到的請求間隔指定
         public List<string?> Tokens { get; } = new();   // 每次呼叫當下看到的 FinMindToken.Current
         public int LockedFirstCalls { get; set; }          // 前 N 次回傳 database is locked
         public Task<StockCorporateActionSyncResult> SyncAsync(IReadOnlyList<string> stockIds, IProgress<StockCorporateActionSyncProgress>? progress, CancellationToken cancellationToken, bool forceReload = false)
         {
             Tokens.Add(FinMindToken.Current);
+            Delays.Add(FinMindToken.DelayOverrideMs);
             if (LockedFirstCalls > 0)
             {
                 LockedFirstCalls--;
@@ -123,16 +125,20 @@ public class FinMindBackfillRunnerTests : IDisposable
     }
 
     [Fact]
-    public void 會員Token_請求間隔縮短_匿名維持原設定()
+    public async Task 回補_請求間隔只在該次回補生效_匿名會員共用()
     {
         Assert.Equal(2000, FinMindToken.DelayMs(2000));
-        FinMindToken.Current = "abc";
-        try
-        {
-            Assert.Equal(FinMindToken.MemberDelayMs, FinMindToken.DelayMs(2000));
-            Assert.Equal(500, FinMindToken.DelayMs(500));   // 原設定更短就不拉長
-        }
-        finally { FinMindToken.Current = null; }
+        var (runner, action, _, _) = await CreateAsync(false, "2330");
+        runner.Start(autoResume: false, memberToken: "abc", delayMs: 300);
+        await WaitAsync(runner);
+        runner.Start(autoResume: false);
+        await WaitAsync(runner);
+
+        Assert.Equal(new int?[] { 300, null }, action.Delays);
+        Assert.Null(FinMindToken.DelayOverrideMs);
+        FinMindToken.DelayOverrideMs = 300;
+        try { Assert.Equal(300, FinMindToken.DelayMs(2000)); }
+        finally { FinMindToken.DelayOverrideMs = null; }
     }
 
     [Fact]
