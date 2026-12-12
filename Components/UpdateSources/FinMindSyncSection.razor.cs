@@ -69,7 +69,9 @@ namespace StockDashboard.Components.UpdateSources
                 return p == null ? "回補：準備中..." : $"回補［{p.Stage}］{p.Done}/{p.Total} — {p.Message}";
             }
             if (r == null) return string.Empty;
-            string summary = $"本次完成 除權除息 {r.ActionStocks} 檔、三大法人 {r.InstitutionalStocks} 檔，向 FinMind 請求 {r.Requests} 次。";
+            string others = string.Concat(r.DatasetStocks.Where(kv => kv.Value > 0).Select(kv => $"、{kv.Key} {kv.Value} 檔"));
+            string summary = $"本次完成 除權除息 {r.ActionStocks} 檔、三大法人 {r.InstitutionalStocks} 檔{others}，向 FinMind 請求 {r.Requests} 次。";
+            if (r.Denied.Count > 0) summary += $"（略過：{string.Join("；", r.Denied)}）";
             if (r.Blocked) return $"FinMind 額度已用完（{r.BlockedAt:HH:mm}），已停止。{summary}約一小時後（{r.BlockedAt?.AddMinutes(61):HH:mm} 之後）再按「繼續回補」。";
             if (r.Error != null) return $"回補中斷：{r.Error}。已完成的都已存入，{summary}";
             if (r.Cancelled) return $"已停止。{summary}再按「繼續回補」會接著做剩下的。";
