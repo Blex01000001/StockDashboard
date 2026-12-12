@@ -134,6 +134,26 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, RevenueYear, RevenueMonth)
             );
 
+            -- 個股資產負債表 (FinMind TaiwanStockBalanceSheet)；一科目一列，季底存量
+            CREATE TABLE IF NOT EXISTS StockBalanceSheet (
+                StockId    TEXT NOT NULL,
+                Date       TEXT NOT NULL,             -- yyyy-MM-dd，財報期間的季底
+                Type       TEXT NOT NULL,             -- FinMind 英文科目代號 (如 TotalAssets)
+                Value      REAL NOT NULL,
+                OriginName TEXT NOT NULL DEFAULT '',  -- 中文科目原名
+                PRIMARY KEY (StockId, Date, Type)
+            );
+
+            -- 個股現金流量表 (FinMind TaiwanStockCashFlowsStatement)；一科目一列，數字為年初累計
+            CREATE TABLE IF NOT EXISTS StockCashFlow (
+                StockId    TEXT NOT NULL,
+                Date       TEXT NOT NULL,             -- yyyy-MM-dd，財報期間的季底
+                Type       TEXT NOT NULL,             -- FinMind 英文科目代號 (如 TotalAssets)
+                Value      REAL NOT NULL,
+                OriginName TEXT NOT NULL DEFAULT '',  -- 中文科目原名
+                PRIMARY KEY (StockId, Date, Type)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

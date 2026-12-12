@@ -8,6 +8,10 @@ namespace StockDashboard.Services
     {
         // TaiwanStockMonthRevenue
         Task<List<StockMonthRevenueEntity>> GetMonthRevenueAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+
+        // TaiwanStockBalanceSheet (資產負債表)、TaiwanStockCashFlowsStatement (現金流量表)
+        Task<List<StockFinancialItemEntity>> GetBalanceSheetAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+        Task<List<StockFinancialItemEntity>> GetCashFlowAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -26,6 +30,35 @@ namespace StockDashboard.Services
 
         public async Task<List<StockMonthRevenueEntity>> GetMonthRevenueAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
             ParseMonthRevenue(stockId, await GetDataAsync("TaiwanStockMonthRevenue", stockId, from, to, cancellationToken));
+
+        public async Task<List<StockFinancialItemEntity>> GetBalanceSheetAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
+            ParseFinancialItems(stockId, await GetDataAsync("TaiwanStockBalanceSheet", stockId, from, to, cancellationToken));
+
+        public async Task<List<StockFinancialItemEntity>> GetCashFlowAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
+            ParseFinancialItems(stockId, await GetDataAsync("TaiwanStockCashFlowsStatement", stockId, from, to, cancellationToken));
+
+        /// <summary>
+        /// 財報是長格式 (一列一個科目：date、type、value、origin_name)；缺 date／type／value 的列略過；同日同科目以最後一筆為準。
+        /// </summary>
+        public static List<StockFinancialItemEntity> ParseFinancialItems(string stockId, IEnumerable<JsonElement> data)
+        {
+            var byKey = new Dictionary<(string, string), StockFinancialItemEntity>();
+            foreach (var e in data)
+            {
+                string? date = FinMindJson.Str(e, "date"), type = FinMindJson.Str(e, "type");
+                double? value = FinMindJson.Double(e, "value");
+                if (string.IsNullOrEmpty(date) || string.IsNullOrEmpty(type) || value == null) continue;
+                byKey[(date, type)] = new StockFinancialItemEntity
+                {
+                    StockId = stockId,
+                    Date = date,
+                    Type = type,
+                    Value = value.Value,
+                    OriginName = FinMindJson.Str(e, "origin_name") ?? string.Empty
+                };
+            }
+            return byKey.Values.OrderBy(r => r.Date, StringComparer.Ordinal).ThenBy(r => r.Type, StringComparer.Ordinal).ToList();
+        }
 
         /// <summary>
         /// date 是公布日 (當月 1 日)，revenue_year／revenue_month 才是營收所屬年月；缺年月的列略過；同一年月多筆以最後一筆為準。

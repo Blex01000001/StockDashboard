@@ -109,6 +109,7 @@ builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
 builder.Services.AddScoped<IStockEpsRepository, StockEpsRepository>();
 builder.Services.AddScoped<IFinMindSyncLogRepository, FinMindSyncLogRepository>();
 builder.Services.AddScoped<IStockMonthRevenueRepository, StockMonthRevenueRepository>();
+builder.Services.AddScoped<IStockFinancialRepository, StockFinancialRepository>();
 
 // ── 商業邏輯層 (Service) ──
 builder.Services.AddScoped<IStockPerformanceService, StockPerformanceService>();
@@ -127,6 +128,8 @@ builder.Services.AddSingleton<IFinMindBackfillRunner, FinMindBackfillRunner>(); 
 builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, MonthRevenueSyncService>();
+builder.Services.AddScoped<IFinMindDatasetSync, BalanceSheetSyncService>();
+builder.Services.AddScoped<IFinMindDatasetSync, CashFlowSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();

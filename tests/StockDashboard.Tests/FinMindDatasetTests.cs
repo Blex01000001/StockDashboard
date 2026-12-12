@@ -103,4 +103,69 @@ public class FinMindDatasetTests : IDisposable
         Assert.Contains("月營收", r2.Error);
         Assert.Single(level.Handler.Requests);
     }
+
+    // ── 資產負債表、現金流量表 ──
+
+    private const string BalanceJson = @"
+        {""date"":""2026-09-30"",""stock_id"":""2330"",""type"":""TotalAssets"",""value"":6500000000000.0,""origin_name"":""資產總額""},
+        {""date"":""2026-09-30"",""stock_id"":""2330"",""type"":""Liabilities"",""value"":2100000000000,""origin_name"":""負債總額""},
+        {""date"":""2026-06-30"",""stock_id"":""2330"",""type"":""TotalAssets"",""value"":6200000000000,""origin_name"":""資產總額""},
+        {""date"":""2026-06-30"",""stock_id"":""2330"",""type"":""Bad"",""value"":null,""origin_name"":""無值""}";
+
+    [Fact]
+    public async Task 財報_長格式解析_依日期科目排序_略過沒有值的列()
+    {
+        var handler = FakeHttpHandler.Always(Wrap(BalanceJson));
+        var balance = await Client(handler).GetBalanceSheetAsync("2330", new DateTime(2026, 1, 1), new DateTime(2026, 12, 1));
+        Assert.Equal(new[] { ("2026-06-30", "TotalAssets"), ("2026-09-30", "Liabilities"), ("2026-09-30", "TotalAssets") }, balance.Select(r => (r.Date, r.Type)));
+        Assert.Equal("資產總額", balance[0].OriginName);
+        Assert.Equal(6500000000000.0, balance[2].Value);
+        Assert.Contains("dataset=TaiwanStockBalanceSheet", handler.Requests.Single().ToString());
+
+        var cashHandler = FakeHttpHandler.Always(Wrap(BalanceJson));
+        await Client(cashHandler).GetCashFlowAsync("2330", new DateTime(2026, 1, 1), new DateTime(2026, 12, 1));
+        Assert.Contains("dataset=TaiwanStockCashFlowsStatement", cashHandler.Requests.Single().ToString());
+    }
+
+    [Fact]
+    public async Task 財報_兩張表分開存_同科目覆蓋()
+    {
+        await InitAsync();
+        var repo = new StockFinancialRepository(_db.Configuration);
+        var item = new StockFinancialItemEntity { StockId = "2330", Date = "2026-09-30", Type = "TotalAssets", Value = 1, OriginName = "資產總額" };
+        await repo.UpsertBalanceSheetAsync(new[] { item });
+        item.Value = 2;
+        await repo.UpsertBalanceSheetAsync(new[] { item });
+        await repo.UpsertCashFlowAsync(new[] { new StockFinancialItemEntity { StockId = "2330", Date = "2026-09-30", Type = "NetCashFlow", Value = 5 } });
+
+        var balance = (await repo.GetBalanceSheetAsync("2330")).ToList();
+        Assert.Equal(2, Assert.Single(balance).Value);
+        var cash = (await repo.GetCashFlowAsync("2330")).ToList();
+        Assert.Equal("NetCashFlow", Assert.Single(cash).Type);
+    }
+
+    [Fact]
+    public async Task 財報同步_寫入並記錄_30天內視為最新()
+    {
+        await InitAsync();
+        var repo = new StockFinancialRepository(_db.Configuration);
+        var log = new FinMindSyncLogRepository(_db.Configuration);
+        var handler = FakeHttpHandler.Always(Wrap(BalanceJson));
+        var balance = new BalanceSheetSyncService(Client(handler), repo, log, 0, () => Now);
+        var cash = new CashFlowSyncService(Client(handler), repo, log, 0, () => Now);
+
+        var result = await balance.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Equal(1, result.StocksDone);
+        Assert.Equal(3, result.RowsWritten);
+        Assert.Empty(await balance.GetPendingAsync(new[] { "2330" }));
+        Assert.Equal(new[] { "2330" }, await cash.GetPendingAsync(new[] { "2330" }));   // 兩個資料集各自記錄
+
+        await cash.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Equal(3, (await repo.GetCashFlowAsync("2330")).Count());
+
+        var later = new BalanceSheetSyncService(Client(handler), repo, log, 0, () => Now.AddDays(31));
+        Assert.Equal(new[] { "2330" }, await later.GetPendingAsync(new[] { "2330" }));
+        await later.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Contains("start_date=2026-05-26", handler.Requests.Last().ToString());   // 上次 12-12 往前 200 天
+    }
 }
