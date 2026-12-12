@@ -9,8 +9,8 @@ namespace StockDashboard.Services
         private static readonly AsyncLocal<string?> _current = new();
         public static string? Current { get => _current.Value; set => _current.Value = value; }
 
-        /// <summary>會員 Token 的請求間隔 (毫秒)：額度 600 次／小時 (平均 6 秒一次) 遠比間隔先用完，所以只留 1 秒，避免連發被擋；FinMind 官方沒公布每秒上限</summary>
-        public const int MemberDelayMs = 1000;
+        /// <summary>會員 Token 的請求間隔 (毫秒)：額度 600 次／小時 (平均 6 秒一次) 遠比間隔先用完，所以預設只留 1 秒，避免連發被擋；FinMind 官方沒公布每秒上限</summary>
+        public static int MemberDelayMs { get; set; } = 1000;   // 啟動時由 FinMind:MemberRequestDelayMs 設定
 
         /// <summary>目前流程的請求間隔：帶會員 Token 時取較短者，匿名維持原設定</summary>
         public static int DelayMs(int anonymousMs) => string.IsNullOrWhiteSpace(Current) ? anonymousMs : Math.Min(anonymousMs, MemberDelayMs);
