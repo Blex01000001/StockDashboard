@@ -124,6 +124,18 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, Year, Quarter)
             );
 
+            -- 個股單季損益 (FinMind TaiwanStockFinancialStatements，與 EPS 同一個請求；三率 = 毛利／營業利益／淨利 ÷ 營收，畫面端計算)
+            CREATE TABLE IF NOT EXISTS StockQuarterIncome (
+                StockId         TEXT NOT NULL,
+                Year            INTEGER NOT NULL,
+                Quarter         INTEGER NOT NULL,
+                Revenue         REAL,                 -- 營業收入 (元，單季)
+                GrossProfit     REAL,                 -- 營業毛利
+                OperatingIncome REAL,                 -- 營業利益
+                NetIncome       REAL,                 -- 稅後淨利 (IncomeAfterTaxes)
+                PRIMARY KEY (StockId, Year, Quarter)
+            );
+
             -- 個股月營收 (FinMind TaiwanStockMonthRevenue)；鍵 = 營收所屬年月
             CREATE TABLE IF NOT EXISTS StockMonthRevenue (
                 StockId      TEXT NOT NULL,

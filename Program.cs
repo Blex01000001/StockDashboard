@@ -107,6 +107,7 @@ builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
 builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
 builder.Services.AddScoped<IStockEpsRepository, StockEpsRepository>();
+builder.Services.AddScoped<IStockIncomeRepository, StockIncomeRepository>();
 builder.Services.AddScoped<IFinMindSyncLogRepository, FinMindSyncLogRepository>();
 builder.Services.AddScoped<IStockMonthRevenueRepository, StockMonthRevenueRepository>();
 builder.Services.AddScoped<IStockFinancialRepository, StockFinancialRepository>();
@@ -125,6 +126,7 @@ builder.Services.AddSingleton<IIndustryPriceSyncRunner, IndustryPriceSyncRunner>
 builder.Services.AddSingleton<ITwseSyncGate, TwseSyncGate>();                       // 證交所背景同步一次只跑一個
 builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
+builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
 builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>();   // 單例：關閉頁面也繼續跑
 builder.Services.AddSingleton<IFinMindBackfillRunner, FinMindBackfillRunner>();       // 單例：FinMind 全部「繼續回補」，關閉頁面也繼續跑

@@ -72,7 +72,7 @@
         <StockDetailPanel StockId="@State.TargetStockId.Trim()" StockName="@StockName"
                           ActiveTab="@State.DetailTab" ActiveTabChanged="OnDetailTabChanged"
                           DividendRows="DividendTable" ShowMarkers="State.ShowDividends" ShowMarkersChanged="OnShowDividendsChanged"
-                          EpsYears="EpsYears"
+                          EpsYears="EpsYears" RevenueRows="RevenueRows" MarginRows="MarginRows" BalanceRows="BalanceRows" CashFlowRows="CashFlowRows"
                           Range="PriceRange" AvgYears="State.DividendAvgYears" AvgYearsChanged="OnDividendAvgYearsChanged" PeRange="PeRange" PeHistRange="PeHistRange" YieldHistRange="YieldHistRange" PeHistoryYears="State.PeHistoryYears" PeHistoryYearsChanged="OnPeHistoryYearsChanged" ActiveValuation="@State.ValuationLines" ActiveValuationChanged="OnValuationLinesChanged" />
     </Below>
 </ChartTerminalSurface>

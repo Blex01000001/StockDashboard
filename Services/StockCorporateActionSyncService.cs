@@ -21,6 +21,7 @@ namespace StockDashboard.Services
         public int RowsWritten { get; set; }
         public int DividendRowsWritten { get; set; }  // 股利政策表寫入的筆數
         public int EpsRowsWritten { get; set; }       // 單季 EPS 寫入的筆數
+        public int IncomeRowsWritten { get; set; }    // 單季損益 (營收、毛利、營業利益、淨利) 寫入的筆數
         public int Requests { get; set; }
         public bool Cancelled { get; set; }
         public bool Blocked { get; set; }             // FinMind 封鎖 IP 或達請求上限
@@ -49,6 +50,7 @@ namespace StockDashboard.Services
         private readonly IStockDividendRepository? _dividendRepository;
         private readonly IStockEpsApiClient? _epsApi;
         private readonly IStockEpsRepository? _epsRepository;
+        private readonly IStockIncomeRepository? _incomeRepository;
         private readonly int _delayMs;
 
         /// <summary>同步紀錄多久以內算「已同步」(使用者指定 90 天)：超過就重抓，才抓得到新公告的股利與新一季 EPS</summary>
@@ -56,16 +58,17 @@ namespace StockDashboard.Services
 
         public StockCorporateActionSyncService(IStockCorporateActionApiClient api, IStockCorporateActionRepository repository, IConfiguration configuration,
             IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null,
-            IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null)
-            : this(api, repository, int.TryParse(configuration["FinMind:RequestDelayMs"], out int ms) ? ms : 2000, dividendApi, dividendRepository, epsApi, epsRepository) { }
+            IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null, IStockIncomeRepository? incomeRepository = null)
+            : this(api, repository, int.TryParse(configuration["FinMind:RequestDelayMs"], out int ms) ? ms : 2000, dividendApi, dividendRepository, epsApi, epsRepository, incomeRepository) { }
 
         // 測試用：可指定請求間隔
         public StockCorporateActionSyncService(IStockCorporateActionApiClient api, IStockCorporateActionRepository repository, int delayMs,
             IStockDividendApiClient? dividendApi = null, IStockDividendRepository? dividendRepository = null,
-            IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null)
+            IStockEpsApiClient? epsApi = null, IStockEpsRepository? epsRepository = null, IStockIncomeRepository? incomeRepository = null)
         {
             _epsApi = epsApi;
             _epsRepository = epsRepository;
+            _incomeRepository = incomeRepository;
             _api = api;
             _repository = repository;
             _delayMs = delayMs;
@@ -117,16 +120,26 @@ namespace StockDashboard.Services
                         if (dividends.Count > 0) result.DividendRowsWritten += await _dividendRepository.UpsertAsync(dividends);
                     }
 
-                    // 單季 EPS：同上；只留季別合理的列
+                    // 單季 EPS (與單季損益同一個請求)：同上；只留季別合理的列。損益寫入失敗不影響 EPS (已先寫入)
                     if (_epsApi != null && _epsRepository != null)
                     {
                         await DelayBeforeRequestAsync(result, cancellationToken);
                         result.Requests++;
-                        var eps = (await _epsApi.GetEpsAsync(stockId, cancellationToken))
+                        var (epsRaw, incomeRaw) = await _epsApi.GetStatementsAsync(stockId, cancellationToken);
+                        var eps = epsRaw
                             .Where(e => e.Quarter is >= 1 and <= 4 && e.Year > 1900)
                             .Select(e => new StockEpsEntity { StockId = stockId, Year = e.Year, Quarter = e.Quarter, Eps = e.Eps })
                             .ToList();
                         if (eps.Count > 0) result.EpsRowsWritten += await _epsRepository.UpsertAsync(eps);
+
+                        if (_incomeRepository != null)
+                        {
+                            var income = incomeRaw
+                                .Where(e => e.Quarter is >= 1 and <= 4 && e.Year > 1900)
+                                .Select(e => new StockIncomeEntity { StockId = stockId, Year = e.Year, Quarter = e.Quarter, Revenue = e.Revenue, GrossProfit = e.GrossProfit, OperatingIncome = e.OperatingIncome, NetIncome = e.NetIncome })
+                                .ToList();
+                            if (income.Count > 0) result.IncomeRowsWritten += await _incomeRepository.UpsertAsync(income);
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

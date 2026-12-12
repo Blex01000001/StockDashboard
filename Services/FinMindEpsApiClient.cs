@@ -8,6 +8,10 @@ namespace StockDashboard.Services
     public interface IStockEpsApiClient
     {
         Task<List<StockEpsEntity>> GetEpsAsync(string stockId, CancellationToken cancellationToken = default);
+
+        /// <summary>同一個請求同時取回單季 EPS 與單季損益 (營收、毛利、營業利益、稅後淨利)；預設實作只有 EPS</summary>
+        async Task<(List<StockEpsEntity> Eps, List<StockIncomeEntity> Income)> GetStatementsAsync(string stockId, CancellationToken cancellationToken = default)
+            => (await GetEpsAsync(stockId, cancellationToken), new List<StockIncomeEntity>());
     }
 
     /// <summary>
@@ -32,11 +36,43 @@ namespace StockDashboard.Services
         }
 
         public async Task<List<StockEpsEntity>> GetEpsAsync(string stockId, CancellationToken cancellationToken = default)
+            => (await GetStatementsAsync(stockId, cancellationToken)).Eps;
+
+        public async Task<(List<StockEpsEntity> Eps, List<StockIncomeEntity> Income)> GetStatementsAsync(string stockId, CancellationToken cancellationToken = default)
         {
             string url = $"{_dataUrl}?dataset={Dataset}&data_id={Uri.EscapeDataString(stockId)}&start_date={FinMindCorporateActionApiClient.EarliestDate:yyyy-MM-dd}&end_date={_today():yyyy-MM-dd}";
             using var response = await _http.GetAsync(url, cancellationToken);
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
-            return Parse(stockId, FinMindApiClient.ParseResponse(body, (int)response.StatusCode));
+            var data = FinMindApiClient.ParseResponse(body, (int)response.StatusCode).ToList();
+            return (Parse(stockId, data), ParseIncome(stockId, data));
+        }
+
+        /// <summary>
+        /// 只取 type = Revenue (營業收入)、GrossProfit (營業毛利)、OperatingIncome (營業利益)、IncomeAfterTaxes (稅後淨利)，
+        /// 同樣只留季底月份的列；四個科目都沒有的季不產生列；由舊到新
+        /// </summary>
+        public static List<StockIncomeEntity> ParseIncome(string stockId, IEnumerable<JsonElement> data)
+        {
+            var byQuarter = new Dictionary<(int, int), StockIncomeEntity>();
+            foreach (var e in data)
+            {
+                string? type = Str(e, "type");
+                if (type is not ("Revenue" or "GrossProfit" or "OperatingIncome" or "IncomeAfterTaxes")) continue;
+                if (!DateTime.TryParseExact(Str(e, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) || date.Month % 3 != 0) continue;
+                if (!e.TryGetProperty("value", out var v) || v.ValueKind != JsonValueKind.Number) continue;
+                var key = (date.Year, date.Month / 3);
+                if (!byQuarter.TryGetValue(key, out var row))
+                    byQuarter[key] = row = new StockIncomeEntity { StockId = stockId, Year = key.Item1, Quarter = key.Item2 };
+                double value = v.GetDouble();
+                switch (type)
+                {
+                    case "Revenue": row.Revenue = value; break;
+                    case "GrossProfit": row.GrossProfit = value; break;
+                    case "OperatingIncome": row.OperatingIncome = value; break;
+                    default: row.NetIncome = value; break;
+                }
+            }
+            return byQuarter.Values.OrderBy(r => r.Year).ThenBy(r => r.Quarter).ToList();
         }
 
         /// <summary>只取 type = EPS 且日期是季底月份 (3/6/9/12) 的列；同一季多筆以最後一筆為準；由舊到新</summary>

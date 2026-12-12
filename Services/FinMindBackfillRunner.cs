@@ -254,7 +254,7 @@ namespace StockDashboard.Services
         }
 
         // 全部產業別 (含 ETF) 的股票代號；一般股票在前、ETF (00 開頭) 在後，各自依代號排序
-        private static async Task<List<string>> LoadStockIdsAsync(IIndustryRepository industries)
+        public static async Task<List<string>> LoadStockIdsAsync(IIndustryRepository industries)
         {
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var industry in await industries.GetIndustriesAsync())

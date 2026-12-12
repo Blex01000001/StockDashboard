@@ -10,6 +10,8 @@ namespace StockDashboard.Services
         int RequestsPerStock { get; }
         /// <summary>幾天內同步過就視為最新、回補時略過</summary>
         int FreshDays { get; }
+        /// <summary>同步日期 &gt;= 這個日期就視為最新 (預設今天往前 FreshDays 天；月／季資料改用發布日曆，一個月／一季只更新一次)</summary>
+        DateTime FreshSince(DateTime today) => today.Date.AddDays(-FreshDays);
         Task<List<string>> GetPendingAsync(IReadOnlyList<string> stockIds);
         Task<FinMindSyncResult> SyncAsync(IReadOnlyList<string> stockIds, bool fullReload, IProgress<FinMindSyncProgress>? progress, CancellationToken cancellationToken);
     }
@@ -40,6 +42,7 @@ namespace StockDashboard.Services
         public abstract string Label { get; }
         public virtual int RequestsPerStock => 1;
         public abstract int FreshDays { get; }
+        public virtual DateTime FreshSince(DateTime today) => today.Date.AddDays(-FreshDays);
         protected abstract DateTime EarliestDate { get; }
         protected abstract int OverlapDays { get; }
 
@@ -55,7 +58,7 @@ namespace StockDashboard.Services
 
         public async Task<List<string>> GetPendingAsync(IReadOnlyList<string> stockIds)
         {
-            string from = _now().Date.AddDays(-FreshDays).ToString("yyyy-MM-dd");
+            string from = FreshSince(_now()).ToString("yyyy-MM-dd");
             var synced = await _log.GetSyncedAsync(Dataset);
             return stockIds.Where(id => !(synced.TryGetValue(id, out var last) && string.CompareOrdinal(last, from) >= 0)).ToList();
         }

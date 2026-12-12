@@ -2,7 +2,8 @@
 @* 個股詳細 (技術圖表 K 線正下方；使用者指定)：
    ① 資訊小卡一列 (股利法、本益比法、歷史本益比區間法、歷史殖利率區間法；之後別的估價法各加一張小卡到 .dp-cards 裡)，
       每張小卡有開關決定是否在 K 線上畫高價／合理價／低價線段——一次只能畫一組 (開一張，其他張自動關)
-   ② tab：股利政策 (除權息歷史表 DividendCard)、盈餘 (單季 EPS、累計 EPS、年增率) *@
+   ② tab：股利政策 (除權息歷史表 DividendCard)、盈餘 (單季 EPS、累計 EPS、年增率)、月營收 (月增率／年增率／累計)、三率 (毛利率／營業利益率／淨利率)、資產負債表、現金流量表；
+      每個 tab 都是「圖表在上、列表預設收折」 *@
 <div class="dp">
     <div class="dp-cards">
         @CardView(DividendCardModel)
@@ -14,6 +15,10 @@
     <div class="dp-tabs" role="tablist">
         <button class="dp-tab @(ActiveTab == "dividend" ? "active" : "")" role="tab" @onclick='() => SelectTab("dividend")'>股利政策</button>
         <button class="dp-tab @(ActiveTab == "eps" ? "active" : "")" role="tab" @onclick='() => SelectTab("eps")'>盈餘</button>
+        <button class="dp-tab @(ActiveTab == "revenue" ? "active" : "")" role="tab" @onclick='() => SelectTab("revenue")'>月營收</button>
+        <button class="dp-tab @(ActiveTab == "margin" ? "active" : "")" role="tab" @onclick='() => SelectTab("margin")'>三率</button>
+        <button class="dp-tab @(ActiveTab == "balance" ? "active" : "")" role="tab" @onclick='() => SelectTab("balance")'>資產負債表</button>
+        <button class="dp-tab @(ActiveTab == "cashflow" ? "active" : "")" role="tab" @onclick='() => SelectTab("cashflow")'>現金流量表</button>
     </div>
 
     <div class="dp-body">
@@ -133,6 +138,166 @@
                 }
             }
         }
+        else if (ActiveTab == "revenue")
+        {
+            @if (RevenueRows.Count == 0)
+            {
+                <p class="dp-empty">尚無月營收資料。請到「API 資料更新」按「FinMind 全部回補」（月營收是其中一項）。</p>
+            }
+            else
+            {
+                <MiniChart Option="DetailChartOptions.Revenue(RevenueRows)" />
+                <button class="dp-fold" @onclick="() => _revTableOpen = !_revTableOpen">@(_revTableOpen ? "▾ 收起月營收列表" : "▸ 展開月營收列表")</button>
+                @if (_revTableOpen)
+                {
+                    <div class="dp-eps-box dp-scroll">
+                        <table class="dp-table">
+                            <thead>
+                                <tr><th class="first">年月</th><th>營收（億元）</th><th>月增率</th><th>年增率</th><th>累計營收（億元）</th><th>累計年增率</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in RevenueRows)
+                                {
+                                    <tr>
+                                        <td class="first">@r.Year/@r.Month.ToString("00")</td>
+                                        <td class="num strong">@YiText(r.Revenue)</td>
+                                        <td class="num @YoyClass(r.MomPct)">@YoyText(r.MomPct)</td>
+                                        <td class="num @YoyClass(r.YoyPct)">@YoyText(r.YoyPct)</td>
+                                        <td class="num">@YiText(r.YtdRevenue)</td>
+                                        <td class="num @YoyClass(r.YtdYoyPct)">@YoyText(r.YtdYoyPct)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="dp-foot">
+                        <span><strong>月增率</strong>：對上個月</span>
+                        <span><strong>年增率</strong>：對去年同月</span>
+                        <span><strong>累計</strong>：當年 1 月到本月（前面缺月不算）；累計年增率對去年同期</span>
+                    </div>
+                }
+            }
+        }
+        else if (ActiveTab == "margin")
+        {
+            @if (MarginRows.Count == 0)
+            {
+                <p class="dp-empty">尚無三率資料。請到「API 資料更新」按「除權除息同步」並勾選重新下載（FinMind；會一併取得單季營收、毛利、營業利益、稅後淨利）。</p>
+            }
+            else
+            {
+                <MiniChart Option="DetailChartOptions.Margins(MarginRows)" />
+                <button class="dp-fold" @onclick="() => _marginTableOpen = !_marginTableOpen">@(_marginTableOpen ? "▾ 收起三率列表" : "▸ 展開三率列表")</button>
+                @if (_marginTableOpen)
+                {
+                    <div class="dp-eps-box dp-scroll">
+                        <table class="dp-table">
+                            <thead>
+                                <tr><th class="first">季別</th><th>營收（億元）</th><th>毛利率</th><th>營業利益率</th><th>淨利率</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in MarginRows)
+                                {
+                                    <tr>
+                                        <td class="first">@r.Year Q@(r.Quarter)</td>
+                                        <td class="num strong">@YiText(r.Revenue)</td>
+                                        <td class="num @MarginClass(r.GrossMargin)">@PctText(r.GrossMargin)</td>
+                                        <td class="num @MarginClass(r.OperatingMargin)">@PctText(r.OperatingMargin)</td>
+                                        <td class="num @MarginClass(r.NetMargin)">@PctText(r.NetMargin)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="dp-foot">
+                        <span><strong>毛利率</strong>：營業毛利 ÷ 營業收入</span>
+                        <span><strong>營業利益率</strong>：營業利益 ÷ 營業收入</span>
+                        <span><strong>淨利率</strong>：稅後淨利 ÷ 營業收入（皆為單季；金融業等沒有毛利的公司只有部分率）</span>
+                    </div>
+                }
+            }
+        }
+        else if (ActiveTab == "balance")
+        {
+            @if (BalanceRows.Count == 0)
+            {
+                <p class="dp-empty">尚無資產負債表資料。請到「API 資料更新」按「FinMind 全部回補」（資產負債表是其中一項）。</p>
+            }
+            else
+            {
+                <MiniChart Option="DetailChartOptions.Balance(BalanceRows)" />
+                <button class="dp-fold" @onclick="() => _balanceTableOpen = !_balanceTableOpen">@(_balanceTableOpen ? "▾ 收起資產負債表列表" : "▸ 展開資產負債表列表")</button>
+                @if (_balanceTableOpen)
+                {
+                    <div class="dp-eps-box dp-scroll">
+                        <table class="dp-table">
+                            <thead>
+                                <tr><th class="first">季底</th><th>現金（億）</th><th>流動資產（億）</th><th>資產總額（億）</th><th>流動負債（億）</th><th>負債總額（億）</th><th>權益（億）</th><th>負債比</th><th>流動比率</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in BalanceRows)
+                                {
+                                    <tr>
+                                        <td class="first">@r.Year Q@(r.Quarter)</td>
+                                        <td class="num">@YiText(r.Cash)</td>
+                                        <td class="num">@YiText(r.CurrentAssets)</td>
+                                        <td class="num strong">@YiText(r.TotalAssets)</td>
+                                        <td class="num">@YiText(r.CurrentLiabilities)</td>
+                                        <td class="num">@YiText(r.Liabilities)</td>
+                                        <td class="num">@YiText(r.Equity)</td>
+                                        <td class="num">@PctText(r.DebtRatio)</td>
+                                        <td class="num">@PctText(r.CurrentRatio)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="dp-foot">
+                        <span><strong>負債比</strong>：負債總額 ÷ 資產總額</span>
+                        <span><strong>流動比率</strong>：流動資產 ÷ 流動負債</span>
+                        <span><strong>權益</strong>：沒有直接科目時用資產總額 − 負債總額（皆為季底存量）</span>
+                    </div>
+                }
+            }
+        }
+        else if (ActiveTab == "cashflow")
+        {
+            @if (CashFlowRows.Count == 0)
+            {
+                <p class="dp-empty">尚無現金流量表資料。請到「API 資料更新」按「FinMind 全部回補」（現金流量表是其中一項）。</p>
+            }
+            else
+            {
+                <MiniChart Option="DetailChartOptions.CashFlow(CashFlowRows)" />
+                <button class="dp-fold" @onclick="() => _cashTableOpen = !_cashTableOpen">@(_cashTableOpen ? "▾ 收起現金流量表列表" : "▸ 展開現金流量表列表")</button>
+                @if (_cashTableOpen)
+                {
+                    <div class="dp-eps-box dp-scroll">
+                        <table class="dp-table">
+                            <thead>
+                                <tr><th class="first">季別</th><th>營業活動（億）</th><th>投資活動（億）</th><th>籌資活動（億）</th><th>營業＋投資（億）</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in CashFlowRows)
+                                {
+                                    <tr>
+                                        <td class="first">@r.Year Q@(r.Quarter)</td>
+                                        <td class="num strong @CashClass(r.Operating)">@YiText(r.Operating)</td>
+                                        <td class="num @CashClass(r.Investing)">@YiText(r.Investing)</td>
+                                        <td class="num @CashClass(r.Financing)">@YiText(r.Financing)</td>
+                                        <td class="num @CashClass(r.FreeCashFlow)">@YiText(r.FreeCashFlow)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="dp-foot">
+                        <span><strong>單季</strong>：FinMind 的現金流量是年初累計，單季 = 本季累計 − 上季累計（上季缺資料就不顯示）</span>
+                        <span><strong>營業＋投資</strong>：簡化的自由現金流，沒有單獨扣資本支出</span>
+                    </div>
+                }
+            }
+        }
         else
         {
             @if (DividendRows.Count > 0)
@@ -160,6 +325,14 @@
     [Parameter] public EventCallback<bool> ShowMarkersChanged { get; set; }
 
     [Parameter] public List<EpsYearRow> EpsYears { get; set; } = new();
+
+    // 月營收 (由新到舊)、三率 (由新到舊，單季)
+    [Parameter] public List<RevenueRow> RevenueRows { get; set; } = new();
+    [Parameter] public List<MarginRow> MarginRows { get; set; } = new();
+
+    // 資產負債表 (季底，由新到舊)、現金流量表 (單季，由新到舊)
+    [Parameter] public List<BalanceRow> BalanceRows { get; set; } = new();
+    [Parameter] public List<CashFlowRow> CashFlowRows { get; set; } = new();
 
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }
@@ -266,6 +439,10 @@
     private bool _compact;
     private bool _divTableOpen;   // 列表預設收折，圖表在上
     private bool _epsTableOpen;
+    private bool _revTableOpen;
+    private bool _marginTableOpen;
+    private bool _balanceTableOpen;
+    private bool _cashTableOpen;
     private int _hoverYear = -1, _hoverCol = -1;
     private const string DefaultAudit = "將游標移至任一季度數值上，檢視單季、累計與去年同期（YoY）比較基準";
 
@@ -297,6 +474,13 @@
 
     // 台股配色：漲紅跌綠
     private static string YoyClass(double? yoy) => yoy > 0 ? "up" : yoy < 0 ? "down" : "";
+
+    // 元 → 億元；三率：負值 (虧損) 用綠色
+    private static string YiText(double? v) => v is { } x ? (x / 1e8).ToString("N2") : "—";
+    private static string PctText(double? v) => v is { } x ? $"{x:0.00}%" : "—";
+    // 現金流：流出 (負值) 用綠色
+    private static string CashClass(double? v) => v < 0 ? "down" : "";
+    private static string MarginClass(double? v) => v < 0 ? "down" : "";
 
     private static string YoyText(double? yoy) => yoy is { } y ? $"{(y > 0 ? "+" : "")}{y:0.0}%" : "—";
 }
