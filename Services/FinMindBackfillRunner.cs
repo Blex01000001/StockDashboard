@@ -10,16 +10,34 @@ namespace StockDashboard.Services
     {
         public int ActionStocks { get; set; }          // 除權除息本次完成的檔數
         public int InstitutionalStocks { get; set; }   // 三大法人本次完成的檔數
+        public Dictionary<string, int> DatasetStocks { get; } = new();   // 其他資料集 (月營收、財報…) 本次各完成的檔數，鍵 = 畫面名稱
+        public List<string> Denied { get; } = new();                    // 會員等級不足而略過的資料集說明
         public int Requests { get; set; }
         public bool Completed { get; set; }            // 兩個階段都沒有剩下的股票
         public bool Cancelled { get; set; }
         public bool Blocked { get; set; }              // FinMind 達請求上限或封鎖 IP 而停止
         public DateTime? BlockedAt { get; set; }
         public string? Error { get; set; }
+
+        /// <summary>把另一輪 (資料庫鎖定重試、自動續跑) 的完成檔數與請求數加進來；結束狀態 (Completed／Blocked…) 由呼叫端自己取最新一輪</summary>
+        public void Add(FinMindBackfillResult other)
+        {
+            ActionStocks += other.ActionStocks;
+            InstitutionalStocks += other.InstitutionalStocks;
+            Requests += other.Requests;
+            foreach (var (label, n) in other.DatasetStocks) DatasetStocks[label] = DatasetStocks.GetValueOrDefault(label) + n;
+            foreach (var d in other.Denied) if (!Denied.Contains(d)) Denied.Add(d);
+        }
     }
 
-    /// <summary>還沒同步 (或已過期) 的檔數</summary>
-    public record FinMindBackfillRemaining(int Total, int Actions, int Institutional);
+    /// <summary>某個資料集 (月營收、財報…) 還沒同步 (或已過期) 的檔數與每檔請求數</summary>
+    public record FinMindDatasetRemaining(string Label, int Pending, int RequestsPerStock);
+
+    /// <summary>還沒同步 (或已過期) 的檔數；Datasets = 除權除息、三大法人以外的資料集</summary>
+    public record FinMindBackfillRemaining(int Total, int Actions, int Institutional, IReadOnlyList<FinMindDatasetRemaining> Datasets)
+    {
+        public bool AllDone => Actions == 0 && Institutional == 0 && Datasets.All(d => d.Pending == 0);
+    }
 
     public interface IFinMindBackfillRunner
     {
@@ -41,7 +59,8 @@ namespace StockDashboard.Services
     /// <summary>
     /// FinMind 全部股票「繼續回補」的背景執行者 (單例，關閉頁面也繼續跑；做法同 MarketDailySyncRunner)：
     /// 股票範圍 = StockList 全部產業別 (含 ETF，ETF 排最後)，依序做 ① 除權除息 (含股利、EPS，90 天內已同步的略過)、
-    /// ② 三大法人 (7 天內已同步的略過)。達到 FinMind 請求上限就停止 (已完成的都已存入)，再按一次接著做剩下的。
+    /// ② 三大法人 (7 天內已同步的略過)、③ 其他 FinMind 資料集 (<see cref="IFinMindDatasetSync"/>：月營收、資產負債表、現金流量表、
+    /// 本益比／殖利率／股價淨值比、融資融券、股權分散表，各自有「幾天內已同步就略過」)。達到 FinMind 請求上限就停止 (已完成的都已存入)，再按一次接著做剩下的。
     /// 不含上櫃日線補資料 (使用者決定先不做)。
     /// </summary>
     public class FinMindBackfillRunner : IFinMindBackfillRunner
@@ -53,6 +72,7 @@ namespace StockDashboard.Services
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly object _lock = new();
         private CancellationTokenSource? _cts;
+        private readonly HashSet<string> _denied = new();   // 這次回補已知會員等級不足的資料集 (不再重試)
 
         /// <summary>鎖定資料庫 (SQLite Error 5) 時，整輪最多重試幾次、每次等多久 (進度都已存入，重跑會接著做)</summary>
         public const int LockedRetries = 3;
@@ -75,6 +95,7 @@ namespace StockDashboard.Services
                 Progress = null;
                 LastResult = null;
                 ResumeAt = null;
+                _denied.Clear();
                 _cts = new CancellationTokenSource();
             }
             Notify();
@@ -96,7 +117,10 @@ namespace StockDashboard.Services
             var ids = await LoadStockIdsAsync(sp.GetRequiredService<IIndustryRepository>());
             var actions = await PendingActionIdsAsync(sp.GetRequiredService<IStockCorporateActionRepository>(), ids);
             var inst = await PendingInstitutionalIdsAsync(sp.GetRequiredService<IInstitutionalRepository>(), ids);
-            return new FinMindBackfillRemaining(ids.Count, actions.Count, inst.Count);
+            var datasets = new List<FinMindDatasetRemaining>();
+            foreach (var d in sp.GetServices<IFinMindDatasetSync>())
+                datasets.Add(new FinMindDatasetRemaining(d.Label, (await d.GetPendingAsync(ids)).Count, d.RequestsPerStock));
+            return new FinMindBackfillRemaining(ids.Count, actions.Count, inst.Count, datasets);
         }
 
         private async Task RunAsync(bool autoResume, string? finMindToken, int? delayMs, CancellationToken token)
@@ -116,18 +140,14 @@ namespace StockDashboard.Services
                         try { await Task.Delay(LockedRetryWait, token); }
                         catch (OperationCanceledException) { break; }
                         var again = await RunOnceAsync(token);
-                        round.ActionStocks += again.ActionStocks;
-                        round.InstitutionalStocks += again.InstitutionalStocks;
-                        round.Requests += again.Requests;
+                        round.Add(again);
                         round.Completed = again.Completed;
                         round.Cancelled = again.Cancelled;
                         round.Blocked = again.Blocked;
                         round.BlockedAt = again.BlockedAt;
                         round.Error = again.Error;
                     }
-                    total.ActionStocks += round.ActionStocks;
-                    total.InstitutionalStocks += round.InstitutionalStocks;
-                    total.Requests += round.Requests;
+                    total.Add(round);
                     total.Completed = round.Completed;
                     total.Cancelled = round.Cancelled;
                     total.Blocked = round.Blocked;
@@ -189,6 +209,25 @@ namespace StockDashboard.Services
                 result.InstitutionalStocks = instResult.StocksDone;
                 result.Requests += instResult.Requests;
                 if (Stopped(result, instResult.Cancelled, instResult.Blocked, instResult.Error)) return result;
+            }
+
+            // ③ 其他資料集：會員等級不足的略過 (不影響後面的)，其餘中斷 (取消、封鎖、錯誤) 就停止
+            foreach (var dataset in sp.GetServices<IFinMindDatasetSync>())
+            {
+                if (_denied.Contains(dataset.Dataset)) continue;
+                var pending = await dataset.GetPendingAsync(ids);
+                if (pending.Count == 0) continue;
+                var dr = await dataset.SyncAsync(pending, false,
+                    new Direct<FinMindSyncProgress>(p => Report(dataset.Label, p.Done, p.Total, p.Message)), token);
+                result.DatasetStocks[dataset.Label] = result.DatasetStocks.GetValueOrDefault(dataset.Label) + dr.StocksDone;
+                result.Requests += dr.Requests;
+                if (dr.LevelDenied)
+                {
+                    _denied.Add(dataset.Dataset);
+                    if (dr.Error != null) result.Denied.Add(dr.Error);
+                    continue;
+                }
+                if (Stopped(result, dr.Cancelled, dr.Blocked, dr.Error)) return result;
             }
 
             result.Completed = true;

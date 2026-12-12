@@ -19,6 +19,12 @@ namespace StockDashboard.Services
     public class FinMindBlockedException(string message) : Exception(message);
 
     /// <summary>
+    /// FinMind 回應「會員等級不足」(例如 Your level is register. Please update your user level)：這個資料集需要更高等級，
+    /// 重試沒有用，但不影響其他資料集 (回補會略過它)。
+    /// </summary>
+    public class FinMindLevelException(string message) : Exception(message);
+
+    /// <summary>
     /// FinMind API：一次請求回傳單一股票一段期間 (可長達十年以上) 的資料。不使用會員 Token (匿名額度)。
     /// </summary>
     public class FinMindApiClient : IFinMindApiClient
@@ -133,6 +139,8 @@ namespace StockDashboard.Services
                     throw new FinMindBlockedException($"FinMind 已封鎖此 IP（{msg}），已停止更新。請隔一段時間再試，並減少一次同步的股票數量");
                 if (status == 402 || httpStatus == 402)
                     throw new FinMindBlockedException($"FinMind 請求次數已達上限（{msg}），已停止更新。請約一小時後再試");
+                if ((status == 400 || httpStatus == 400) && msg.Contains("level", StringComparison.OrdinalIgnoreCase))
+                    throw new FinMindLevelException($"此資料集需要更高的 FinMind 會員等級（{msg}）");
                 if (status != 200 || httpStatus is < 200 or >= 300)
                     throw new InvalidOperationException($"FinMind 回應錯誤（status {status}）：{msg}");
 

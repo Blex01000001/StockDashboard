@@ -124,6 +124,77 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, Year, Quarter)
             );
 
+            -- 個股月營收 (FinMind TaiwanStockMonthRevenue)；鍵 = 營收所屬年月
+            CREATE TABLE IF NOT EXISTS StockMonthRevenue (
+                StockId      TEXT NOT NULL,
+                RevenueYear  INTEGER NOT NULL,        -- 西元年
+                RevenueMonth INTEGER NOT NULL,        -- 1~12
+                Revenue      INTEGER NOT NULL,        -- 當月營收 (元)
+                ReportDate   TEXT NOT NULL,           -- yyyy-MM-dd，FinMind 的 date (公布當月 1 日)
+                PRIMARY KEY (StockId, RevenueYear, RevenueMonth)
+            );
+
+            -- 個股資產負債表 (FinMind TaiwanStockBalanceSheet)；一科目一列，季底存量
+            CREATE TABLE IF NOT EXISTS StockBalanceSheet (
+                StockId    TEXT NOT NULL,
+                Date       TEXT NOT NULL,             -- yyyy-MM-dd，財報期間的季底
+                Type       TEXT NOT NULL,             -- FinMind 英文科目代號 (如 TotalAssets)
+                Value      REAL NOT NULL,
+                OriginName TEXT NOT NULL DEFAULT '',  -- 中文科目原名
+                PRIMARY KEY (StockId, Date, Type)
+            );
+
+            -- 個股現金流量表 (FinMind TaiwanStockCashFlowsStatement)；一科目一列，數字為年初累計
+            CREATE TABLE IF NOT EXISTS StockCashFlow (
+                StockId    TEXT NOT NULL,
+                Date       TEXT NOT NULL,             -- yyyy-MM-dd，財報期間的季底
+                Type       TEXT NOT NULL,             -- FinMind 英文科目代號 (如 TotalAssets)
+                Value      REAL NOT NULL,
+                OriginName TEXT NOT NULL DEFAULT '',  -- 中文科目原名
+                PRIMARY KEY (StockId, Date, Type)
+            );
+
+            -- 個股每日本益比、殖利率、股價淨值比 (FinMind TaiwanStockPER)；虧損公司本益比為 0
+            CREATE TABLE IF NOT EXISTS StockValuationDaily (
+                StockId       TEXT NOT NULL,
+                TradeDate     TEXT NOT NULL,          -- yyyy-MM-dd
+                Per           REAL,                   -- 本益比 (倍)
+                Pbr           REAL,                   -- 股價淨值比 (倍)
+                DividendYield REAL,                   -- 殖利率 (%)
+                PRIMARY KEY (StockId, TradeDate)
+            );
+
+            -- 個股每日融資融券 (FinMind TaiwanStockMarginPurchaseShortSale)，單位：張
+            CREATE TABLE IF NOT EXISTS StockMarginDaily (
+                StockId            TEXT NOT NULL,
+                TradeDate          TEXT NOT NULL,     -- yyyy-MM-dd
+                MarginBuy          INTEGER,           -- 融資買進
+                MarginSell         INTEGER,           -- 融資賣出
+                MarginCashRepay    INTEGER,           -- 融資現金償還
+                MarginPrevBalance  INTEGER,           -- 融資前日餘額
+                MarginBalance      INTEGER,           -- 融資今日餘額
+                MarginLimit        INTEGER,           -- 融資限額
+                ShortSell          INTEGER,           -- 融券賣出
+                ShortBuy           INTEGER,           -- 融券買進 (回補)
+                ShortCashRepay     INTEGER,           -- 融券現券償還
+                ShortPrevBalance   INTEGER,           -- 融券前日餘額
+                ShortBalance       INTEGER,           -- 融券今日餘額
+                ShortLimit         INTEGER,           -- 融券限額
+                OffsetLoanAndShort INTEGER,           -- 資券互抵
+                PRIMARY KEY (StockId, TradeDate)
+            );
+
+            -- 個股股權分散表 (FinMind TaiwanStockHoldingSharesPer，每週)；一列 = 某週某持股分級
+            CREATE TABLE IF NOT EXISTS StockHoldingLevel (
+                StockId TEXT NOT NULL,
+                Date    TEXT NOT NULL,                -- yyyy-MM-dd
+                Level   TEXT NOT NULL,                -- 持股分級原文，如 1-999、more than 1,000,001、total
+                People  INTEGER,                      -- 人數
+                Units   INTEGER,                      -- 股數
+                Percent REAL,                         -- 占集保庫存數比例 (%)
+                PRIMARY KEY (StockId, Date, Level)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

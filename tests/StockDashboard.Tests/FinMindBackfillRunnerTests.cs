@@ -47,6 +47,25 @@ public class FinMindBackfillRunnerTests : IDisposable
         }
     }
 
+    private readonly List<IFinMindDatasetSync> _datasets = new();   // 測試要加入的其他資料集 (要在 CreateAsync 之前加)
+
+    private sealed class FakeDataset(string label, Func<IReadOnlyList<string>, FinMindSyncResult> sync, params string[] pending) : IFinMindDatasetSync
+    {
+        public List<string> Ids { get; } = new();
+        public int Calls { get; private set; }
+        public string Dataset => "Fake" + label;
+        public string Label => label;
+        public int RequestsPerStock => 1;
+        public int FreshDays => 7;
+        public Task<List<string>> GetPendingAsync(IReadOnlyList<string> stockIds) => Task.FromResult(stockIds.Where(pending.Contains).ToList());
+        public Task<FinMindSyncResult> SyncAsync(IReadOnlyList<string> stockIds, bool fullReload, IProgress<FinMindSyncProgress>? progress, CancellationToken cancellationToken)
+        {
+            Calls++;
+            Ids.AddRange(stockIds);
+            return Task.FromResult(sync(stockIds));
+        }
+    }
+
     private async Task<(FinMindBackfillRunner Runner, FakeActionSync Action, FakeInstitutionalSync Inst, StockCorporateActionRepository Repo)> CreateAsync(bool block = false, params string[] ids)
     {
         await DatabaseInitializer.InitializeAsync(_db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
@@ -59,6 +78,7 @@ public class FinMindBackfillRunnerTests : IDisposable
             .AddSingleton<IInstitutionalRepository>(new InstitutionalRepository(_db.Configuration))
             .AddSingleton<IStockCorporateActionSyncService>(action)
             .AddSingleton<IFinMindSyncService>(inst)
+            .AddSingleton<IEnumerable<IFinMindDatasetSync>>(_datasets)
             .BuildServiceProvider();
         return (new FinMindBackfillRunner(services.GetRequiredService<IServiceScopeFactory>()), action, inst, repo);
     }
@@ -106,7 +126,8 @@ public class FinMindBackfillRunnerTests : IDisposable
 
         var remaining = await runner.GetRemainingAsync();
 
-        Assert.Equal(new FinMindBackfillRemaining(2, 1, 2), remaining);
+        Assert.Equal((2, 1, 2), (remaining.Total, remaining.Actions, remaining.Institutional));
+        Assert.Empty(remaining.Datasets);
     }
 
     [Fact]
@@ -218,5 +239,48 @@ public class FinMindBackfillRunnerTests : IDisposable
             Last = request;
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
         }
+    }
+
+    [Fact]
+    public async Task 回補_其他資料集接在三大法人後面_只做待辦的檔_會員等級不足的略過不影響後面()
+    {
+        var revenue = new FakeDataset("月營收", ids => new FinMindSyncResult { StocksDone = ids.Count, Requests = ids.Count }, "2330");
+        var holding = new FakeDataset("股權分散表", _ => new FinMindSyncResult { LevelDenied = true, Requests = 1, Error = "股權分散表：需要更高等級" }, "2330", "2317");
+        var margin = new FakeDataset("融資融券", ids => new FinMindSyncResult { StocksDone = ids.Count, Requests = ids.Count }, "2330", "2317");
+        _datasets.AddRange(new IFinMindDatasetSync[] { revenue, holding, margin });
+        var (runner, _, inst, _) = await CreateAsync(false, "2330", "2317");
+
+        runner.Start(autoResume: false);
+        await WaitAsync(runner);
+
+        var result = runner.LastResult!;
+        Assert.True(result.Completed);
+        Assert.Equal(new[] { "2330" }, revenue.Ids);                 // 2317 不在待辦
+        Assert.Equal(new[] { "2317", "2330" }, margin.Ids);          // 被略過的股權分散表不擋後面的
+        Assert.Equal(1, result.DatasetStocks["月營收"]);
+        Assert.Equal(2, result.DatasetStocks["融資融券"]);
+        Assert.Contains("股權分散表", Assert.Single(result.Denied));
+
+        // 剩餘檔數 (股權分散表沒做成功，仍是待辦)
+        var remaining = await runner.GetRemainingAsync();
+        Assert.Equal(new[] { 1, 2, 2 }, remaining.Datasets.Select(d => d.Pending));
+        Assert.False(remaining.AllDone);
+    }
+
+    [Fact]
+    public async Task 回補_其他資料集達上限就停止_後面的不做()
+    {
+        var revenue = new FakeDataset("月營收", ids => new FinMindSyncResult { StocksDone = 1, Requests = 1, Blocked = true, Error = "limit" }, "2330", "2317");
+        var margin = new FakeDataset("融資融券", ids => new FinMindSyncResult { StocksDone = ids.Count }, "2330");
+        _datasets.AddRange(new IFinMindDatasetSync[] { revenue, margin });
+        var (runner, _, _, _) = await CreateAsync(false, "2330", "2317");
+
+        runner.Start(autoResume: false);
+        await WaitAsync(runner);
+
+        Assert.True(runner.LastResult!.Blocked);
+        Assert.False(runner.LastResult.Completed);
+        Assert.Equal(1, runner.LastResult.DatasetStocks["月營收"]);
+        Assert.Equal(0, margin.Calls);
     }
 }

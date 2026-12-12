@@ -19,7 +19,7 @@
                 <span class="description list-summary">
                     @if (BackfillRemaining is { } rem)
                     {
-                        <span>共 <b>@rem.Total</b> 檔；待做：除權除息 <b>@rem.Actions</b> 檔（每檔 3 個請求）、三大法人 <b>@rem.Institutional</b> 檔（每檔 2 個請求）</span>
+                        <span>共 <b>@rem.Total</b> 檔；待做：除權除息 <b>@rem.Actions</b> 檔（每檔 3 個請求）、三大法人 <b>@rem.Institutional</b> 檔（每檔 2 個請求）@foreach (var d in rem.Datasets){<text>、@d.Label <b>@d.Pending</b> 檔</text>}（其餘資料集每檔 1 個請求）</span>
                     }
                     else
                     {
@@ -34,7 +34,7 @@
                     else
                     {
                         <button @onclick="StartBackfill" class="action-btn" disabled="@(IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)">
-                            @(BackfillRemaining is { Actions: 0, Institutional: 0 } ? "🔁 重新檢查" : "⏩ 繼續回補")
+                            @(BackfillRemaining is { AllDone: true } ? "🔁 重新檢查" : "⏩ 繼續回補")
                         </button>
                     }
                 </span>
