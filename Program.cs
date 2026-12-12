@@ -107,6 +107,7 @@ builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository
 builder.Services.AddScoped<IStockCorporateActionRepository, StockCorporateActionRepository>();
 builder.Services.AddScoped<IStockDividendRepository, StockDividendRepository>();
 builder.Services.AddScoped<IStockEpsRepository, StockEpsRepository>();
+builder.Services.AddScoped<IStockIncomeRepository, StockIncomeRepository>();
 builder.Services.AddScoped<IFinMindSyncLogRepository, FinMindSyncLogRepository>();
 builder.Services.AddScoped<IStockMonthRevenueRepository, StockMonthRevenueRepository>();
 builder.Services.AddScoped<IStockFinancialRepository, StockFinancialRepository>();

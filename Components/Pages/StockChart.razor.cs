@@ -25,6 +25,8 @@ namespace StockDashboard.Components.Pages
         [Inject] private IStockDividendRepository DividendRepository { get; set; } = default!;
         [Inject] private IStockCorporateActionRepository ActionRepository { get; set; } = default!;
         [Inject] private IStockEpsRepository EpsRepository { get; set; } = default!;
+        [Inject] private IStockMonthRevenueRepository MonthRevenueRepository { get; set; } = default!;
+        [Inject] private IStockIncomeRepository IncomeRepository { get; set; } = default!;
         [Inject] private IStockPriceRepository PriceRepository { get; set; } = default!;
 
         // 標題列：最新價與漲跌 (最後一根對前一根的收盤；台股配色漲紅跌綠)
@@ -158,6 +160,8 @@ namespace StockDashboard.Components.Pages
                 State.Dividends = (await DividendRepository.GetByStockIdAsync(stockId)).ToList();
                 State.ExEvents = (await ActionRepository.GetByStockIdAsync(stockId)).ToList();
                 State.Eps = (await EpsRepository.GetByStockIdAsync(stockId)).ToList();
+                State.MonthRevenues = (await MonthRevenueRepository.GetByStockIdAsync(stockId)).ToList();
+                State.Incomes = (await IncomeRepository.GetByStockIdAsync(stockId)).ToList();
                 // 歷史區間估價要原始價 (不是還原價)：多取一年，讓最早一天也有「近一年股利」可算殖利率
                 string start = DateTime.Today.AddYears(-11).ToString("yyyy-MM-dd"), end = DateTime.Today.ToString("yyyy-MM-dd");
                 State.RawCloses = (await PriceRepository.GetHistoricalPricesAsync(stockId, start, end))
@@ -168,6 +172,8 @@ namespace StockDashboard.Components.Pages
                 State.Dividends = new();
                 State.ExEvents = new();
                 State.Eps = new();
+                State.MonthRevenues = new();
+                State.Incomes = new();
                 State.RawCloses = new();
             }
         }
@@ -203,6 +209,8 @@ namespace StockDashboard.Components.Pages
         }
 
         private List<EpsYearRow> EpsYears => EpsReport.BuildYears(State.Eps);
+        private List<RevenueRow> RevenueRows => RevenueReport.BuildMonthly(State.MonthRevenues);
+        private List<MarginRow> MarginRows => RevenueReport.BuildMargins(State.Incomes);
         private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends, State.DividendAvgYears);
         private PeRange? PeRange => PeValuation.Build(State.Eps);
         private HistoricalPeRange? PeHistRange => HistoricalValuation.BuildPe(State.Eps, State.RawCloses, State.PeHistoryYears);

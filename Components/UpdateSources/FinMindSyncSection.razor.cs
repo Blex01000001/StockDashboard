@@ -251,7 +251,7 @@ namespace StockDashboard.Components.UpdateSources
                 await LoadActionSummaryAsync();
 
                 string skipped = result.StocksSkipped > 0 ? $"（其中 {result.StocksSkipped} 檔 {StockCorporateActionSyncService.ExpireDays} 天內已同步而略過）" : "";
-                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔{skipped}、寫入 {result.RowsWritten} 筆除權息、{result.DividendRowsWritten} 筆股利、{result.EpsRowsWritten} 筆 EPS（{result.StocksWithoutEvents} 檔沒有除權息資料），向 FinMind 請求 {result.Requests} 次。";
+                string summary = $"完成 {result.StocksDone}/{stockIds.Count} 檔{skipped}、寫入 {result.RowsWritten} 筆除權息、{result.DividendRowsWritten} 筆股利、{result.EpsRowsWritten} 筆 EPS、{result.IncomeRowsWritten} 筆損益（{result.StocksWithoutEvents} 檔沒有除權息資料），向 FinMind 請求 {result.Requests} 次。";
                 if (result.Error != null)
                 {
                     string retry = result.Blocked ? "" : "已完成的股票都已存入，稍後再按一次同步即可。";

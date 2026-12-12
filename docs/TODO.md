@@ -33,6 +33,8 @@
 
 14. 【使用者】雲端 session 的 commit 作者是 `Claude <noreply@anthropic.com>`，不會算進你的 GitHub contributions；想算進去，提供你的 GitHub noreply email（`ID+名稱@users.noreply.github.com`），之後 session 會設成 git 作者（舊 commit 不改）。
 
+15. 【使用者】個股詳細新增「月營收」「三率」tab（技術圖表頁；沙盒連不到 ECharts／FinMind，只驗證過測試）：月營收要先跑 FinMind 回補（待辦 0）；三率的資料在 `StockQuarterIncome`，要到 `/stock-update` 的除權除息同步勾「重新完整下載」才會補（與 EPS 同一個請求，不增加請求數）。請對照幾檔的毛利率、營業利益率、淨利率（如 2330 與財報狗／公開資訊觀測站）確認 FinMind `Revenue`、`GrossProfit`、`OperatingIncome`、`IncomeAfterTaxes` 的科目對得上；金融業沒有毛利是預期行為。
+
 ## 已知問題／限制
 
 - 個股詳細的股利／盈餘圖表（`MiniChart`）只驗證過 option 的測試，沙盒連不到 ECharts CDN，畫面尚未實機看過；圖表類型（直條＋折線）是我預設的，想換再告訴我。

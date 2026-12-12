@@ -493,3 +493,9 @@
     border-color: #2a3447;
     color: #f1f5f9;
 }
+
+/* 月營收、三率列表：資料多 (月營收可達上百列)，限制高度、內部捲動 */
+.dp-scroll {
+    max-height: 360px;
+    overflow-y: auto;
+}
