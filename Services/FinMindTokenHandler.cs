@@ -21,11 +21,42 @@ namespace StockDashboard.Services
     /// <summary>有設定 FinMindToken.Current 時，在 FinMind 請求加上 Authorization: Bearer (會員額度 600 次／小時)；沒設定就維持匿名</summary>
     public class FinMindTokenHandler : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>連線層錯誤 (DNS、連線被重設、逾時等，請求沒到達 FinMind，不佔額度) 的重試等待；全部用完仍失敗才丟出例外</summary>
+        public TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (!string.IsNullOrWhiteSpace(FinMindToken.Current))
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", FinMindToken.Current);
-            return base.SendAsync(request, cancellationToken);
+            string? token = FinMindToken.Current;
+            for (int attempt = 0; ; attempt++)
+            {
+                // HttpRequestMessage 送出後不能重送，每次重試都複製一份 (FinMind 都是 GET，沒有內容)
+                var message = attempt == 0 ? request : Clone(request);
+                if (!string.IsNullOrWhiteSpace(token))
+                    message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+                try
+                {
+                    return await base.SendAsync(message, cancellationToken);
+                }
+                catch (HttpRequestException ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    if (attempt >= RetryDelays.Length)
+                        throw new HttpRequestException($"{ex.Message}（{Innermost(ex)}；已重試 {attempt} 次）", ex);
+                    await Task.Delay(RetryDelays[attempt], cancellationToken);
+                }
+            }
+        }
+
+        private static string Innermost(Exception ex)
+        {
+            while (ex.InnerException != null) ex = ex.InnerException;
+            return $"{ex.GetType().Name}: {ex.Message}";
+        }
+
+        private static HttpRequestMessage Clone(HttpRequestMessage request)
+        {
+            var clone = new HttpRequestMessage(request.Method, request.RequestUri) { Version = request.Version };
+            foreach (var h in request.Headers) clone.Headers.TryAddWithoutValidation(h.Key, h.Value);
+            return clone;
         }
     }
 }
