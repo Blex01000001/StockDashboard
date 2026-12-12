@@ -112,6 +112,7 @@ builder.Services.AddScoped<IStockMonthRevenueRepository, StockMonthRevenueReposi
 builder.Services.AddScoped<IStockFinancialRepository, StockFinancialRepository>();
 builder.Services.AddScoped<IStockValuationRepository, StockValuationRepository>();
 builder.Services.AddScoped<IStockMarginRepository, StockMarginRepository>();
+builder.Services.AddScoped<IStockHoldingLevelRepository, StockHoldingLevelRepository>();
 
 // ── 商業邏輯層 (Service) ──
 builder.Services.AddScoped<IStockPerformanceService, StockPerformanceService>();
@@ -134,6 +135,7 @@ builder.Services.AddScoped<IFinMindDatasetSync, BalanceSheetSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, CashFlowSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, ValuationSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, MarginSyncService>();
+builder.Services.AddScoped<IFinMindDatasetSync, HoldingLevelSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
 builder.Services.AddScoped<IBacktestService, BacktestService>();

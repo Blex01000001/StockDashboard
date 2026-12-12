@@ -184,6 +184,17 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, TradeDate)
             );
 
+            -- 個股股權分散表 (FinMind TaiwanStockHoldingSharesPer，每週)；一列 = 某週某持股分級
+            CREATE TABLE IF NOT EXISTS StockHoldingLevel (
+                StockId TEXT NOT NULL,
+                Date    TEXT NOT NULL,                -- yyyy-MM-dd
+                Level   TEXT NOT NULL,                -- 持股分級原文，如 1-999、more than 1,000,001、total
+                People  INTEGER,                      -- 人數
+                Units   INTEGER,                      -- 股數
+                Percent REAL,                         -- 占集保庫存數比例 (%)
+                PRIMARY KEY (StockId, Date, Level)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

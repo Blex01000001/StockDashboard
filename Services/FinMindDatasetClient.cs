@@ -18,6 +18,9 @@ namespace StockDashboard.Services
 
         // TaiwanStockMarginPurchaseShortSale (融資融券)
         Task<List<StockMarginDailyEntity>> GetMarginAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+
+        // TaiwanStockHoldingSharesPer (股權分散表)
+        Task<List<StockHoldingLevelEntity>> GetHoldingLevelsAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -97,6 +100,30 @@ namespace StockDashboard.Services
                 };
             }
             return byDate.Values.OrderBy(r => r.TradeDate, StringComparer.Ordinal).ToList();
+        }
+
+        public async Task<List<StockHoldingLevelEntity>> GetHoldingLevelsAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken = default) =>
+            ParseHoldingLevels(stockId, await GetDataAsync("TaiwanStockHoldingSharesPer", stockId, from, to, cancellationToken));
+
+        /// <summary>欄位 HoldingSharesLevel (分級原文)、people、percent、unit (股數)；缺 date 或分級的列略過；同日同分級以最後一筆為準；依日期、分級排序</summary>
+        public static List<StockHoldingLevelEntity> ParseHoldingLevels(string stockId, IEnumerable<JsonElement> data)
+        {
+            var byKey = new Dictionary<(string, string), StockHoldingLevelEntity>();
+            foreach (var e in data)
+            {
+                string? date = FinMindJson.Str(e, "date"), level = FinMindJson.Str(e, "HoldingSharesLevel");
+                if (string.IsNullOrEmpty(date) || string.IsNullOrEmpty(level)) continue;
+                byKey[(date, level)] = new StockHoldingLevelEntity
+                {
+                    StockId = stockId,
+                    Date = date,
+                    Level = level,
+                    People = FinMindJson.Long(e, "people"),
+                    Units = FinMindJson.Long(e, "unit"),
+                    Percent = FinMindJson.Double(e, "percent")
+                };
+            }
+            return byKey.Values.OrderBy(r => r.Date, StringComparer.Ordinal).ThenBy(r => r.Level, StringComparer.Ordinal).ToList();
         }
 
         /// <summary>

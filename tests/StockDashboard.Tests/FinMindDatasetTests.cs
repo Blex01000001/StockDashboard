@@ -250,4 +250,44 @@ public class FinMindDatasetTests : IDisposable
         Assert.Equal(170000, rows[1].MarginBalance);
         Assert.Empty(await service.GetPendingAsync(new[] { "2330" }));
     }
+
+    // ── 股權分散表 ──
+
+    private const string HoldingJson = @"
+        {""date"":""2026-12-05"",""stock_id"":""2330"",""HoldingSharesLevel"":""1-999"",""people"":650000,""percent"":0.45,""unit"":120000000},
+        {""date"":""2026-12-05"",""stock_id"":""2330"",""HoldingSharesLevel"":""more than 1,000,001"",""people"":1500,""percent"":92.1,""unit"":23900000000},
+        {""date"":""2026-11-28"",""stock_id"":""2330"",""HoldingSharesLevel"":""1-999"",""people"":""640000"",""percent"":0.44,""unit"":119000000},
+        {""date"":""2026-11-28"",""stock_id"":""2330"",""people"":1}";
+
+    [Fact]
+    public async Task 股權分散表_依日期分級排序_缺分級略過()
+    {
+        var handler = FakeHttpHandler.Always(Wrap(HoldingJson));
+        var rows = await Client(handler).GetHoldingLevelsAsync("2330", new DateTime(2026, 11, 1), new DateTime(2026, 12, 12));
+
+        Assert.Equal(new[] { ("2026-11-28", "1-999"), ("2026-12-05", "1-999"), ("2026-12-05", "more than 1,000,001") }, rows.Select(r => (r.Date, r.Level)));
+        Assert.Equal(640000, rows[0].People);   // 字串數字也能讀
+        Assert.Equal(92.1, rows[2].Percent);
+        Assert.Equal(23900000000, rows[2].Units);
+        Assert.Contains("dataset=TaiwanStockHoldingSharesPer", handler.Requests.Single().ToString());
+    }
+
+    [Fact]
+    public async Task 股權分散表同步_寫入_同分級覆蓋_往前重抓14天()
+    {
+        await InitAsync();
+        var repo = new StockHoldingLevelRepository(_db.Configuration);
+        var log = new FinMindSyncLogRepository(_db.Configuration);
+        var handler = FakeHttpHandler.Always(Wrap(HoldingJson));
+        var service = new HoldingLevelSyncService(Client(handler), repo, log, 0, () => Now);
+
+        var result = await service.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Equal(3, result.RowsWritten);
+        Assert.Contains("start_date=2010-01-01", handler.Requests[0].ToString());
+
+        var later = new HoldingLevelSyncService(Client(handler), repo, log, 0, () => Now.AddDays(8));
+        await later.SyncAsync(new[] { "2330" }, false, null, default);
+        Assert.Contains("start_date=2026-11-28", handler.Requests[1].ToString());
+        Assert.Equal(3, (await repo.GetByStockIdAsync("2330")).Count());
+    }
 }
