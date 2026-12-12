@@ -218,6 +218,10 @@
             {
                 <span class="exit-chip" title="資金模擬：符合條件但持股已達上限而沒有買進">持股上限略過 <b>@skipCap.SkippedMaxPositions</b></span>
             }
+            @if (result.Capital is { SkippedNoCash: > 0 } noCash)
+            {
+                <span class="exit-chip" title="資金模擬：符合條件但現金不夠而沒有買進">資金不足略過 <b>@noCash.SkippedNoCash</b></span>
+            }
             <span class="exit-chip dim">價格：@result.Adjusted</span>
         </div>
 
@@ -259,6 +263,13 @@
                         <span>
                             <span class="summary-label">因持股已達上限而略過</span>
                             <span class="summary-main"><b class="result-count">@cap.SkippedMaxPositions.ToString("N0")</b> 筆</span>
+                        </span>
+                    </span>
+                    <span class="summary-tile" title="符合條件但現金不夠買 (固定股數買不起，或預算不到一個交易單位)、沒有買進的筆數">
+                        <span class="summary-icon">💸</span>
+                        <span>
+                            <span class="summary-label">因資金不足而略過</span>
+                            <span class="summary-main"><b class="result-count">@cap.SkippedNoCash.ToString("N0")</b> 筆</span>
                         </span>
                     </span>
                     <span class="summary-tile">
