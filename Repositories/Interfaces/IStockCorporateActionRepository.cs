@@ -16,6 +16,13 @@ namespace StockDashboard.Repositories.Interfaces
         Task<Dictionary<string, DateTime>> GetSyncedAtAsync() => Task.FromResult(new Dictionary<string, DateTime>());
         Task LogSyncedAsync(string stockId, DateTime syncedAt) => Task.CompletedTask;
 
+        // 「全部重新下載」的起算時間 (沿用 FinMindSyncLog 一列：StockId = ReloadMarkerStockId)：同步時間早於它的股票都要重抓；
+        // 存在資料庫，網站重啟或額度用完後再按一次就能續傳，全部重抓完才清掉。預設實作 = 沒有標記
+        const string ReloadDataset = "StockCorporateActionReload";
+        const string ReloadMarkerStockId = "_RELOAD";
+        Task<DateTime?> GetReloadCutoffAsync() => Task.FromResult<DateTime?>(null);
+        Task SetReloadCutoffAsync(DateTime? cutoff) => Task.CompletedTask;
+
         // 已有資料的股票數與事件筆數 (資料更新頁顯示)
         Task<(int Stocks, int Events)> GetSummaryAsync();
     }

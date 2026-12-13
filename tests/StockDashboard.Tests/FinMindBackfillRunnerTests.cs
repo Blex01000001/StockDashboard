@@ -163,6 +163,57 @@ public class FinMindBackfillRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task 全部重新下載_忽略90天規則_只做除權除息_做完清掉標記()
+    {
+        var (runner, action, inst, repo) = await CreateAsync(false, "2330", "2317");
+        await repo.LogSyncedAsync("2330", DateTime.Now.AddDays(-10));   // 一般回補會略過，重新下載要重抓
+
+        runner.StartActionReload(autoResume: false);
+        await WaitAsync(runner);
+
+        Assert.Equal(new[] { "2317", "2330" }, action.Ids.OrderBy(i => i));
+        Assert.Empty(inst.Ids);   // 不做三大法人
+        Assert.True(runner.LastResult!.Completed);
+        Assert.Null(await repo.GetReloadCutoffAsync());
+        Assert.Null(await runner.GetActionReloadStatusAsync());
+    }
+
+    [Fact]
+    public async Task 全部重新下載_中斷後續傳_只做還沒重抓的()
+    {
+        var (runner, action, _, repo) = await CreateAsync(true, "2330", "2317");
+        await repo.LogSyncedAsync("2330", DateTime.Now.AddDays(-10));
+        await repo.LogSyncedAsync("2317", DateTime.Now.AddDays(-10));
+
+        runner.StartActionReload(autoResume: false);   // 額度用完而停止
+        await WaitAsync(runner);
+        Assert.True(runner.LastResult!.Blocked);
+        var status = await runner.GetActionReloadStatusAsync();
+        Assert.Equal(2, status!.Value.Pending);   // 標記留著
+
+        await repo.LogSyncedAsync("2317", DateTime.Now);   // 模擬 2317 已重抓完
+        Assert.Equal(1, (await runner.GetActionReloadStatusAsync())!.Value.Pending);
+        action.Ids.Clear();
+        runner.StartActionReload(autoResume: false);
+        await WaitAsync(runner);
+
+        Assert.Equal(new[] { "2330" }, action.Ids);   // 2317 不重抓
+    }
+
+    [Fact]
+    public async Task 全部重新下載_可取消標記()
+    {
+        var (runner, _, _, repo) = await CreateAsync(true, "2330");
+        runner.StartActionReload(autoResume: false);
+        await WaitAsync(runner);
+        Assert.NotNull(await runner.GetActionReloadStatusAsync());
+
+        await runner.CancelActionReloadAsync();
+
+        Assert.Null(await runner.GetActionReloadStatusAsync());
+    }
+
+    [Fact]
     public async Task 回補_資料庫被鎖定_稍等後重試而不是直接中斷()
     {
         var (runner, action, _, _) = await CreateAsync(false, "2330");
