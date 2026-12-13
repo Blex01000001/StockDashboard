@@ -50,7 +50,18 @@
                             title="帶這次輸入的 FinMind 會員 Token 回補 (額度較高)">
                         🔑 會員回補（帶 Token）
                     </button>
+                    <button @onclick="StartActionReloadWithToken" class="action-btn" disabled="@(string.IsNullOrWhiteSpace(MemberToken) || IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)"
+                            title="只重抓除權除息 (含股利、EPS、三率)，不管 90 天內是否同步過；中斷後再按會接著做還沒重抓的">
+                        @(ActionReload == null ? "♻ 會員全部重新下載除權除息" : "⏩ 會員續傳重新下載除權除息")
+                    </button>
                 </div>
+                @if (ActionReload is { } reload)
+                {
+                    <div class="description">
+                        除權除息全部重新下載進行中（@reload.Cutoff.ToString("MM-dd HH:mm") 開始），還剩 <b>@reload.Pending</b> 檔；輸入 Token 後按「續傳」只會做還沒重抓的。
+                        <button @onclick="CancelActionReload" class="action-btn">取消重新下載</button>
+                    </div>
+                }
             }
             <label class="description full-reload">
                 <input type="checkbox" @bind="BackfillAutoResume" disabled="@Backfill.IsRunning" />

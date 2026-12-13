@@ -24,6 +24,31 @@ namespace StockDashboard.Repositories.Implements
             return rows.ToDictionary(r => r.StockId, r => DateTime.ParseExact(r.CheckedAt, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        public async Task<DateTime?> GetReloadCutoffAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            string? at = await connection.ExecuteScalarAsync<string?>(
+                "SELECT CheckedAt FROM FinMindSyncLog WHERE StockId = @StockId AND Dataset = @Dataset",
+                new { StockId = IStockCorporateActionRepository.ReloadMarkerStockId, Dataset = IStockCorporateActionRepository.ReloadDataset });
+            return at == null ? null : DateTime.ParseExact(at, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        public async Task SetReloadCutoffAsync(DateTime? cutoff)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            var key = new { StockId = IStockCorporateActionRepository.ReloadMarkerStockId, Dataset = IStockCorporateActionRepository.ReloadDataset };
+            if (cutoff == null)
+            {
+                await connection.ExecuteAsync("DELETE FROM FinMindSyncLog WHERE StockId = @StockId AND Dataset = @Dataset", key);
+                return;
+            }
+            await connection.ExecuteAsync(@"
+                INSERT INTO FinMindSyncLog (StockId, Dataset, LastDate, CheckedAt)
+                VALUES (@StockId, @Dataset, @LastDate, @CheckedAt)
+                ON CONFLICT(StockId, Dataset) DO UPDATE SET LastDate = excluded.LastDate, CheckedAt = excluded.CheckedAt;",
+                new { key.StockId, key.Dataset, LastDate = cutoff.Value.ToString("yyyy-MM-dd"), CheckedAt = cutoff.Value.ToString("yyyy-MM-dd HH:mm:ss") });
+        }
+
         public async Task LogSyncedAsync(string stockId, DateTime syncedAt)
         {
             using var connection = new SqliteConnection(_connectionString);

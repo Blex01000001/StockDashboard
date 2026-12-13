@@ -35,6 +35,19 @@ namespace StockDashboard.Components.UpdateSources
             if (token.Length == 0) return;
             Backfill.Start(BackfillAutoResume, token, Math.Max(0, BackfillDelayMs));
         }
+        public (DateTime Cutoff, int Pending)? ActionReload { get; private set; }
+        public void StartActionReloadWithToken()
+        {
+            string token = MemberToken.Trim();
+            MemberToken = string.Empty;
+            if (token.Length == 0) return;
+            Backfill.StartActionReload(BackfillAutoResume, token, Math.Max(0, BackfillDelayMs));
+        }
+        public async Task CancelActionReload()
+        {
+            await Backfill.CancelActionReloadAsync();
+            await LoadBackfillRemainingAsync();
+        }
         public async Task StopBackfill()
         {
             if (await ConfirmStopAsync("FinMind 全部回補", "之後再按「繼續回補」會接著做剩下的股票")) Backfill.Stop();
@@ -57,6 +70,8 @@ namespace StockDashboard.Components.UpdateSources
         {
             try { BackfillRemaining = await Backfill.GetRemainingAsync(); }
             catch (Exception) { BackfillRemaining = null; }
+            try { ActionReload = await Backfill.GetActionReloadStatusAsync(); }
+            catch (Exception) { ActionReload = null; }
         }
 
         public string BackfillMessage()

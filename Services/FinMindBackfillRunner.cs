@@ -52,6 +52,15 @@ namespace StockDashboard.Services
 
         /// <summary>開始 (繼續) 回補，背景執行、立即返回；已在跑則忽略。autoResume = 額度用完後等一小時多自動接著跑；delayMs = 這次回補的請求間隔 (匿名與會員共用，null = 用 FinMind:RequestDelayMs)；memberToken = 使用者這次輸入的會員 Token (額度 600 次／小時)；只存在這次回補 (含自動續跑) 的記憶體裡，停止、中斷、結束就丟掉，不寫入設定檔或資料庫；null = 匿名</summary>
         void Start(bool autoResume, string? memberToken = null, int? delayMs = null);
+
+        /// <summary>除權除息「全部重新下載」(可續傳)：只做除權除息 (含股利、EPS、三率)，不管 90 天內是否同步過；起算時間存在資料庫，中斷 (額度、停止、重啟網站) 後再呼叫一次就只做還沒重抓的股票，全部做完才清除標記。其餘參數同 <see cref="Start"/></summary>
+        void StartActionReload(bool autoResume, string? memberToken = null, int? delayMs = null);
+
+        /// <summary>取消「全部重新下載」標記 (之後回到一般 90 天規則)；執行中不可取消</summary>
+        Task CancelActionReloadAsync();
+
+        /// <summary>全部重新下載的狀態：null = 沒有進行中；有值 = (起算時間, 還沒重抓的檔數)</summary>
+        Task<(DateTime Cutoff, int Pending)?> GetActionReloadStatusAsync();
         void Stop();
         Task<FinMindBackfillRemaining> GetRemainingAsync();
     }
@@ -72,6 +81,7 @@ namespace StockDashboard.Services
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly object _lock = new();
         private CancellationTokenSource? _cts;
+        private bool _actionReloadOnly;
         private readonly HashSet<string> _denied = new();   // 這次回補已知會員等級不足的資料集 (不再重試)
 
         /// <summary>鎖定資料庫 (SQLite Error 5) 時，整輪最多重試幾次、每次等多久 (進度都已存入，重跑會接著做)</summary>
@@ -86,11 +96,33 @@ namespace StockDashboard.Services
         public DateTime? ResumeAt { get; private set; }
         public event Action? Changed;
 
-        public void Start(bool autoResume, string? memberToken = null, int? delayMs = null)
+        public void Start(bool autoResume, string? memberToken = null, int? delayMs = null) => StartCore(false, autoResume, memberToken, delayMs);
+
+        public void StartActionReload(bool autoResume, string? memberToken = null, int? delayMs = null) => StartCore(true, autoResume, memberToken, delayMs);
+
+        public async Task CancelActionReloadAsync()
+        {
+            if (IsRunning) return;
+            using var scope = _scopeFactory.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IStockCorporateActionRepository>().SetReloadCutoffAsync(null);
+        }
+
+        public async Task<(DateTime Cutoff, int Pending)?> GetActionReloadStatusAsync()
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var sp = scope.ServiceProvider;
+            var repo = sp.GetRequiredService<IStockCorporateActionRepository>();
+            if (await repo.GetReloadCutoffAsync() is not { } cutoff) return null;
+            var ids = await LoadStockIdsAsync(sp.GetRequiredService<IIndustryRepository>());
+            return (cutoff, (await PendingReloadIdsAsync(repo, ids, cutoff)).Count);
+        }
+
+        private void StartCore(bool actionReloadOnly, bool autoResume, string? memberToken, int? delayMs)
         {
             lock (_lock)
             {
                 if (IsRunning) return;
+                _actionReloadOnly = actionReloadOnly;
                 IsRunning = true;
                 Progress = null;
                 LastResult = null;
@@ -189,6 +221,8 @@ namespace StockDashboard.Services
             var sp = scope.ServiceProvider;
             var ids = await LoadStockIdsAsync(sp.GetRequiredService<IIndustryRepository>());
 
+            if (_actionReloadOnly) return await RunActionReloadAsync(sp, ids, result, token);
+
             // ① 除權除息 (含股利、EPS)
             var actionIds = await PendingActionIdsAsync(sp.GetRequiredService<IStockCorporateActionRepository>(), ids);
             if (actionIds.Count > 0)
@@ -232,6 +266,38 @@ namespace StockDashboard.Services
 
             result.Completed = true;
             return result;
+        }
+
+        // 全部重新下載：起算時間第一次按下時記進資料庫 (之後續傳沿用)；同步時間早於它的股票才抓，抓完一檔就記新時間，所以中斷後不會重抓
+        private async Task<FinMindBackfillResult> RunActionReloadAsync(IServiceProvider sp, List<string> ids, FinMindBackfillResult result, CancellationToken token)
+        {
+            var repo = sp.GetRequiredService<IStockCorporateActionRepository>();
+            var cutoff = await repo.GetReloadCutoffAsync();
+            if (cutoff == null)
+            {
+                cutoff = DateTime.Now;
+                await repo.SetReloadCutoffAsync(cutoff);
+            }
+            var pending = await PendingReloadIdsAsync(repo, ids, cutoff.Value);
+            if (pending.Count > 0)
+            {
+                var r = await sp.GetRequiredService<IStockCorporateActionSyncService>().SyncAsync(pending,
+                    new Direct<StockCorporateActionSyncProgress>(p => Report("除權除息(重新下載)", p.Done, p.Total, p.Message)), token, forceReload: true);
+                result.ActionStocks = r.StocksDone;
+                result.Requests += r.Requests;
+                if (Stopped(result, r.Cancelled, r.Blocked, r.Error)) return result;
+            }
+            await repo.SetReloadCutoffAsync(null);   // 全部重抓完才清掉標記
+            result.Completed = true;
+            return result;
+        }
+
+        private static async Task<List<string>> PendingReloadIdsAsync(IStockCorporateActionRepository repository, List<string> ids, DateTime cutoff)
+        {
+            Dictionary<string, DateTime> synced;
+            try { synced = await repository.GetSyncedAtAsync(); }
+            catch (Exception) { synced = new(); }
+            return ids.Where(id => !synced.TryGetValue(id, out var at) || at < cutoff).ToList();
         }
 
         private static bool IsLocked(string? error) =>
