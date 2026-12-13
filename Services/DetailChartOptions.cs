@@ -115,14 +115,14 @@ namespace StockDashboard.Services
                     new { name = "營業活動", type = "bar", itemStyle = new { color = Up }, data = asc.Select(r => Yi(r.Operating)).ToArray() },
                     new { name = "投資活動", type = "bar", itemStyle = new { color = Stock }, data = asc.Select(r => Yi(r.Investing)).ToArray() },
                     new { name = "籌資活動", type = "bar", itemStyle = new { color = Line1 }, data = asc.Select(r => Yi(r.Financing)).ToArray() },
-                    new { name = "營業＋投資", type = "line", connectNulls = false, symbolSize = 6, itemStyle = new { color = Line2 }, lineStyle = new { color = Line2, width = 2 }, data = asc.Select(r => Yi(r.FreeCashFlow)).ToArray() },
+                    new { name = "營業＋投資", type = "line", connectNulls = false, symbol = "circle", symbolSize = 9, itemStyle = new { color = Line2 }, lineStyle = new { color = Line2, width = 2 }, data = asc.Select(r => Yi(r.FreeCashFlow)).ToArray() },
                 },
                 "億元", legendOff: Array.Empty<string>());
         }
 
         private static object MarginLine(string name, string color, double?[] data) => new
         {
-            name, type = "line", connectNulls = false, symbolSize = 6,
+            name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 9,
             itemStyle = new { color }, lineStyle = new { color, width = 2 }, data,
         };
 
@@ -130,7 +130,7 @@ namespace StockDashboard.Services
 
         private static object Line(string name, string color, double?[] data) => new
         {
-            name, type = "line", yAxisIndex = 1, connectNulls = false, symbolSize = 6,
+            name, type = "line", yAxisIndex = 1, connectNulls = false, symbol = "circle", symbolSize = 9,
             itemStyle = new { color }, lineStyle = new { color, width = 2 }, data,
         };
 
