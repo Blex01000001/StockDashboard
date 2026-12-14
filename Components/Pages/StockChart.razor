@@ -69,6 +69,7 @@
     </SubBarExtra>
 
     <Below>
+        <LlmCopyPanel StockId="@State.TargetStockId.Trim()" />
         <StockDetailPanel StockId="@State.TargetStockId.Trim()" StockName="@StockName"
                           ActiveTab="@State.DetailTab" ActiveTabChanged="OnDetailTabChanged"
                           DividendRows="DividendTable" ShowMarkers="State.ShowDividends" ShowMarkersChanged="OnShowDividendsChanged"

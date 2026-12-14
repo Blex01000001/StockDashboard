@@ -1,0 +1,41 @@
+@using StockDashboard.Services.LlmExport
+@* 複製個股資料給 LLM 分析：選天數、截止日期、提示詞範本，按鈕把精簡 CSV 樣式文字放進剪貼簿。
+   資料格式與衍生指標見 LlmDataBuilder；複製失敗 (瀏覽器擋剪貼簿) 時改顯示文字框讓使用者手動複製。 *@
+<div class="llm-panel">
+    <span class="llm-title">給 LLM 分析</span>
+    <label>天數
+        <select @bind="Days">
+            @foreach (var d in LlmDataBuilder.DaysOptions)
+            {
+                <option value="@d">@d 天</option>
+            }
+        </select>
+    </label>
+    <label title="資料到哪一天為止；空白 = 最新一天 (想問歷史上某天的事就設成該日之後)">截止日
+        <input type="date" @bind="EndDate" />
+    </label>
+    <label>提示詞
+        <select @bind="TemplateKey">
+            @foreach (var t in LlmPromptTemplates.All)
+            {
+                <option value="@t.Key">@t.Label</option>
+            }
+        </select>
+    </label>
+    @if (Template.NeedsDate)
+    {
+        <label title="要問的那一天；空白 = 區間內漲跌幅最大的一天">問哪一天
+            <input type="date" @bind="TargetDate" />
+        </label>
+    }
+    <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(false)">複製資料</button>
+    <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(true)">複製資料＋提示詞</button>
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <span class="llm-msg">@Message</span>
+    }
+    @if (!string.IsNullOrEmpty(Fallback))
+    {
+        <textarea class="llm-fallback" readonly rows="8">@Fallback</textarea>
+    }
+</div>
