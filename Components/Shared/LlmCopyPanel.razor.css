@@ -2,65 +2,69 @@
 .llm-panel {
     margin: 8px 12px;
     font-size: 13px;
-    color: var(--text-main);
+    color: #f1f5f9;
     color-scheme: dark;
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    background: #0e131b;
+    border: 1px solid #1e2634;
+    border-radius: 6px;
     overflow: hidden;
 }
 
 .llm-top { display: flex; flex-wrap: wrap; }
 .llm-left { flex: 1 1 520px; min-width: 0; padding: 16px 22px 18px; display: flex; flex-direction: column; gap: 10px; }
-.llm-right { flex: 0 0 420px; max-width: 100%; padding: 16px 22px; border-left: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; }
-@media (max-width: 1000px) { .llm-right { flex: 1 1 100%; border-left: none; border-top: 1px solid var(--border-color); } }
+.llm-right { flex: 0 0 420px; max-width: 100%; padding: 16px 22px; border-left: 1px solid #1e2634; display: flex; align-items: center; justify-content: center; }
+@media (max-width: 1000px) { .llm-right { flex: 1 1 100%; border-left: none; border-top: 1px solid #1e2634; } }
 
-.llm-sec { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; margin-top: 2px; }
-.llm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
+.llm-sec { display: flex; align-items: center; gap: 8px; color: #78849a; font-size: 13px; margin-top: 2px; }
+.llm-dot { width: 7px; height: 7px; border-radius: 50%; background: #78849a; }
 .llm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-.llm-panel label { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; height: 38px; color: var(--text-muted); background: #171a22; border: 1px solid var(--border-color); border-radius: 8px; }
-.llm-panel label select, .llm-panel label input { height: 32px; color: var(--text-main); background: transparent; border: none; outline: none; font-size: 13px; }
+.llm-panel label { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; height: 38px; color: #78849a; background: #090d14; border: 1px solid #1e2634; border-radius: 6px; }
+.llm-panel label select, .llm-panel label input { height: 32px; color: #f1f5f9; background: transparent; border: none; outline: none; font-size: 13px; }
 .llm-panel label select { font-weight: 600; }
-.llm-panel label select option { background: #171a22; }
+.llm-panel label select option { background: #090d14; }
 
 /* 分段按鈕：與圖表頁的日／月／年切換同一種樣式 (選取的是藍底) */
-.llm-seg { display: inline-flex; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
-.llm-seg-btn { background-color: #171a22; color: var(--text-main); border: none; border-right: 1px solid var(--border-color); padding: 0 20px; height: 36px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.llm-seg { display: inline-flex; border: 1px solid #1e2634; border-radius: 6px; overflow: hidden; }
+.llm-seg-btn { background-color: #090d14; color: #f1f5f9; border: none; border-right: 1px solid #1e2634; padding: 0 20px; height: 36px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .llm-seg-btn:last-child { border-right: none; }
-.llm-seg-btn:hover { background-color: #20242f; }
+.llm-seg-btn:hover { background-color: #131924; }
 .llm-seg-btn.active { background-color: var(--accent-color); color: #ffffff; }
 
 /* 右側主要按鈕區 */
-.llm-actions { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: 12px; }
-.llm-ai { height: 44px; font-size: 15px; font-weight: 700; color: #fff; background: var(--accent-color); border: none; border-radius: 8px; cursor: pointer; }
+.llm-actions { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: #131924; border: 1px solid #1e2634; border-radius: 6px; }
+.llm-ai { height: 44px; font-size: 15px; font-weight: 700; color: #fff; background: var(--accent-color); border: none; border-radius: 6px; cursor: pointer; }
 .llm-ai:hover:not(:disabled) { background: #1a4cd6; }
 .llm-ai:disabled { opacity: 0.55; cursor: default; }
 .llm-copy-row { display: flex; gap: 10px; }
-.llm-btn { flex: 1; height: 38px; font-size: 13px; font-weight: 600; color: var(--text-main); background: #171a22; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; }
-.llm-btn:hover:not(:disabled) { background: #20242f; border-color: var(--accent-color); }
+.llm-btn { flex: 1; height: 38px; font-size: 13px; font-weight: 600; color: #f1f5f9; background: #090d14; border: 1px solid #1e2634; border-radius: 6px; cursor: pointer; }
+.llm-btn:hover:not(:disabled) { background: #131924; border-color: var(--accent-color); }
 .llm-btn:disabled { opacity: 0.5; cursor: default; }
-.llm-msg { color: var(--text-muted); font-size: 12px; }
+.llm-msg { color: #78849a; font-size: 12px; }
 
 /* 提示詞預覽與修改 */
-.llm-prompt { border-top: 1px solid var(--border-color); padding: 14px 22px 16px; }
-.llm-prompt-head { display: flex; align-items: center; gap: 10px; }
+.llm-prompt { border-top: 1px solid #1e2634; padding: 0 0 14px; }
+.llm-prompt > :not(.llm-prompt-head) { margin-left: 22px; margin-right: 22px; }
+.llm-prompt-head { display: flex; align-items: center; gap: 10px; padding: 8px 22px; background: #131924; border-bottom: 1px solid #1e2634; }
 .llm-prompt-head b { font-size: 15px; }
-.llm-chip { padding: 3px 10px; font-size: 12px; color: var(--text-muted); background: rgba(255, 255, 255, 0.07); border-radius: 12px; }
-.llm-toggle { width: 28px; height: 28px; color: var(--text-main); background: #171a22; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; line-height: 1; }
-.llm-prompt-state { margin-left: auto; font-size: 12px; color: var(--text-muted); }
-.llm-prompt-sub { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 8px; font-size: 12px; color: var(--text-muted); }
-.llm-reset { color: var(--text-muted); background: transparent; border: none; cursor: pointer; font-size: 13px; }
-.llm-reset:hover:not(:disabled) { color: var(--text-main); }
+.llm-toggle { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; color: #78849a; background: #090d14; border: 1px solid #1e2634; border-radius: 50%; cursor: pointer; transition: color 0.15s, border-color 0.15s, background-color 0.15s; }
+.llm-toggle svg { transition: transform 0.2s; }
+.llm-toggle.open svg { transform: rotate(180deg); }
+.llm-toggle:hover { color: #fff; background: #131924; border-color: var(--accent-color); }
+.llm-toggle:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.llm-prompt-state { margin-left: auto; font-size: 12px; color: #78849a; }
+.llm-prompt-sub { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; margin-bottom: 8px; font-size: 12px; color: #78849a; }
+.llm-reset { color: #78849a; background: transparent; border: none; cursor: pointer; font-size: 13px; }
+.llm-reset:hover:not(:disabled) { color: #f1f5f9; }
 .llm-reset:disabled { opacity: 0.4; cursor: default; }
-.llm-prompt-text { width: 100%; padding: 12px 14px; font-size: 14px; line-height: 1.7; color: var(--text-main); background: #11131a; border: 1px solid var(--border-color); border-radius: 8px; resize: vertical; }
+.llm-prompt-text { width: calc(100% - 44px); padding: 12px 14px; font-size: 14px; line-height: 1.7; color: #f1f5f9; background: #090d14; border: 1px solid #1e2634; border-radius: 6px; resize: vertical; }
 .llm-prompt-text:focus { outline: none; border-color: var(--accent-color); }
 .llm-prompt-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-.llm-saved { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.llm-saved { margin-left: auto; font-size: 12px; color: #78849a; }
 
-.llm-tokens { display: inline-flex; align-items: center; color: var(--text-muted); }
+.llm-tokens { display: inline-flex; align-items: center; color: #78849a; }
 .llm-tokens b { font-weight: 700; font-size: 15px; }
-.llm-tok-bar { display: inline-block; width: 1px; height: 14px; margin: 0 12px; background: var(--border-color); }
+.llm-tok-bar { display: inline-block; width: 1px; height: 14px; margin: 0 12px; background: #1e2634; }
 .llm-tokens-ok { color: #26a69a; }
 .llm-tokens-warn { color: #f9a825; }
 .llm-tokens-high { color: #ef5350; font-weight: 600; }

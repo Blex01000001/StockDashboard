@@ -1,23 +1,23 @@
-.llm-answer { container-type: inline-size; font-size: 13px; line-height: 1.6; color: var(--text-main); word-break: break-word; }
+.llm-answer { container-type: inline-size; font-size: 13px; line-height: 1.6; color: #f1f5f9; word-break: break-word; }
 
-.sum-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.03); --bias: #f9a825; }
+.sum-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; margin-bottom: 10px; border-radius: 6px; border: 1px solid #1e2634; background: #0e131b; --bias: #f9a825; }
 .sum-badge { font-weight: 700; padding: 3px 12px; border-radius: 6px; color: var(--bias); border: 1px solid var(--bias); background: color-mix(in srgb, var(--bias) 14%, transparent); }
 /* 台股配色：偏多紅、偏空綠、中性橘黃 */
 .sum-card.bull { --bias: #ef5350; }
 .sum-card.bear { --bias: #26a69a; }
-.sum-card { border-color: color-mix(in srgb, var(--bias) 45%, var(--border-color)); }
-.sum-conf { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; }
-.sum-conf b { color: var(--text-main); }
+.sum-card { border-color: color-mix(in srgb, var(--bias) 45%, #1e2634); }
+.sum-conf { display: inline-flex; align-items: center; gap: 6px; color: #78849a; font-size: 12px; }
+.sum-conf b { color: #f1f5f9; }
 .sum-meter { width: 70px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .sum-meter i { display: block; height: 100%; background: var(--bias); }
 .sum-text { flex: 1 1 260px; font-weight: 700; font-size: 14px; }
-.sum-levels { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.sum-levels { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #78849a; }
 .lv { padding: 2px 8px; border-radius: 4px; font-weight: 600; border: 1px solid transparent; }
 .lv.sup { color: #26a69a; background: rgba(38, 166, 154, 0.14); border-color: rgba(38, 166, 154, 0.5); }
 .lv.res { color: #ef5350; background: rgba(239, 83, 80, 0.14); border-color: rgba(239, 83, 80, 0.5); }
 
 .md ::deep h1, .md ::deep h2, .md ::deep h3 { font-size: 14px; font-weight: 700; margin: 12px 0 4px; }
-.md ::deep h2 { padding-bottom: 2px; border-bottom: 1px solid var(--border-color); }
+.md ::deep h2 { padding-bottom: 2px; border-bottom: 1px solid #1e2634; }
 .md ::deep p { margin: 4px 0; }
 .md ::deep ul, .md ::deep ol { margin: 4px 0; padding-left: 20px; }
 .md ::deep a { color: var(--accent-color); }
@@ -25,13 +25,13 @@
 .md ::deep pre { overflow: auto; padding: 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.3); }
 .md ::deep pre code { background: none; padding: 0; }
 .md ::deep table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 6px 0; }
-.md ::deep th, .md ::deep td { border: 1px solid var(--border-color); padding: 3px 8px; white-space: nowrap; }
-.md ::deep th { background: rgba(255, 255, 255, 0.05); }
-.md ::deep blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--border-color); color: var(--text-muted); }
+.md ::deep th, .md ::deep td { border: 1px solid #1e2634; padding: 3px 8px; white-space: nowrap; }
+.md ::deep th { background: #131924; }
+.md ::deep blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid #1e2634; color: #78849a; }
 
 /* 固定段落報告：每段一個區塊，標題有色條與底色，一眼分得出段落 */
-.blk { border: 1px solid var(--border-color); border-radius: 8px; background: rgba(255, 255, 255, 0.02); overflow: hidden; min-width: 0; }
-.blk-h { margin: 0; padding: 7px 12px; font-size: 14px; font-weight: 700; border-left: 4px solid var(--accent-color); border-bottom: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.05); }
+.blk { border: 1px solid #1e2634; border-radius: 6px; background: #0e131b; overflow: hidden; min-width: 0; }
+.blk-h { margin: 0; padding: 7px 12px; font-size: 14px; font-weight: 700; border-left: 4px solid var(--accent-color); border-bottom: 1px solid #1e2634; background: #131924; }
 .blk .md { padding: 8px 12px 10px; }
 .blk .md ::deep p { margin: 4px 0; }
 .blk .md ::deep ul { padding-left: 18px; }
