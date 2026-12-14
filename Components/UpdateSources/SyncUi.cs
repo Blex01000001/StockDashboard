@@ -7,6 +7,19 @@ namespace StockDashboard.Components.UpdateSources
     /// <summary>/stock-update 各來源元件共用的小工具</summary>
     internal static class SyncUi
     {
+        /// <summary>
+        /// 第一次繪製後在背景載入摘要，載入完才重繪；元件已銷毀 (離開頁面) 就不再碰它。
+        /// 讓頁面立刻顯示，不必等每個資料表的統計查詢跑完
+        /// </summary>
+        public static async Task LoadInBackgroundAsync(CancellationTokenSource disposed, Func<Task> load, Func<Task> refresh)
+        {
+            try { await load(); }
+            catch (Exception) { /* 各摘要自己處理失敗；這裡只避免背景例外未處理 */ }
+            if (disposed.IsCancellationRequested) return;
+            try { await refresh(); }
+            catch (Exception) { /* 重繪時元件剛好被銷毀 */ }
+        }
+
         /// <summary>所有「停止」按鈕共用的確認視窗；連線中斷等無法詢問時一律不停止</summary>
         public static async Task<bool> ConfirmStopAsync(IJSRuntime js, string what, string note)
         {

@@ -103,7 +103,13 @@ namespace StockDashboard.Repositories.Implements
         {
             using var connection = new SqliteConnection(_connectionString);
             var row = await connection.QuerySingleAsync<SummaryRow>(@"
-                SELECT MIN(TradeDate) AS FirstDate, MAX(TradeDate) AS LastDate, COUNT(DISTINCT TradeDate) AS Days FROM InstitutionalDaily");
+                -- 遞迴跳讀 TradeDate 索引：每個交易日只查一次索引，不必掃全部數百萬筆再去重
+                WITH RECURSIVE d(t) AS (
+                    SELECT MIN(TradeDate) FROM InstitutionalDaily
+                    UNION ALL
+                    SELECT (SELECT MIN(TradeDate) FROM InstitutionalDaily WHERE TradeDate > d.t) FROM d WHERE d.t IS NOT NULL
+                )
+                SELECT MIN(t) AS FirstDate, MAX(t) AS LastDate, COUNT(t) AS Days FROM d WHERE t IS NOT NULL");
             return (row.FirstDate, row.LastDate, (int)row.Days);
         }
 

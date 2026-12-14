@@ -69,10 +69,10 @@
 
         <div class="card-box card-wide">
             <h3 class="card-title">🏦 櫃買指數（OTC）與美元兌台幣（USDTWD）</h3>
-            <div class="api-url"><code>query1.finance.yahoo.com/v8/finance/chart/%5ETWOII、TWD%3DX?interval=1d</code></div>
+            <div class="api-url"><code>tpex.org.tw/openapi/v1/tpex_index、query1.finance.yahoo.com/v8/finance/chart/TWD%3DX</code></div>
             <p class="description">
-                各一次請求取回 <b>2020 年起</b>的日線，之後每次只補最近 30 天，存入 <code class="code-tag">MarketIndexDaily</code>（代號 <code class="code-tag">OTC</code>、<code class="code-tag">USDTWD</code>），
-                供技術圖表「複製分析資料」的大環境欄位（櫃買漲跌%、美元兌台幣）使用。
+                美元兌台幣（Yahoo）一次請求取回 <b>2020 年起</b>的日線，之後每次只補最近 30 天；櫃買指數 Yahoo 已下架，改用<b>櫃買中心開放資料</b>（只有近期日收盤，沒有完整歷史，開高低以收盤代替，靠每天更新累積）。
+                都存入 <code class="code-tag">MarketIndexDaily</code>（代號 <code class="code-tag">OTC</code>、<code class="code-tag">USDTWD</code>），供技術圖表「複製分析資料」的大環境欄位（櫃買漲跌%、美元兌台幣）使用。
             </p>
 
             <div class="list-sync-row">

@@ -68,18 +68,26 @@ namespace StockDashboard.Components.UpdateSources
         private CancellationTokenSource? _institutionalCts;
         private CancellationTokenSource? _priceCts;
 
-        protected override async Task OnInitializedAsync()
+        protected override void OnInitialized()
         {
             IndustryRunner.Changed += OnIndustryChanged;
             MarketDailyRunner.Changed += OnMarketDailyChanged;
             Gate.Changed += OnMarketDailyChanged;
             _marketDailyWasRunning = MarketDailyRunner.IsRunning;
-            await LoadMarketDailySummaryAsync();
-            Industries = await SyncUi.LoadIndustriesAsync(IndustryRepository);
             if (!string.IsNullOrEmpty(IndustryRunner.IndustryCode)) IndustryCodeInput = IndustryRunner.IndustryCode;
-            await LoadNameSummaryAsync();
-            await LoadInstitutionalSummaryAsync();
         }
+
+        // 摘要查詢不擋畫面：先顯示頁面，查好再補上 (並行查、離開頁面後不再更新)
+        protected override Task OnAfterRenderAsync(bool firstRender) =>
+            firstRender ? SyncUi.LoadInBackgroundAsync(_disposed, LoadSummariesAsync, () => InvokeAsync(StateHasChanged)) : Task.CompletedTask;
+
+        private async Task LoadSummariesAsync()
+        {
+            async Task LoadIndustriesAsync() => Industries = await SyncUi.LoadIndustriesAsync(IndustryRepository);
+            await Task.WhenAll(LoadMarketDailySummaryAsync(), LoadIndustriesAsync(), LoadNameSummaryAsync(), LoadInstitutionalSummaryAsync());
+        }
+
+        private readonly CancellationTokenSource _disposed = new();
 
         private void OnIndustryChanged() => InvokeAsync(StateHasChanged);
 
@@ -177,6 +185,7 @@ namespace StockDashboard.Components.UpdateSources
 
         public void Dispose()
         {
+            _disposed.Cancel();
             IndustryRunner.Changed -= OnIndustryChanged;   // 只取消訂閱，背景同步繼續跑
             MarketDailyRunner.Changed -= OnMarketDailyChanged;
             Gate.Changed -= OnMarketDailyChanged;

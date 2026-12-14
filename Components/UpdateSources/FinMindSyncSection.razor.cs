@@ -131,18 +131,27 @@ namespace StockDashboard.Components.UpdateSources
         public string ActionStatusMessage { get; set; } = string.Empty;
         public bool ActionIsError { get; set; } = false;
 
-        protected override async Task OnInitializedAsync()
+        protected override void OnInitialized()
         {
-            Industries = await SyncUi.LoadIndustriesAsync(IndustryRepository);
-            await LoadFinMindSummaryAsync();
-            await LoadActionSummaryAsync();
-            await LoadBackfillRemainingAsync();
             _backfillWasRunning = Backfill.IsRunning;
             Backfill.Changed += OnBackfillChanged;
         }
 
+        // 摘要查詢不擋畫面：先顯示頁面，查好再補上 (並行查、離開頁面後不再更新)
+        protected override Task OnAfterRenderAsync(bool firstRender) =>
+            firstRender ? SyncUi.LoadInBackgroundAsync(_disposed, LoadSummariesAsync, () => InvokeAsync(StateHasChanged)) : Task.CompletedTask;
+
+        private async Task LoadSummariesAsync()
+        {
+            async Task LoadIndustriesAsync() => Industries = await SyncUi.LoadIndustriesAsync(IndustryRepository);
+            await Task.WhenAll(LoadIndustriesAsync(), LoadFinMindSummaryAsync(), LoadActionSummaryAsync(), LoadBackfillRemainingAsync());
+        }
+
+        private readonly CancellationTokenSource _disposed = new();
+
         public void Dispose()
         {
+            _disposed.Cancel();
             Backfill.Changed -= OnBackfillChanged;   // 只取消訂閱，背景回補繼續跑
             // 離開頁面時停止同步 (同步中的頁面元件已銷毀，進度無處顯示)
             _finMindCts?.Cancel();
