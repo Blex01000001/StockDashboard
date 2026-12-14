@@ -8,7 +8,7 @@ using StockDashboard.Services.LlmExport;
 namespace StockDashboard.Services.Llm
 {
     /// <summary>產生報告所需的條件 (與「給 LLM 分析」面板的選項相同)</summary>
-    public record LlmReportRequest(string StockId, int Days, string? StartDate, string? EndDate, string TemplateKey, string? TargetDate);
+    public record LlmReportRequest(string StockId, int Days, string? StartDate, string? EndDate, string TemplateKey, string? TargetDate, string? PromptBody = null);
 
     /// <summary>畫面上的一則訊息 (資料庫 LlmMessage 的畫面版)</summary>
     public record ChatTurn(string Role, string Content, string? Model, int? PromptTokens, int? OutputTokens, string CreatedAt);
@@ -111,6 +111,7 @@ namespace StockDashboard.Services.Llm
             try
             {
                 var template = LlmPromptTemplates.All.FirstOrDefault(t => t.Key == req.TemplateKey) ?? LlmPromptTemplates.All[0];
+                if (!string.IsNullOrWhiteSpace(req.PromptBody)) template = template with { Body = req.PromptBody };   // 使用者在面板改過的提示詞
                 string stockId = req.StockId.Trim();
                 var data = await _export.BuildAsync(stockId, req.Days, req.EndDate, req.StartDate);
                 if (data == null) { Error = "查無價量資料，請先同步日線"; Notify(true); return; }

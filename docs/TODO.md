@@ -3,7 +3,7 @@
 本檔只記**現況**：待辦、已知問題／限制、想法（歷史請看 `git log`）。維護規則見 `CLAUDE.md` 的「Git 與文件維護」。
 ## 目前狀態（新 session 先讀這段）
 
-- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表、潛力掃描（`/value-scan`）（含個股詳細面板：股利政策、盈餘、股利法／本益比法／歷史本益比區間法／歷史殖利率區間法估價線）、型態掃描、策略回測、潛力回測（`/value-backtest`，潛力掃描的 Q4 進場回測）、機器學習（LightGBM→ONNX）、多檔比較、技術圖表「給 LLM 分析」複製按鈕；679 個測試通過，`master` 已含全部修改與英文 `README.md`。
+- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表、潛力掃描（`/value-scan`）（含個股詳細面板：股利政策、盈餘、股利法／本益比法／歷史本益比區間法／歷史殖利率區間法估價線）、型態掃描、策略回測、潛力回測（`/value-backtest`，潛力掃描的 Q4 進場回測）、機器學習（LightGBM→ONNX）、多檔比較、技術圖表「給 LLM 分析」複製按鈕；681 個測試通過，`master` 已含全部修改與英文 `README.md`。
 - 進行中：PR「FinMind 全部回補＋潛力掃描」（分支 `claude/eps-scan-and-backfill`）等使用者手動合併。內容：FinMind 全部「繼續回補」（`FinMindBackfillRunner`）、潛力掃描頁 `/value-scan`、除權除息可續傳（90 天）、全市場日線回補卡片預設收合。
 - 下一步：使用者合併後，每小時到 `/stock-update` 按「FinMind 全部回補」的「繼續回補」（或勾自動續跑）補齊 EPS／股利，再用真實資料檢查 `/value-scan`；程式端可做的是 #3、#13（皆【先討論】）；潛力掃描可再加產業欄、殖利率欄、匯出 CSV。
 

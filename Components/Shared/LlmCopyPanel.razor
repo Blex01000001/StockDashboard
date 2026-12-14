@@ -1,91 +1,140 @@
 @implements IDisposable
 @using StockDashboard.Services.Llm
 @using StockDashboard.Services.LlmExport
-@* 複製個股資料給 LLM 分析：選天數、截止日期、提示詞範本，按鈕把精簡 CSV 樣式文字放進剪貼簿。
+@* 複製分析資料／AI 分析：左邊設定資料範圍與模型，右邊是主要按鈕，下方是可收折的「提示詞預覽與修改」(修改後依範本存進資料庫)。
    資料格式與衍生指標見 LlmDataBuilder；複製失敗 (瀏覽器擋剪貼簿) 時改顯示文字框讓使用者手動複製。 *@
 <div class="llm-panel">
-    <span class="llm-title">複製分析資料</span>
-    <div class="llm-seg" title="範圍：近 N 天，或自訂起訖日">
-        <button type="button" class="llm-seg-btn @(!Custom ? "active" : "")" @onclick="() => SetCustomAsync(false)">近 N 天</button>
-        <button type="button" class="llm-seg-btn @(Custom ? "active" : "")" @onclick="() => SetCustomAsync(true)">自訂起訖日</button>
-    </div>
-    @if (!Custom)
-    {
-        <label>天數
-            <select @bind="Days" @bind:after="RefreshEstimateAsync">
-                @foreach (var d in LlmDataBuilder.DaysOptions)
+    <div class="llm-top">
+        <div class="llm-left">
+            <div class="llm-sec"><i class="llm-dot"></i>資料設定</div>
+            <div class="llm-row">
+                <div class="llm-seg" title="範圍：近 N 天，或自訂起訖日">
+                    <button type="button" class="llm-seg-btn @(!Custom ? "active" : "")" @onclick="() => SetCustomAsync(false)">近 N 天</button>
+                    <button type="button" class="llm-seg-btn @(Custom ? "active" : "")" @onclick="() => SetCustomAsync(true)">自訂起訖日</button>
+                </div>
+                @if (!Custom)
                 {
-                    <option value="@d">@d 天</option>
+                    <label>天數
+                        <select @bind="Days" @bind:after="RefreshEstimateAsync">
+                            @foreach (var d in LlmDataBuilder.DaysOptions)
+                            {
+                                <option value="@d">@d 天</option>
+                            }
+                        </select>
+                    </label>
+                    <label title="資料到哪一天為止；空白 = 最新一天 (想問歷史上某天的事就設成該日之後)">截止日
+                        <input type="date" @bind="EndDate" @bind:after="RefreshEstimateAsync" />
+                    </label>
                 }
-            </select>
-        </label>
-        <label title="資料到哪一天為止；空白 = 最新一天 (想問歷史上某天的事就設成該日之後)">截止日
-            <input type="date" @bind="EndDate" @bind:after="RefreshEstimateAsync" />
-        </label>
-    }
-    else
-    {
-        <label title="區間第一天；均線、RSI 等指標會自動往前取暖機資料，不用自己留空間">起日
-            <input type="date" @bind="StartDate" @bind:after="RefreshEstimateAsync" />
-        </label>
-        <label title="區間最後一天；空白 = 最新一天">迄日
-            <input type="date" @bind="EndDate" @bind:after="RefreshEstimateAsync" />
-        </label>
-    }
-    <label>提示詞
-        <select @bind="TemplateKey" @bind:after="RefreshEstimateAsync">
-            @foreach (var t in LlmPromptTemplates.All)
-            {
-                <option value="@t.Key">@t.Label</option>
-            }
-        </select>
-    </label>
-    @if (Template.NeedsDate)
-    {
-        <label title="要問的那一天；空白 = 區間內漲跌幅最大的一天">問哪一天
-            <input type="date" @bind="TargetDate" @bind:after="RefreshEstimateAsync" />
-        </label>
-    }
-    <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(false)">複製資料</button>
-    <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(true)">複製資料＋提示詞</button>
-    @if (DataTokens != null)
-    {
-        <span class="llm-tokens" title="粗估值，誤差約 ±20%">
-            資料&nbsp;<b class="llm-tokens-@TokenEstimator.Level(DataTokens.Value)">@DataTokens.Value.ToString("N0")</b>
-            <i class="llm-tok-bar"></i>
-            含提示詞&nbsp;<b class="llm-tokens-@TokenEstimator.Level(PromptTokens ?? 0)">@((PromptTokens ?? 0).ToString("N0"))</b>&nbsp;tokens
-        </span>
-        @if ((PromptTokens ?? 0) > TokenEstimator.RedFrom)
+                else
+                {
+                    <label title="區間第一天；均線、RSI 等指標會自動往前取暖機資料，不用自己留空間">起日
+                        <input type="date" @bind="StartDate" @bind:after="RefreshEstimateAsync" />
+                    </label>
+                    <label title="區間最後一天；空白 = 最新一天">迄日
+                        <input type="date" @bind="EndDate" @bind:after="RefreshEstimateAsync" />
+                    </label>
+                }
+            </div>
+            <div class="llm-sec">模型設定</div>
+            <div class="llm-row">
+                <label>提示詞
+                    <select @bind="TemplateKey" @bind:after="OnTemplateChangedAsync">
+                        @foreach (var t in LlmPromptTemplates.All)
+                        {
+                            <option value="@t.Key">@t.Label</option>
+                        }
+                    </select>
+                </label>
+                <label title="LLM 供應商 (目前只有 Google Gemini，之後可加其他家)">供應商
+                    <select value="@Chat.ProviderId" @onchange="e => Chat.SetProvider(e.Value?.ToString() ?? string.Empty)">
+                        @foreach (var p in Chat.Providers)
+                        {
+                            <option value="@p.Id">@p.DisplayName</option>
+                        }
+                    </select>
+                </label>
+                <label title="模型清單可在 appsettings.json 的 Llm:Gemini:Models 修改；預設用 Flash-Lite (最輕量，適合免費額度)">模型
+                    <select value="@Chat.Model" @onchange="e => Chat.Model = e.Value?.ToString() ?? Chat.Model">
+                        @foreach (var m in Chat.Provider.Models)
+                        {
+                            <option value="@m">@m</option>
+                        }
+                    </select>
+                </label>
+                @if (Template.NeedsDate)
+                {
+                    <label title="要問的那一天；空白 = 區間內漲跌幅最大的一天">問哪一天
+                        <input type="date" @bind="TargetDate" @bind:after="RefreshEstimateAsync" />
+                    </label>
+                }
+            </div>
+        </div>
+        <div class="llm-right">
+            <div class="llm-actions">
+                <button type="button" class="llm-ai" disabled="@(Busy || Chat.Streaming)" title="用左邊的範圍與提示詞，直接請 AI 分析並顯示在下方；相同條件的結果會直接讀取先前的紀錄" @onclick="AnalyzeAsync">▶ AI 分析</button>
+                <div class="llm-copy-row">
+                    <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(false)">複製資料</button>
+                    <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(true)">複製資料 + 提示詞</button>
+                </div>
+                @if (!Chat.Provider.IsConfigured)
+                {
+                    <span class="llm-msg" title="在 appsettings.json 的 Llm:Gemini:ApiKey 填入金鑰後重新啟動網站">⚠ 尚未設定 @Chat.Provider.DisplayName API 金鑰</span>
+                }
+                @if (!string.IsNullOrEmpty(Message))
+                {
+                    <span class="llm-msg">@Message</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="llm-prompt">
+        <div class="llm-prompt-head">
+            <b>提示詞預覽與修改</b>
+            <span class="llm-chip">✎ 可編輯</span>
+            <button type="button" class="llm-toggle" title="@(PromptOpen ? "收折" : "展開")" @onclick="() => PromptOpen = !PromptOpen">@(PromptOpen ? "⌃" : "⌄")</button>
+            @if (!PromptOpen) { <span class="llm-prompt-state">@(IsEdited ? "已修改 (依範本儲存)" : "預設")</span> }
+        </div>
+        @if (PromptOpen)
         {
-            <span class="llm-tokens llm-tokens-high">資料量大，可能吃比較多額度，建議縮短天數</span>
+            <div class="llm-prompt-sub">
+                <span>(點擊可直接修改提示詞；{DATE} 會換成「問哪一天」，修改依範本存進資料庫)</span>
+                <button type="button" class="llm-reset" disabled="@(!IsEdited)" @onclick="ResetPromptAsync">↺ 恢復預設</button>
+            </div>
+            <textarea class="llm-prompt-text" rows="7" value="@PromptText" @oninput="OnPromptInput" @onchange="SavePromptAsync"></textarea>
+            <div class="llm-prompt-foot">
+                @if (DataTokens != null)
+                {
+                    <span class="llm-tokens" title="粗估值，誤差約 ±20%">
+                        資料&nbsp;<b class="llm-tokens-@TokenEstimator.Level(DataTokens.Value)">@DataTokens.Value.ToString("N0")</b>
+                        <i class="llm-tok-bar"></i>
+                        含提示詞&nbsp;<b class="llm-tokens-@TokenEstimator.Level(PromptTokens ?? 0)">@((PromptTokens ?? 0).ToString("N0"))</b>&nbsp;tokens
+                    </span>
+                    @if ((PromptTokens ?? 0) > TokenEstimator.RedFrom)
+                    {
+                        <span class="llm-tokens-high">資料量大，可能吃比較多額度，建議縮短天數</span>
+                    }
+                }
+                else if (Estimating) { <span class="llm-msg">計算中…</span> }
+                <span class="llm-saved">@PromptStatus</span>
+            </div>
         }
-    }
-    <span class="llm-sep"></span>
-    <label title="LLM 供應商 (目前只有 Google Gemini，之後可加其他家)">供應商
-        <select value="@Chat.ProviderId" @onchange="e => Chat.SetProvider(e.Value?.ToString() ?? string.Empty)">
-            @foreach (var p in Chat.Providers)
-            {
-                <option value="@p.Id">@p.DisplayName</option>
-            }
-        </select>
-    </label>
-    <label title="模型清單可在 appsettings.json 的 Llm:Gemini:Models 修改；預設用 Flash-Lite (最輕量，適合免費額度)">模型
-        <select value="@Chat.Model" @onchange="e => Chat.Model = e.Value?.ToString() ?? Chat.Model">
-            @foreach (var m in Chat.Provider.Models)
-            {
-                <option value="@m">@m</option>
-            }
-        </select>
-    </label>
-    <button type="button" class="llm-btn llm-ai" disabled="@(Busy || Chat.Streaming)" title="用上面的範圍與提示詞，直接請 AI 分析並顯示在下方；相同條件的結果會直接讀取先前的紀錄" @onclick="AnalyzeAsync">AI 分析</button>
-    @if (!Chat.Provider.IsConfigured)
-    {
-        <span class="llm-msg" title="在 appsettings.json 的 Llm:Gemini:ApiKey 填入金鑰後重新啟動網站">⚠ 尚未設定 @Chat.Provider.DisplayName API 金鑰</span>
-    }
-    @if (!string.IsNullOrEmpty(Message))
-    {
-        <span class="llm-msg">@Message</span>
-    }
+        else if (DataTokens != null)
+        {
+            <div class="llm-prompt-foot">
+                <span class="llm-tokens" title="粗估值，誤差約 ±20%">
+                    資料&nbsp;<b class="llm-tokens-@TokenEstimator.Level(DataTokens.Value)">@DataTokens.Value.ToString("N0")</b>
+                    <i class="llm-tok-bar"></i>
+                    含提示詞&nbsp;<b class="llm-tokens-@TokenEstimator.Level(PromptTokens ?? 0)">@((PromptTokens ?? 0).ToString("N0"))</b>&nbsp;tokens
+                </span>
+            </div>
+        }
+        else if (Estimating)
+        {
+            <div class="llm-prompt-foot"><span class="llm-msg">計算 token 中…</span></div>
+        }
+    </div>
     @if (!string.IsNullOrEmpty(Fallback))
     {
         <textarea class="llm-fallback" readonly rows="8">@Fallback</textarea>
