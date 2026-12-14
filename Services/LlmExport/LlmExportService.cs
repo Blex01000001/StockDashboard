@@ -1,3 +1,4 @@
+using StockDashboard.Models;
 using StockDashboard.Repositories;
 using StockDashboard.Repositories.Interfaces;
 
@@ -21,13 +22,17 @@ namespace StockDashboard.Services.LlmExport
         private readonly IStockMonthRevenueRepository _revenue;
         private readonly IStockIncomeRepository _income;
         private readonly IStockEpsRepository _eps;
+        private readonly IIndustryRepository _industry;
+
+        public const int MinForeignStocks = 500;   // 全市場外資加總至少要有這麼多檔 (只同步幾檔的日子不輸出)
+        public const int ContextDays = 220;        // 大環境資料往前讀這麼多日曆天 (涵蓋 120 個交易日加 20 日摘要)
 
         public LlmExportService(IStockPriceRepository prices, IStockNameRepository names, IInstitutionalRepository institutional, IStockMarginRepository margin,
             IStockHoldingLevelRepository holding, IMarketIndexRepository marketIndex, IStockDividendRepository dividends,
-            IStockMonthRevenueRepository revenue, IStockIncomeRepository income, IStockEpsRepository eps)
+            IStockMonthRevenueRepository revenue, IStockIncomeRepository income, IStockEpsRepository eps, IIndustryRepository industry)
         {
             _prices = prices; _names = names; _institutional = institutional; _margin = margin; _holding = holding;
-            _marketIndex = marketIndex; _dividends = dividends; _revenue = revenue; _income = income; _eps = eps;
+            _marketIndex = marketIndex; _dividends = dividends; _revenue = revenue; _income = income; _eps = eps; _industry = industry;
         }
 
         public async Task<string?> BuildAsync(string stockId, int days, string? endDate)
@@ -53,7 +58,25 @@ namespace StockDashboard.Services.LlmExport
                 Revenue = await OrEmpty(() => _revenue.GetByStockIdAsync(stockId)),
                 Income = await OrEmpty(() => _income.GetByStockIdAsync(stockId)),
                 Eps = await OrEmpty(() => _eps.GetByStockIdAsync(stockId)),
+                Otc = await OrEmpty(() => _marketIndex.GetAllAsync(MarketIndexApiClient.OtcCode)),
+                UsdTwd = await OrEmpty(() => _marketIndex.GetAllAsync(MarketIndexApiClient.UsdTwdCode)),
             };
+
+            // 大環境資料：全市場外資、同產業等權漲跌 (都由資料庫現有資料算出，不需另外同步)；失敗一律留空
+            string last = string.IsNullOrEmpty(endDate) ? prices.Max(p => p.TradeDate)! : endDate;
+            string from = (DateTime.TryParse(last, out var lastDate) ? lastDate : DateTime.Today).AddDays(-ContextDays).ToString("yyyy-MM-dd");
+            input.MarketForeign = await OrEmpty(async () => (await _institutional.GetMarketForeignNetAsync(from, last, MinForeignStocks)).AsEnumerable());
+            try
+            {
+                string? code = await _industry.GetIndustryCodeAsync(stockId);
+                if (code != null)
+                {
+                    input.IndustryName = IndustryNames.NameOf(code);
+                    var ids = await _industry.GetStockIdsByIndustryAsync(code);
+                    input.IndustryPrices = (await _prices.GetMultipleHistoricalPricesAsync(ids, from, last)).ToList();
+                }
+            }
+            catch { /* 附加資料：失敗就不輸出產業欄位 */ }
             return LlmDataBuilder.Build(input);
         }
 

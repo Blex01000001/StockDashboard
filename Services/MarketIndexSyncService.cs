@@ -15,6 +15,8 @@ namespace StockDashboard.Services
     {
         Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken cancellationToken);
         Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken cancellationToken);
+        Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken cancellationToken);
+        Task<MarketIndexSyncResult> SyncUsdTwdAsync(CancellationToken cancellationToken);
     }
 
     /// <summary>
@@ -28,6 +30,8 @@ namespace StockDashboard.Services
         // 費半從 2020-01-01 起 (使用者要比對 2020 年起的重大事件)；加權指數從 Yahoo ^TWII 最早的日線 1997-07-02 起 (使用者要求更新歷史)
         public static readonly DateTime SoxFirstDate = new(2020, 1, 1);
         public static readonly DateTime TwiiFirstDate = new(1997, 7, 2);
+        // 櫃買指數、美元兌台幣 (給 LLM 分析的大環境資料) 與費半同樣從 2020-01-01 起，一次請求
+        public static readonly DateTime MacroFirstDate = new(2020, 1, 1);
 
         // 已經有完整歷史後，之後的同步只往前補這麼多天 (涵蓋 Yahoo 偶爾修正最近幾天的資料)，不必每次下載全部歷史
         public const int IncrementalOverlapDays = 30;
@@ -53,6 +57,12 @@ namespace StockDashboard.Services
 
         public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken cancellationToken) =>
             SyncAsync(MarketIndexApiClient.TwiiCode, MarketIndexApiClient.TwiiSymbol, "加權指數", TwiiFirstDate, cancellationToken);
+
+        public Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken cancellationToken) =>
+            SyncAsync(MarketIndexApiClient.OtcCode, MarketIndexApiClient.OtcSymbol, "櫃買指數", MacroFirstDate, cancellationToken);
+
+        public Task<MarketIndexSyncResult> SyncUsdTwdAsync(CancellationToken cancellationToken) =>
+            SyncAsync(MarketIndexApiClient.UsdTwdCode, MarketIndexApiClient.UsdTwdSymbol, "美元兌台幣", MacroFirstDate, cancellationToken);
 
         private async Task<MarketIndexSyncResult> SyncAsync(string code, string symbol, string label, DateTime from, CancellationToken cancellationToken)
         {

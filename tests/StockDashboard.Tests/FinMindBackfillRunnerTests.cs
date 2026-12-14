@@ -15,6 +15,7 @@ public class FinMindBackfillRunnerTests : IDisposable
     {
         public Task<List<IndustryOption>> GetIndustriesAsync() => Task.FromResult(new List<IndustryOption> { new("24", "半導體業", ids.Length) });
         public Task<List<string>> GetStockIdsByIndustryAsync(string industryCode) => Task.FromResult(ids.ToList());
+        public Task<string?> GetIndustryCodeAsync(string stockId) => Task.FromResult<string?>(null);
     }
 
     private sealed class FakeActionSync(bool block = false) : IStockCorporateActionSyncService
@@ -116,6 +117,32 @@ public class FinMindBackfillRunnerTests : IDisposable
         Assert.NotNull(runner.LastResult.BlockedAt);
         Assert.False(runner.LastResult.Completed);
         Assert.Empty(inst.Ids);
+    }
+
+    [Fact]
+    public async Task 只回補單一資料集_不碰除權除息與三大法人_帶Token_額度用完後再按接著做()
+    {
+        bool block = true;
+        var holding = new FakeDataset("股權分散表", ids => block ? new FinMindSyncResult { StocksDone = 1, Requests = 1, Blocked = true, Error = "limit" } : new FinMindSyncResult { StocksDone = ids.Count, Requests = ids.Count }, "2330", "2317");
+        var other = new FakeDataset("月營收", ids => new FinMindSyncResult { StocksDone = ids.Count }, "2330");
+        _datasets.Add(other); _datasets.Add(holding);
+        var (runner, action, inst, _) = await CreateAsync(false, "2330", "2317");
+
+        runner.StartDataset(holding.Dataset, autoResume: false, memberToken: "abc");
+        await WaitAsync(runner);
+        Assert.True(runner.LastResult!.Blocked);
+        Assert.False(runner.LastResult.Completed);
+
+        block = false;
+        runner.StartDataset(holding.Dataset, autoResume: false);
+        await WaitAsync(runner);
+
+        Assert.True(runner.LastResult!.Completed);
+        Assert.Equal(2, holding.Calls);
+        Assert.Equal(0, other.Calls);
+        Assert.Empty(action.Ids);
+        Assert.Empty(inst.Ids);
+        Assert.Null(FinMindToken.Current);
     }
 
     [Fact]

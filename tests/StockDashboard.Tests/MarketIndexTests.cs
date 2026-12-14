@@ -150,6 +150,19 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task 櫃買與匯率同步_各自代號與Yahoo代號_從2020年起()
+    {
+        var repo = await InitAsync();
+        var api = new FakeIndexApi(new List<MarketIndexEntity> { Bar("2026-11-27", "OTC") });
+        var svc = new MarketIndexSyncService(api, repo, () => new DateTime(2026, 11, 30, 10, 0, 0));
+
+        Assert.Null((await svc.SyncOtcAsync(CancellationToken.None)).Error);
+        Assert.Equal(("OTC", "^TWOII", new DateTime(2020, 1, 1), new DateTime(2026, 11, 30)), api.LastCall);
+        Assert.Null((await svc.SyncUsdTwdAsync(CancellationToken.None)).Error);
+        Assert.Equal(("USDTWD", "TWD=X", new DateTime(2020, 1, 1), new DateTime(2026, 11, 30)), api.LastCall);
+    }
+
+    [Fact]
     public async Task 加權指數同步_沒資料時回報錯誤()
     {
         var repo = await InitAsync();

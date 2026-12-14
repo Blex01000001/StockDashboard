@@ -169,6 +169,21 @@ namespace StockDashboard.Repositories.Implements
             return ids.OrderBy(i => i, StringComparer.Ordinal).ToList();
         }
 
+        public async Task<string?> GetIndustryCodeAsync(string stockId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            var columns = (await connection.QueryAsync<string>($"SELECT name FROM pragma_table_info('{CompanyTable}')")).ToList();
+            string? Find(string target) => columns.FirstOrDefault(c => RemoveWhitespace(c) == target);
+            string? codeColumn = Find(CompanyCodeColumn), industryColumn = Find(IndustryColumn);
+            if (codeColumn == null || industryColumn == null) return null;
+
+            string? raw = await connection.QueryFirstOrDefaultAsync<string>($@"
+                SELECT TRIM(CAST({Quote(industryColumn)} AS TEXT)) FROM {CompanyTable}
+                WHERE TRIM(CAST({Quote(codeColumn)} AS TEXT)) = @StockId LIMIT 1", new { StockId = stockId });
+            string code = IndustryNames.Normalize(raw ?? string.Empty);
+            return code.Length == 0 ? null : code;
+        }
+
         /// <summary>
         /// 產生「從 StockList 讀出 StockId / StockName」的 SELECT 語法。
         /// StockList 不存在、或找不到「公司代號 / 公司簡稱」欄位時回傳 null (只使用 StockNameList)。

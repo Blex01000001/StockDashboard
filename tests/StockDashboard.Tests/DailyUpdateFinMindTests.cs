@@ -48,6 +48,8 @@ public sealed class DailyUpdateFinMindTests : IDisposable
     {
         public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
         public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult { Error = soxError });
+        public Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
+        public Task<MarketIndexSyncResult> SyncUsdTwdAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
     }
 
     private sealed class FakeOil : IYahooOilSyncService
@@ -77,7 +79,7 @@ public sealed class DailyUpdateFinMindTests : IDisposable
         var finMind = new FakeFinMind(new(10, 3, false, false, null, new() { "月營收 3 檔" }));
         var result = await RunAsync(new Index(), oil, finMind);
 
-        Assert.Equal(new[] { "全市場日線", "三大法人", "加權指數", "費半", "Brent 原油", "FinMind 財報與籌碼" }, result.Steps.Select(s => s.Name));
+        Assert.Equal(new[] { "全市場日線", "三大法人", "加權指數", "費半", "櫃買指數", "美元兌台幣", "Brent 原油", "FinMind 財報與籌碼" }, result.Steps.Select(s => s.Name));
         Assert.All(result.Steps, s => Assert.Equal(DailyStepStatus.Done, s.Status));
         Assert.Contains("月營收 3 檔", result.Steps[^1].Summary);
         Assert.Equal((1, 1), (oil.Calls, finMind.Calls));

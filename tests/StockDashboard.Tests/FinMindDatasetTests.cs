@@ -286,7 +286,7 @@ public class FinMindDatasetTests : IDisposable
 
         var result = await service.SyncAsync(new[] { "2330" }, false, null, default);
         Assert.Equal(3, result.RowsWritten);
-        Assert.Contains("start_date=2010-01-01", handler.Requests[0].ToString());
+        Assert.Contains($"start_date={Now.Date.AddYears(-5):yyyy-MM-dd}", handler.Requests[0].ToString());   // 只抓近 5 年
 
         var later = new HoldingLevelSyncService(Client(handler), repo, log, 0, () => Now.AddDays(8));
         await later.SyncAsync(new[] { "2330" }, false, null, default);

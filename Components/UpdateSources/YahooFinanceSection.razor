@@ -68,6 +68,29 @@
         </div>
 
         <div class="card-box card-wide">
+            <h3 class="card-title">🏦 櫃買指數（OTC）與美元兌台幣（USDTWD）</h3>
+            <div class="api-url"><code>query1.finance.yahoo.com/v8/finance/chart/%5ETWOII、TWD%3DX?interval=1d</code></div>
+            <p class="description">
+                各一次請求取回 <b>2020 年起</b>的日線，之後每次只補最近 30 天，存入 <code class="code-tag">MarketIndexDaily</code>（代號 <code class="code-tag">OTC</code>、<code class="code-tag">USDTWD</code>），
+                供技術圖表「給 LLM 分析」的大環境欄位（櫃買漲跌%、美元兌台幣）使用。
+            </p>
+
+            <div class="list-sync-row">
+                <span class="description list-summary">
+                    <span>櫃買：@(Summary(OtcSummary))　匯率：@(Summary(UsdTwdSummary))</span>
+                </span>
+                <button @onclick="SyncMacro" class="action-btn" disabled="@IsSyncingMacro">🔄 同步櫃買與匯率</button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(MacroStatusMessage))
+            {
+                <div class="status-box @(MacroIsError ? "error" : "success")">
+                    @MacroStatusMessage
+                </div>
+            }
+        </div>
+
+        <div class="card-box card-wide">
             <h3 class="card-title">🛢️ Brent 原油期貨（BZ=F）</h3>
             <div class="api-url"><code>query1.finance.yahoo.com/v8/finance/chart/BZ%3DF?interval=1d</code></div>
             <p class="description">

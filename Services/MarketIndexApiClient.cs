@@ -21,6 +21,10 @@ namespace StockDashboard.Services
         public const string SoxSymbol = "^SOX";       // 費城半導體指數：Yahoo 代號
         public const string TwiiCode = "TWII";        // 台灣加權股價指數：資料庫代號
         public const string TwiiSymbol = "^TWII";     // 台灣加權股價指數：Yahoo 代號
+        public const string OtcCode = "OTC";          // 櫃買指數：資料庫代號
+        public const string OtcSymbol = "^TWOII";     // 櫃買指數：Yahoo 代號
+        public const string UsdTwdCode = "USDTWD";    // 美元兌新台幣：資料庫代號 (Close = 1 美元兌多少台幣)
+        public const string UsdTwdSymbol = "TWD=X";   // 美元兌新台幣：Yahoo 代號
 
         private readonly HttpClient _http;
         private readonly string _chartUrl;

@@ -20,7 +20,9 @@ namespace StockDashboard.Services
         public override string Dataset => DatasetName;
         public override string Label => "股權分散表";
         public override int FreshDays => 7;
-        protected override DateTime EarliestDate => new(2010, 1, 1);
+        // 使用者決定只抓近 5 年 (全市場十幾年的資料量太大)；起點隨今天往後移，已存的舊資料不刪
+        public const int HistoryYears = 5;
+        protected override DateTime EarliestDate => Now.Date.AddYears(-HistoryYears);
         protected override int OverlapDays => 14;
 
         protected override async Task<int> FetchAndSaveAsync(string stockId, DateTime from, DateTime to, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using StockDashboard.Models.Entities;
+using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services.LlmExport;
 using Xunit;
 
@@ -93,6 +94,54 @@ namespace StockDashboard.Tests
             var text = LlmDataBuilder.Build(input)!;
             Assert.Contains("2609,300", text);
             Assert.DoesNotContain("2610,", text);
+        }
+
+        [Fact]
+        public void MacroColumns_OnlyWhenDataExists_AndAlignedWithHeader()
+        {
+            var plain = LlmDataBuilder.Build(Sample())!;
+            Assert.DoesNotContain(",otc", plain); Assert.DoesNotContain(",ffn", plain); Assert.DoesNotContain(",fx", plain); Assert.DoesNotContain("產業:", plain);
+
+            var input = Sample();
+            input.IndustryName = "半導體業";
+            foreach (var p in input.Prices.ToList())
+                foreach (var id in new[] { "A", "B", "C" })
+                    input.IndustryPrices.Add(new StockDailyPriceEntity { StockId = id, TradeDate = p.TradeDate, ClosePrice = p.ClosePrice });
+            for (int i = 0; i < 80; i++)
+            {
+                string d = input.Prices[i].TradeDate;
+                input.Otc.Add(new MarketIndexEntity { Code = "OTC", TradeDate = d, Close = 200 + i });
+                input.UsdTwd.Add(new MarketIndexEntity { Code = "USDTWD", TradeDate = d, Close = 31.5 });
+                input.MarketForeign.Add(new MarketForeignNet(d, 12.6, 900));
+            }
+            var text = LlmDataBuilder.Build(input)!;
+            Assert.Contains("產業:半導體業", text.Split('\n')[0]);
+            var lines = text.Split('\n');
+            int header = Array.FindIndex(lines, l => l.StartsWith("d,o,h,l,c,"));
+            Assert.EndsWith(",otc,ind,ffn,fx", lines[header]);
+            Assert.Equal(lines[header].Split(',').Length, lines[header + 1].Split(',').Length);
+            Assert.EndsWith(",31.5", lines[header + 1]);
+            Assert.Contains("13,31.5", lines[header + 1]);            // ffn 12.6 → 13
+            Assert.Contains("全市場外資(億元):5日63 20日252", text);
+        }
+
+        [Fact]
+        public void IndustryChange_AveragesAndSkipsOutliers()
+        {
+            var dates = new List<string> { "2026-12-01", "2026-12-02", "2026-12-03" };
+            StockDailyPriceEntity P(string id, string d, double c) => new() { StockId = id, TradeDate = d, ClosePrice = c };
+            var rows = new List<StockDailyPriceEntity>
+            {
+                P("A", dates[0], 100), P("A", dates[1], 102), P("A", dates[2], 102),
+                P("B", dates[0], 100), P("B", dates[1], 104), P("B", dates[2], 104),
+                P("C", dates[0], 100), P("C", dates[1], 100), P("C", dates[2], 99),
+                P("X", dates[0], 100), P("X", dates[1], 50),                      // 除權息式的 -50% 不計入
+            };
+            var r = LlmDataBuilder.IndustryChange(rows, dates, out int count);
+            Assert.Equal(4, count);
+            Assert.Equal(2.0, r["2026-12-02"], 6);            // (2+4+0)/3
+            Assert.Equal(-1.0 / 3, r["2026-12-03"], 6);       // (0+0-1)/3；X 沒有 12-03 不計
+            Assert.False(LlmDataBuilder.IndustryChange(rows.Where(x => x.StockId != "C").ToList(), dates, out _).ContainsKey("2026-12-02"));   // 少於 3 檔不算
         }
 
         [Fact]

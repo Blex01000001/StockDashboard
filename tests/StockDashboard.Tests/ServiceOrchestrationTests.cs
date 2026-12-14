@@ -48,6 +48,7 @@ internal static class FakeRepos
 
     public sealed class Inst(bool fail = false) : IInstitutionalRepository
     {
+        public Task<List<MarketForeignNet>> GetMarketForeignNetAsync(string fromDate, string toDate, int minStocks) => Task.FromResult(new List<MarketForeignNet>());
         public Task<IEnumerable<InstitutionalDailyEntity>> GetByStockAsync(string stockId) =>
             fail ? throw new InvalidOperationException("no such table")
                  : Task.FromResult<IEnumerable<InstitutionalDailyEntity>>(new[] { new InstitutionalDailyEntity { StockId = stockId, TradeDate = "2026-01-12", TotalNet = 7 } });

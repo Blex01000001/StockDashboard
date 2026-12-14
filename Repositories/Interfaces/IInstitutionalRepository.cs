@@ -2,6 +2,9 @@ using StockDashboard.Models.Entities;
 
 namespace StockDashboard.Repositories.Interfaces
 {
+    /// <summary>某一天全市場外資買賣超金額 (億元)、參與加總的股票檔數</summary>
+    public record MarketForeignNet(string TradeDate, double Amount, int Stocks);
+
     public interface IInstitutionalRepository
     {
         // 寫入 T86 買賣超欄位 (不影響持股欄位)，回傳寫入筆數
@@ -24,6 +27,10 @@ namespace StockDashboard.Repositories.Interfaces
 
         // 單檔股票全部三大法人資料 (由舊到新)
         Task<IEnumerable<InstitutionalDailyEntity>> GetByStockAsync(string stockId);
+
+        // 全市場外資買賣超金額 (億元，約)：每檔 (外陸資＋外資自營商買賣超股數) × 當日收盤價，加總；
+        // 只回傳「有外資買賣超且當日有收盤價」的檔數 ≥ minStocks 的日期 (只同步了幾檔時加總沒有意義)，由舊到新
+        Task<List<MarketForeignNet>> GetMarketForeignNetAsync(string fromDate, string toDate, int minStocks);
 
         // 已有資料的日期範圍與天數 (資料更新頁顯示)
         Task<(string? FirstDate, string? LastDate, int Days)> GetSummaryAsync();

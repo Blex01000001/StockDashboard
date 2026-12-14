@@ -8,7 +8,7 @@ using StockDashboard.Services;
 
 namespace StockDashboard.Components.UpdateSources
 {
-    /// <summary>Yahoo Finance 來源的同步卡片：費半 (SOX)、加權指數 (TWII)、Brent 期貨 (BZ=F)</summary>
+    /// <summary>Yahoo Finance 來源的同步卡片：費半 (SOX)、加權指數 (TWII)、櫃買指數 (OTC)、美元兌台幣 (USDTWD)、Brent 期貨 (BZ=F)</summary>
     public partial class YahooFinanceSection : ComponentBase
     {
         [Inject] private IMarketIndexSyncService MarketIndexSync { get; set; } = default!;
@@ -26,6 +26,15 @@ namespace StockDashboard.Components.UpdateSources
         public string SoxStatusMessage { get; set; } = string.Empty;
         public bool SoxIsError { get; set; } = false;
 
+        public (string? FirstDate, string? LastDate, int Days)? OtcSummary { get; set; }
+        public (string? FirstDate, string? LastDate, int Days)? UsdTwdSummary { get; set; }
+        public bool IsSyncingMacro { get; set; } = false;
+        public string MacroStatusMessage { get; set; } = string.Empty;
+        public bool MacroIsError { get; set; } = false;
+
+        private static string Summary((string? FirstDate, string? LastDate, int Days)? s) =>
+            s is { Days: > 0 } ? $"{s.Value.Days} 天（{s.Value.FirstDate} ~ {s.Value.LastDate}）" : "尚未同步";
+
         public (string? FirstDate, string? LastDate, int Days)? TwiiSummary { get; set; }
         public bool IsSyncingTwii { get; set; } = false;
         public string TwiiStatusMessage { get; set; } = string.Empty;
@@ -35,6 +44,7 @@ namespace StockDashboard.Components.UpdateSources
         {
             await LoadSoxSummaryAsync();
             await LoadTwiiSummaryAsync();
+            await LoadMacroSummaryAsync();
             await LoadYahooOilSummaryAsync();
         }
 
@@ -43,6 +53,14 @@ namespace StockDashboard.Components.UpdateSources
         {
             try { SoxSummary = await MarketIndexRepository.GetSummaryAsync(MarketIndexApiClient.SoxCode); }
             catch (Exception) { SoxSummary = null; }
+        }
+
+        private async Task LoadMacroSummaryAsync()
+        {
+            try { OtcSummary = await MarketIndexRepository.GetSummaryAsync(MarketIndexApiClient.OtcCode); }
+            catch (Exception) { OtcSummary = null; }
+            try { UsdTwdSummary = await MarketIndexRepository.GetSummaryAsync(MarketIndexApiClient.UsdTwdCode); }
+            catch (Exception) { UsdTwdSummary = null; }
         }
 
         private async Task LoadTwiiSummaryAsync()
@@ -108,6 +126,28 @@ namespace StockDashboard.Components.UpdateSources
             finally
             {
                 IsSyncingTwii = false;
+            }
+        }
+
+        /// <summary>下載櫃買指數與美元兌台幣日線 (各一次請求；第一個出錯就不再請求第二個)</summary>
+        public async Task SyncMacro()
+        {
+            if (IsSyncingMacro) return;
+            IsSyncingMacro = true;
+            MacroStatusMessage = "下載中...";
+            MacroIsError = false;
+            try
+            {
+                var otc = await MarketIndexSync.SyncOtcAsync(CancellationToken.None);
+                var fx = otc.Error == null ? await MarketIndexSync.SyncUsdTwdAsync(CancellationToken.None) : null;
+                await LoadMacroSummaryAsync();
+                if (otc.Error != null) { MacroStatusMessage = $"櫃買指數同步失敗：{otc.Error}"; MacroIsError = true; }
+                else if (fx!.Error != null) { MacroStatusMessage = $"櫃買指數已寫入 {otc.RowsWritten} 筆；美元兌台幣同步失敗：{fx.Error}"; MacroIsError = true; }
+                else MacroStatusMessage = $"同步完成：櫃買指數 {otc.RowsWritten} 筆、美元兌台幣 {fx.RowsWritten} 筆。";
+            }
+            finally
+            {
+                IsSyncingMacro = false;
             }
         }
 
