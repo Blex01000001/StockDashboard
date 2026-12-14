@@ -85,5 +85,27 @@ namespace StockDashboard.Repositories.Implements
             await connection.ExecuteAsync("DELETE FROM LlmConversation WHERE Id = @id", new { id }, tx);
             tx.Commit();
         }
+
+        public async Task<IReadOnlyDictionary<string, string>> GetPromptOverridesAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return (await connection.QueryAsync<(string TemplateKey, string Body)>("SELECT TemplateKey, Body FROM LlmPromptOverride"))
+                .ToDictionary(r => r.TemplateKey, r => r.Body);
+        }
+
+        public async Task SavePromptOverrideAsync(string templateKey, string body)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.ExecuteAsync(@"
+                INSERT INTO LlmPromptOverride (TemplateKey, Body, UpdatedAt) VALUES (@templateKey, @body, @now)
+                ON CONFLICT(TemplateKey) DO UPDATE SET Body = excluded.Body, UpdatedAt = excluded.UpdatedAt",
+                new { templateKey, body, now = Now });
+        }
+
+        public async Task DeletePromptOverrideAsync(string templateKey)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.ExecuteAsync("DELETE FROM LlmPromptOverride WHERE TemplateKey = @templateKey", new { templateKey });
+        }
     }
 }

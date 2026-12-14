@@ -12,5 +12,10 @@ namespace StockDashboard.Repositories.Interfaces
         Task<long> AddMessageAsync(LlmMessageEntity message);
         Task<IReadOnlyList<LlmMessageEntity>> GetMessagesAsync(long conversationId);
         Task DeleteConversationAsync(long id);
+        /// <summary>使用者修改過的提示詞 (範本代號 → 內容)</summary>
+        Task<IReadOnlyDictionary<string, string>> GetPromptOverridesAsync();
+        Task SavePromptOverrideAsync(string templateKey, string body);
+        /// <summary>刪除修改 = 恢復預設提示詞</summary>
+        Task DeletePromptOverrideAsync(string templateKey);
     }
 }

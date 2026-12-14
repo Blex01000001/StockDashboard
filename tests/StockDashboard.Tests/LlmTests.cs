@@ -324,6 +324,30 @@ public class LlmChatRepositoryTests : IDisposable
     }
 }
 
+public class LlmPromptOverrideTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    [Fact]
+    public async Task 提示詞修改依範本儲存_覆蓋_刪除就恢復預設()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var repo = new LlmChatRepository(_db.Configuration);
+        Assert.Empty(await repo.GetPromptOverridesAsync());
+
+        await repo.SavePromptOverrideAsync("overall", "第一版");
+        await repo.SavePromptOverrideAsync("overall", "第二版");
+        await repo.SavePromptOverrideAsync("chip", "籌碼");
+        var all = await repo.GetPromptOverridesAsync();
+        Assert.Equal("第二版", all["overall"]);
+        Assert.Equal(2, all.Count);
+
+        await repo.DeletePromptOverrideAsync("overall");
+        Assert.False((await repo.GetPromptOverridesAsync()).ContainsKey("overall"));
+    }
+}
+
 public class LlmChatStateTests : IDisposable
 {
     private readonly TempSqliteDb _db = new();
@@ -384,6 +408,17 @@ public class LlmChatStateTests : IDisposable
         Assert.Equal(LlmPrompts.SystemPrompt, p.Requests[0].SystemPrompt);
         Assert.NotNull(s.Conversation);
         Assert.Equal(2, (await new LlmChatRepository(_db.Configuration).GetMessagesAsync(s.Conversation!.Id)).Count);
+    }
+
+    [Fact]
+    public async Task 使用者改過提示詞_送出的是改過的內容_也不會命中舊快取()
+    {
+        var (s, p, _) = await MakeAsync();
+        await s.StartReportAsync(Req());
+        await s.StartReportAsync(Req() with { PromptBody = "只看籌碼，用一句話回答 {DATE}" });
+        Assert.Equal(2, p.Requests.Count);
+        Assert.Contains("只看籌碼，用一句話回答", p.Requests[1].Messages[0].Content);
+        Assert.Contains("DATA-ROWS", p.Requests[1].Messages[0].Content);
     }
 
     [Fact]

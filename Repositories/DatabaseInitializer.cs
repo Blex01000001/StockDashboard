@@ -245,6 +245,13 @@ namespace StockDashboard.Repositories
             );
             CREATE INDEX IF NOT EXISTS IX_LlmMessage_ConversationId ON LlmMessage (ConversationId);
 
+            -- 使用者修改過的 LLM 提示詞 (每個範本一筆；刪除 = 恢復預設)
+            CREATE TABLE IF NOT EXISTS LlmPromptOverride (
+                TemplateKey TEXT NOT NULL PRIMARY KEY,
+                Body        TEXT NOT NULL,
+                UpdatedAt   TEXT NOT NULL             -- yyyy-MM-dd HH:mm:ss
+            );
+
             -- 預設資料 (種子) 的套用紀錄：每一批只寫入一次，使用者刪掉後不會被補回來
             CREATE TABLE IF NOT EXISTS AppSeedLog (
                 SeedName  TEXT NOT NULL PRIMARY KEY,
