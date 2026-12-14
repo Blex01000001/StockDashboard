@@ -6,7 +6,7 @@
 <div class="llm-panel">
     <span class="llm-title">給 LLM 分析</span>
     <label>範圍
-        <select @bind="Custom">
+        <select @bind="Custom" @bind:after="RefreshEstimateAsync">
             <option value="false">近 N 天</option>
             <option value="true">自訂起訖日</option>
         </select>
@@ -14,7 +14,7 @@
     @if (!Custom)
     {
         <label>天數
-            <select @bind="Days">
+            <select @bind="Days" @bind:after="RefreshEstimateAsync">
                 @foreach (var d in LlmDataBuilder.DaysOptions)
                 {
                     <option value="@d">@d 天</option>
@@ -22,20 +22,20 @@
             </select>
         </label>
         <label title="資料到哪一天為止；空白 = 最新一天 (想問歷史上某天的事就設成該日之後)">截止日
-            <input type="date" @bind="EndDate" />
+            <input type="date" @bind="EndDate" @bind:after="RefreshEstimateAsync" />
         </label>
     }
     else
     {
         <label title="區間第一天；均線、RSI 等指標會自動往前取暖機資料，不用自己留空間">起日
-            <input type="date" @bind="StartDate" />
+            <input type="date" @bind="StartDate" @bind:after="RefreshEstimateAsync" />
         </label>
         <label title="區間最後一天；空白 = 最新一天">迄日
-            <input type="date" @bind="EndDate" />
+            <input type="date" @bind="EndDate" @bind:after="RefreshEstimateAsync" />
         </label>
     }
     <label>提示詞
-        <select @bind="TemplateKey">
+        <select @bind="TemplateKey" @bind:after="RefreshEstimateAsync">
             @foreach (var t in LlmPromptTemplates.All)
             {
                 <option value="@t.Key">@t.Label</option>
@@ -45,11 +45,20 @@
     @if (Template.NeedsDate)
     {
         <label title="要問的那一天；空白 = 區間內漲跌幅最大的一天">問哪一天
-            <input type="date" @bind="TargetDate" />
+            <input type="date" @bind="TargetDate" @bind:after="RefreshEstimateAsync" />
         </label>
     }
     <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(false)">複製資料</button>
     <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(true)">複製資料＋提示詞</button>
+    @if (DataTokens != null)
+    {
+        <span class="llm-tokens llm-tokens-@TokenEstimator.Level(DataTokens.Value)" title="粗估值，誤差約 ±20%">資料約 @DataTokens.Value.ToString("N0") tokens</span>
+        <span class="llm-tokens llm-tokens-@TokenEstimator.Level(PromptTokens ?? 0)" title="粗估值，誤差約 ±20%">資料＋提示詞約 @((PromptTokens ?? 0).ToString("N0")) tokens</span>
+        @if ((PromptTokens ?? 0) > TokenEstimator.RedFrom)
+        {
+            <span class="llm-tokens llm-tokens-high">資料量大，可能吃比較多額度，建議縮短天數</span>
+        }
+    }
     <span class="llm-sep"></span>
     @if (Chat.Providers.Count > 1)
     {

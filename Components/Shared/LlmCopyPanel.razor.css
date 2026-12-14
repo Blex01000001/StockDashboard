@@ -15,3 +15,6 @@
 .llm-fallback { width: 100%; font-family: monospace; font-size: 11px; }
 .llm-sep { width: 1px; align-self: stretch; background: var(--border-color); }
 .llm-ai { font-weight: 600; }
+.llm-tokens-ok { color: #2e7d32; }
+.llm-tokens-warn { color: #f9a825; }
+.llm-tokens-high { color: #ef5350; font-weight: 600; }
