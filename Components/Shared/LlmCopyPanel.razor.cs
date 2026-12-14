@@ -21,6 +21,38 @@ namespace StockDashboard.Components.Shared
         private string? Message { get; set; }
         private string? Fallback { get; set; }
 
+        private int? DataTokens { get; set; }
+        private int? PromptTokens { get; set; }
+        private int _estimateSeq;
+        private string? _estimateStockId;
+
+        protected override async Task OnParametersSetAsync()
+        {
+            // 代號改變時重算；其他選項由 @bind:after 觸發
+            if (_estimateStockId != StockId) await RefreshEstimateAsync();
+        }
+
+        // 即時估算 token：實際組出文字再粗估 (資料在伺服器端，所以和按複製時的內容一致)；失敗就不顯示，不影響複製
+        private async Task RefreshEstimateAsync()
+        {
+            _estimateStockId = StockId;
+            var seq = ++_estimateSeq;
+            if (string.IsNullOrWhiteSpace(StockId) || (Custom && StartDate == null || Custom && StartDate > EndDate && EndDate != null))
+            { DataTokens = PromptTokens = null; return; }
+            try
+            {
+                var data = await Export.BuildAsync(StockId.Trim(), Days, EndDate?.ToString("yyyy-MM-dd"), Custom ? StartDate?.ToString("yyyy-MM-dd") : null);
+                if (seq != _estimateSeq) return;   // 已有更新的選項，丟掉舊結果
+                if (data == null) { DataTokens = PromptTokens = null; return; }
+                DataTokens = TokenEstimator.Estimate(data);
+                PromptTokens = TokenEstimator.Estimate(LlmPromptTemplates.Compose(Template, data, TargetDate?.ToString("yyyy-MM-dd") ?? "資料中漲跌幅最大的那一天"));
+            }
+            catch (Exception)
+            {
+                if (seq == _estimateSeq) DataTokens = PromptTokens = null;
+            }
+        }
+
         private async Task CopyAsync(bool withPrompt)
         {
             if (string.IsNullOrWhiteSpace(StockId)) { Message = "請先輸入股票代號"; return; }
@@ -38,7 +70,7 @@ namespace StockDashboard.Components.Shared
                 try
                 {
                     await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
-                    Message = $"已複製 (約 {text.Length:N0} 字)" + (Custom && data.Split('\n')[0].Contains("共" + LlmDataBuilder.MaxCustomRows + "個") ? $"；區間超過 {LlmDataBuilder.MaxCustomRows} 個交易日，只保留最近的" : "");
+                    Message = $"已複製 (約 {TokenEstimator.Estimate(text):N0} tokens)" + (Custom && data.Split('\n')[0].Contains("共" + LlmDataBuilder.MaxCustomRows + "個") ? $"；區間超過 {LlmDataBuilder.MaxCustomRows} 個交易日，只保留最近的" : "");
                 }
                 catch (Exception)
                 {
