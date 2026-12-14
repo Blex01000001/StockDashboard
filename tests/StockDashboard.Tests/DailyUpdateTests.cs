@@ -45,6 +45,8 @@ public sealed class DailyUpdateServiceTests : IDisposable
         public List<string> Calls { get; } = new();
         public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken ct) { Calls.Add("TWII"); return Task.FromResult(Twii); }
         public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken ct) { Calls.Add("SOX"); return Task.FromResult(Sox); }
+        public Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken ct) { Calls.Add("OTC"); return Task.FromResult(new MarketIndexSyncResult()); }
+        public Task<MarketIndexSyncResult> SyncUsdTwdAsync(CancellationToken ct) { Calls.Add("USDTWD"); return Task.FromResult(new MarketIndexSyncResult()); }
     }
 
     private (DailyUpdateService Service, FakeMarket Market, FakeInstitutional Inst, FakeIndex Index) Build()
@@ -65,12 +67,12 @@ public sealed class DailyUpdateServiceTests : IDisposable
 
         var result = await service.RunAsync(null, CancellationToken.None);
 
-        Assert.Equal(new[] { "全市場日線", "三大法人", "加權指數", "費半" }, result.Steps.Select(s => s.Name));
+        Assert.Equal(new[] { "全市場日線", "三大法人", "加權指數", "費半", "櫃買指數", "美元兌台幣" }, result.Steps.Select(s => s.Name));
         Assert.All(result.Steps, s => Assert.Equal(DailyStepStatus.Done, s.Status));
         Assert.False(result.HasError);
         Assert.False(result.Cancelled);
         Assert.Equal((1, 1), (market.Calls, inst.Calls));
-        Assert.Equal(new[] { "TWII", "SOX" }, index.Calls);
+        Assert.Equal(new[] { "TWII", "SOX", "OTC", "USDTWD" }, index.Calls);
         Assert.Contains("寫入 2500 筆", result.Steps[0].Summary);
         Assert.Contains("寫入 1700 筆", result.Steps[2].Summary);
     }
@@ -119,10 +121,10 @@ public sealed class DailyUpdateServiceTests : IDisposable
 
         var result = await service.RunAsync(null, CancellationToken.None);
 
-        Assert.Equal(new[] { DailyStepStatus.Failed, DailyStepStatus.Skipped, DailyStepStatus.Done, DailyStepStatus.Done }, result.Steps.Select(s => s.Status));
+        Assert.Equal(new[] { DailyStepStatus.Failed, DailyStepStatus.Skipped, DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Done }, result.Steps.Select(s => s.Status));
         Assert.Contains("403", result.Steps[0].Summary);
         Assert.Equal(0, inst.Calls);                      // 同一個來源出錯：不再請求證交所
-        Assert.Equal(new[] { "TWII", "SOX" }, index.Calls);
+        Assert.Equal(new[] { "TWII", "SOX", "OTC", "USDTWD" }, index.Calls);
         Assert.True(result.HasError);
     }
 
@@ -135,7 +137,7 @@ public sealed class DailyUpdateServiceTests : IDisposable
 
         var result = await service.RunAsync(null, CancellationToken.None);
 
-        Assert.Equal(new[] { DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Failed, DailyStepStatus.Skipped }, result.Steps.Select(s => s.Status));
+        Assert.Equal(new[] { DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Failed, DailyStepStatus.Skipped, DailyStepStatus.Skipped, DailyStepStatus.Skipped }, result.Steps.Select(s => s.Status));
         Assert.Equal(new[] { "TWII" }, index.Calls);       // 費半沒有再請求
     }
 
@@ -163,7 +165,7 @@ public sealed class DailyUpdateServiceTests : IDisposable
         var result = await service.RunAsync(null, CancellationToken.None);
 
         Assert.True(result.Cancelled);
-        Assert.Equal(new[] { DailyStepStatus.Cancelled, DailyStepStatus.Skipped, DailyStepStatus.Skipped, DailyStepStatus.Skipped }, result.Steps.Select(s => s.Status));
+        Assert.Equal(new[] { DailyStepStatus.Cancelled, DailyStepStatus.Skipped, DailyStepStatus.Skipped, DailyStepStatus.Skipped, DailyStepStatus.Skipped, DailyStepStatus.Skipped }, result.Steps.Select(s => s.Status));
         Assert.Equal(0, inst.Calls);
         Assert.Empty(index.Calls);
     }
@@ -355,6 +357,8 @@ public sealed class DailyUpdateOtcStepTests : IDisposable
     {
         public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
         public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
+        public Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
+        public Task<MarketIndexSyncResult> SyncUsdTwdAsync(CancellationToken ct) => Task.FromResult(new MarketIndexSyncResult());
     }
 
     private async Task<DailyUpdateResult> RunAsync(FakeOtc otc)

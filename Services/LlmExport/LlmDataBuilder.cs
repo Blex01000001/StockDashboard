@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using StockDashboard.Models.Entities;
+using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services.Patterns;
 
 namespace StockDashboard.Services.LlmExport
@@ -18,6 +19,11 @@ namespace StockDashboard.Services.LlmExport
         public List<StockHoldingLevelEntity> HoldingLevels { get; set; } = new();
         public List<MarketIndexEntity> Twii { get; set; } = new();
         public List<MarketIndexEntity> Sox { get; set; } = new();
+        public List<MarketIndexEntity> Otc { get; set; } = new();       // 櫃買指數
+        public List<MarketIndexEntity> UsdTwd { get; set; } = new();    // 美元兌新台幣 (Close = 1 美元兌幾元)
+        public List<MarketForeignNet> MarketForeign { get; set; } = new();   // 全市場外資買賣超 (億元)
+        public string? IndustryName { get; set; }                              // 這檔股票的產業別名稱 (StockList 沒有這檔時為 null)
+        public List<StockDailyPriceEntity> IndustryPrices { get; set; } = new();   // 同產業全部股票的日線 (算等權漲跌用)
         public List<StockDividendEntity> Dividends { get; set; } = new();
         public List<StockMonthRevenueEntity> Revenue { get; set; } = new();
         public List<StockIncomeEntity> Income { get; set; } = new();
@@ -55,6 +61,15 @@ namespace StockDashboard.Services.LlmExport
             var twiiChg = ChangePct(twii);
             var sox = input.Sox.OrderBy(x => x.TradeDate, StringComparer.Ordinal).ToList();
             var soxChg = ChangePct(sox);
+            var otcChg = ChangePct(input.Otc.OrderBy(x => x.TradeDate, StringComparer.Ordinal).ToList());
+            var fx = input.UsdTwd.GroupBy(x => x.TradeDate, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last().Close, StringComparer.Ordinal);
+            var ffn = input.MarketForeign.ToDictionary(x => x.TradeDate, x => x.Amount, StringComparer.Ordinal);
+            var indChg = IndustryChange(input.IndustryPrices, prices.Select(p => p.TradeDate).ToList(), out int indStocks);
+            // 這幾組大環境資料只有真的有值才輸出欄位 (沒同步的資料不佔 token)
+            int startIdx = Math.Max(0, n - Math.Max(1, input.Days));
+            var windowDates = prices.Skip(startIdx).Select(p => p.TradeDate).ToList();
+            bool hasOtc = windowDates.Any(otcChg.ContainsKey), hasFx = windowDates.Any(fx.ContainsKey);
+            bool hasInd = windowDates.Any(indChg.ContainsKey), hasFfn = windowDates.Any(ffn.ContainsKey);
             var inst = input.Institutional.ToDictionary(x => x.TradeDate, x => x, StringComparer.Ordinal);
             var margin = input.Margin.ToDictionary(x => x.TradeDate, x => x, StringComparer.Ordinal);
 
@@ -72,10 +87,15 @@ namespace StockDashboard.Services.LlmExport
             string first = prices[start].TradeDate, last = prices[n - 1].TradeDate;
             sb.Append('#').Append(input.StockId);
             if (!string.IsNullOrWhiteSpace(input.StockName)) sb.Append(' ').Append(input.StockName);
+            if (!string.IsNullOrWhiteSpace(input.IndustryName)) sb.Append(" 產業:").Append(input.IndustryName);
             sb.Append(' ').Append(first.Replace('-', '/')).Append('~').Append(last.Substring(5).Replace('-', '/')).Append(" 共").Append(n - start).AppendLine("個交易日 日期=MMdd 空白=無資料");
-            sb.AppendLine("代號:o開h高l低c收 chg漲跌% vol量(張) ma均線 bias20/60=收盤對均線乖離% vr=量比(當日量÷前20日均量) rs=相對加權強弱(個股漲跌%-加權漲跌%) amp振幅% gap跳空% rsi=RSI14 k/d=KD fi外資 it投信 dl自營=買賣超(張) mg融資餘額(張) sh融券餘額(張) sr券資比% fh外資持股% ix加權收盤 ixc加權漲跌% sox費半漲跌%(美股同日曆日)");
+            sb.AppendLine("代號:o開h高l低c收 chg漲跌% vol量(張) ma均線 bias20/60=收盤對均線乖離% vr=量比(當日量÷前20日均量) rs=相對加權強弱(個股漲跌%-加權漲跌%) amp振幅% gap跳空% rsi=RSI14 k/d=KD fi外資 it投信 dl自營=買賣超(張) mg融資餘額(張) sh融券餘額(張) sr券資比% fh外資持股% ix加權收盤 ixc加權漲跌% sox費半漲跌%(美股同日曆日)"
+                + (hasOtc ? " otc櫃買漲跌%" : "")
+                + (hasInd ? $" ind同產業等權平均漲跌%({indStocks}檔,StockList同產業、已排除單日漲跌逾10.5%的除權息或異常)" : "")
+                + (hasFfn ? " ffn全市場上市外資買賣超(億元,約=Σ股數×收盤價)" : "")
+                + (hasFx ? " fx美元兌台幣" : ""));
             bool with120 = input.Days >= 120;
-            sb.Append("d,o,h,l,c,chg,vol,ma5,ma20,ma60,").Append(with120 ? "ma120," : "").AppendLine("bias20,bias60,vr,rs,amp,gap,rsi,k,d,fi,it,dl,mg,sh,sr,fh,ix,ixc,sox");
+            sb.Append("d,o,h,l,c,chg,vol,ma5,ma20,ma60,").Append(with120 ? "ma120," : "").AppendLine("bias20,bias60,vr,rs,amp,gap,rsi,k,d,fi,it,dl,mg,sh,sr,fh,ix,ixc,sox" + (hasOtc ? ",otc" : "") + (hasInd ? ",ind" : "") + (hasFfn ? ",ffn" : "") + (hasFx ? ",fx" : ""));
 
             var twiiClose = twii.ToDictionary(x => x.TradeDate, x => x.Close, StringComparer.Ordinal);
             for (int i = start; i < n; i++)
@@ -96,10 +116,15 @@ namespace StockDashboard.Services.LlmExport
                 cols.Add(Raw(mg?.MarginBalance)); cols.Add(Raw(mg?.ShortBalance)); cols.Add(F(sr, 1)); cols.Add(F(ins?.ForeignHoldingPct, 1));
                 cols.Add(twiiClose.TryGetValue(d, out var ixc) ? F(ixc, 0) : ""); cols.Add(twiiChg.TryGetValue(d, out var tcg) ? F(tcg, 2) : "");
                 cols.Add(soxChg.TryGetValue(d, out var scg) ? F(scg, 2) : "");
+                if (hasOtc) cols.Add(otcChg.TryGetValue(d, out var oc) ? F(oc, 2) : "");
+                if (hasInd) cols.Add(indChg.TryGetValue(d, out var ic) ? F(ic, 2) : "");
+                if (hasFfn) cols.Add(ffn.TryGetValue(d, out var fv) ? F(fv, 0) : "");
+                if (hasFx) cols.Add(fx.TryGetValue(d, out var xv) ? F(xv, 3) : "");
                 sb.AppendLine(string.Join(",", cols));
             }
 
             AppendSummary(sb, input, prices, closes, vols, chg, margin, inst, start);
+            AppendMarketForeign(sb, ffn, prices.Select(p => p.TradeDate).ToList());
             AppendHolding(sb, input, last);
             AppendDividends(sb, input, last);
             AppendRevenue(sb, input, last);
@@ -146,6 +171,46 @@ namespace StockDashboard.Services.LlmExport
                 sb.Append(" 20日波動(日報酬標準差%)").Append(F(Math.Sqrt(rets.Sum(v => (v - m) * (v - m)) / (rets.Count - 1)), 2));
             }
             sb.AppendLine();
+        }
+
+        // ── 全市場外資：近 5／20 個交易日累計 (億元)；缺資料的日子不計，但缺太多時不輸出 ──
+        private static void AppendMarketForeign(StringBuilder sb, Dictionary<string, double> ffn, List<string> dates)
+        {
+            if (ffn.Count == 0) return;
+            double Sum(int k) => dates.Skip(Math.Max(0, dates.Count - k)).Sum(d => ffn.TryGetValue(d, out var v) ? v : 0);
+            int have5 = dates.Skip(Math.Max(0, dates.Count - 5)).Count(ffn.ContainsKey);
+            int have20 = dates.Skip(Math.Max(0, dates.Count - 20)).Count(ffn.ContainsKey);
+            if (have5 < 5) return;
+            sb.Append("全市場外資(億元):5日").Append(F(Sum(5), 0));
+            if (have20 >= 15) sb.Append(" 20日").Append(F(Sum(20), 0));
+            sb.AppendLine();
+        }
+
+        /// <summary>
+        /// 同產業等權平均漲跌%：以個股的交易日曆 (dates) 為準，每個相鄰交易日，同產業每檔股票 (兩天都有收盤價者)
+        /// 的漲跌幅取平均。單日漲跌逾 ±10.5% 的 (除權息未還原、資料缺漏造成) 不計入。
+        /// stockCount 回傳這段期間有資料的股票檔數 (最大值)。
+        /// </summary>
+        public static Dictionary<string, double> IndustryChange(List<StockDailyPriceEntity> rows, List<string> dates, out int stockCount)
+        {
+            var result = new Dictionary<string, double>(StringComparer.Ordinal);
+            stockCount = 0;
+            if (rows.Count == 0 || dates.Count < 2) return result;
+            var closes = rows.Where(r => r.ClosePrice > 0).GroupBy(r => r.StockId)
+                .ToDictionary(g => g.Key, g => g.GroupBy(r => r.TradeDate, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Last().ClosePrice!.Value, StringComparer.Ordinal));
+            stockCount = closes.Count;
+            for (int i = 1; i < dates.Count; i++)
+            {
+                var changes = new List<double>();
+                foreach (var series in closes.Values)
+                {
+                    if (!series.TryGetValue(dates[i - 1], out var prev) || !series.TryGetValue(dates[i], out var cur)) continue;
+                    double c = (cur / prev - 1) * 100;
+                    if (Math.Abs(c) <= 10.5) changes.Add(c);
+                }
+                if (changes.Count >= 3) result[dates[i]] = changes.Average();   // 太少檔 (多半是資料沒補齊) 不算
+            }
+            return result;
         }
 
         // ── 股權分散：大戶比例每週變化 ──

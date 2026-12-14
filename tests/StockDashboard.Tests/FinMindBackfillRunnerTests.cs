@@ -15,6 +15,7 @@ public class FinMindBackfillRunnerTests : IDisposable
     {
         public Task<List<IndustryOption>> GetIndustriesAsync() => Task.FromResult(new List<IndustryOption> { new("24", "半導體業", ids.Length) });
         public Task<List<string>> GetStockIdsByIndustryAsync(string industryCode) => Task.FromResult(ids.ToList());
+        public Task<string?> GetIndustryCodeAsync(string stockId) => Task.FromResult<string?>(null);
     }
 
     private sealed class FakeActionSync(bool block = false) : IStockCorporateActionSyncService

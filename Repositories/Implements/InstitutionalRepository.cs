@@ -82,6 +82,23 @@ namespace StockDashboard.Repositories.Implements
                 $"SELECT {AllColumns} FROM InstitutionalDaily WHERE StockId = @StockId ORDER BY TradeDate", new { StockId = stockId });
         }
 
+        public async Task<List<MarketForeignNet>> GetMarketForeignNetAsync(string fromDate, string toDate, int minStocks)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            var rows = await connection.QueryAsync<(string TradeDate, double Amount, long Stocks)>(@"
+                SELECT i.TradeDate AS TradeDate,
+                       SUM((IFNULL(i.ForeignNet, 0) + IFNULL(i.ForeignDealerNet, 0)) * p.ClosePrice) / 100000000.0 AS Amount,
+                       COUNT(*) AS Stocks
+                FROM InstitutionalDaily i
+                JOIN StockDailyPrice p ON p.StockId = i.StockId AND p.TradeDate = i.TradeDate
+                WHERE i.TradeDate >= @FromDate AND i.TradeDate <= @ToDate
+                  AND (i.ForeignNet IS NOT NULL OR i.ForeignDealerNet IS NOT NULL) AND p.ClosePrice > 0
+                GROUP BY i.TradeDate
+                HAVING COUNT(*) >= @MinStocks
+                ORDER BY i.TradeDate", new { FromDate = fromDate, ToDate = toDate, MinStocks = minStocks });
+            return rows.Select(r => new MarketForeignNet(r.TradeDate, r.Amount, (int)r.Stocks)).ToList();
+        }
+
         public async Task<(string? FirstDate, string? LastDate, int Days)> GetSummaryAsync()
         {
             using var connection = new SqliteConnection(_connectionString);

@@ -161,6 +161,7 @@ public class IndustryPriceSyncServiceTests : IDisposable
 
         public Task<List<string>> GetStockIdsByIndustryAsync(string industryCode) =>
             Task.FromResult(industryCode.Trim() == "24" ? ids.ToList() : new List<string>());
+        public Task<string?> GetIndustryCodeAsync(string stockId) => Task.FromResult<string?>(null);
     }
 
     private async Task<(IndustryPriceSyncService Service, FakeTwse Twse, StockPriceRepository Repo)> InitAsync(params string[] ids)

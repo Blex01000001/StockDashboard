@@ -128,6 +128,31 @@ public class InstitutionalRepositoryTests : IDisposable
     }
 }
 
+public class MarketForeignNetTests : IDisposable
+{
+    private readonly TempSqliteDb _db = new();
+    public void Dispose() => _db.Dispose();
+
+    [Fact]
+    public async Task 全市場外資買賣超_股數乘收盤價加總_檔數不足的日子不回傳()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var repo = new InstitutionalRepository(_db.Configuration);
+        var prices = new StockPriceRepository(_db.Configuration);
+        string[] ids = { "1101", "2330", "2317" };
+        await repo.UpsertTradingAsync(ids.SelectMany(id => new[] { "2026-12-01", "2026-12-02" }.Select(d => new InstitutionalDailyEntity
+            { StockId = id, TradeDate = d, ForeignNet = id == "2330" ? 1_000_000 : -500_000, ForeignDealerNet = 0 })).Where(r => r.StockId != "2317" || r.TradeDate == "2026-12-01"));
+        await prices.UpsertPricesAsync(ids.SelectMany(id => new[] { "2026-12-01", "2026-12-02" }.Select(d => new StockDailyPriceEntity { StockId = id, TradeDate = d, ClosePrice = 1000 })));
+
+        var rows = await repo.GetMarketForeignNetAsync("2026-12-01", "2026-12-02", 3);
+        var one = Assert.Single(rows);                               // 12-02 只有 2 檔，低於門檻
+        Assert.Equal("2026-12-01", one.TradeDate);
+        Assert.Equal(-0.0, one.Amount - (1_000_000 - 500_000 - 500_000) * 1000 / 1e8, 6);
+        Assert.Equal(3, one.Stocks);
+        Assert.Equal(2, (await repo.GetMarketForeignNetAsync("2026-12-01", "2026-12-02", 2)).Count);
+    }
+}
+
 public class InstitutionalSyncServiceTests : IDisposable
 {
     private readonly TempSqliteDb _db = new();

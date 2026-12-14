@@ -133,6 +133,19 @@ namespace StockDashboard.Services
                 return step;
             });
 
+            // 櫃買指數與美元兌台幣 (Yahoo)：給「給 LLM 分析」的大環境資料，與加權指數、費半同一組
+            await Step("櫃買指數", yahooFailed, "Yahoo 上一步出錯，略過 (同一個來源，請稍後再試)", () => yahooFailed = true, async report =>
+            {
+                report.Report("更新櫃買指數日線 (歷史未補齊時一次下載 2020 年起)...");
+                return ToStep("櫃買指數", await _index.SyncOtcAsync(cancellationToken));
+            });
+
+            await Step("美元兌台幣", yahooFailed, "Yahoo 上一步出錯，略過 (同一個來源，請稍後再試)", () => yahooFailed = true, async report =>
+            {
+                report.Report("更新美元兌台幣日線 (歷史未補齊時一次下載 2020 年起)...");
+                return ToStep("美元兌台幣", await _index.SyncUsdTwdAsync(cancellationToken));
+            });
+
             // Brent 原油期貨 (Yahoo BZ=F)：與加權指數、費半同一組；一次請求取回全部日線 (同日覆蓋)
             if (_oil != null)
             {
