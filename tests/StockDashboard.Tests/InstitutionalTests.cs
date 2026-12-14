@@ -106,6 +106,23 @@ public class InstitutionalRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task 統計_空表與日期不連續()
+    {
+        var repo = await InitAsync();
+        Assert.Equal(((string?)null, (string?)null, 0), await repo.GetSummaryAsync());
+
+        await repo.UpsertTradingAsync(new[]
+        {
+            new InstitutionalDailyEntity { StockId = "2330", TradeDate = "2026-01-05", TotalNet = 1 },
+            new InstitutionalDailyEntity { StockId = "2317", TradeDate = "2026-01-05", TotalNet = 1 },
+            new InstitutionalDailyEntity { StockId = "2330", TradeDate = "2026-03-02", TotalNet = 1 },
+            new InstitutionalDailyEntity { StockId = "2317", TradeDate = "2026-03-02", TotalNet = 1 },
+            new InstitutionalDailyEntity { StockId = "2330", TradeDate = "2026-03-09", TotalNet = 1 },
+        });
+        Assert.Equal(("2026-01-05", "2026-03-09", 3), await repo.GetSummaryAsync());   // 同一天多檔只算一天
+    }
+
+    [Fact]
     public async Task 同步紀錄與統計()
     {
         var repo = await InitAsync();
