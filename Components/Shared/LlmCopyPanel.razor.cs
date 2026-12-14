@@ -11,6 +11,8 @@ namespace StockDashboard.Components.Shared
         [Inject] private IJSRuntime JS { get; set; } = default!;
 
         private int Days { get; set; } = 60;
+        private bool Custom { get; set; }
+        private DateTime? StartDate { get; set; }
         private DateTime? EndDate { get; set; }
         private DateTime? TargetDate { get; set; }
         private string TemplateKey { get; set; } = LlmPromptTemplates.All[0].Key;
@@ -22,16 +24,21 @@ namespace StockDashboard.Components.Shared
         private async Task CopyAsync(bool withPrompt)
         {
             if (string.IsNullOrWhiteSpace(StockId)) { Message = "請先輸入股票代號"; return; }
+            if (Custom)
+            {
+                if (StartDate == null) { Message = "請輸入起日"; return; }
+                if (EndDate != null && StartDate > EndDate) { Message = "起日不能晚於迄日"; return; }
+            }
             Busy = true; Message = null; Fallback = null;
             try
             {
-                var data = await Export.BuildAsync(StockId.Trim(), Days, EndDate?.ToString("yyyy-MM-dd"));
+                var data = await Export.BuildAsync(StockId.Trim(), Days, EndDate?.ToString("yyyy-MM-dd"), Custom ? StartDate?.ToString("yyyy-MM-dd") : null);
                 if (data == null) { Message = "查無價量資料，請先同步日線"; return; }
                 var text = withPrompt ? LlmPromptTemplates.Compose(Template, data, TargetDate?.ToString("yyyy-MM-dd") ?? "資料中漲跌幅最大的那一天") : data;
                 try
                 {
                     await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
-                    Message = $"已複製 (約 {text.Length:N0} 字)";
+                    Message = $"已複製 (約 {text.Length:N0} 字)" + (Custom && data.Split('\n')[0].Contains("共" + LlmDataBuilder.MaxCustomRows + "個") ? $"；區間超過 {LlmDataBuilder.MaxCustomRows} 個交易日，只保留最近的" : "");
                 }
                 catch (Exception)
                 {

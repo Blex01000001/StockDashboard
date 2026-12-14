@@ -3,17 +3,35 @@
    資料格式與衍生指標見 LlmDataBuilder；複製失敗 (瀏覽器擋剪貼簿) 時改顯示文字框讓使用者手動複製。 *@
 <div class="llm-panel">
     <span class="llm-title">給 LLM 分析</span>
-    <label>天數
-        <select @bind="Days">
-            @foreach (var d in LlmDataBuilder.DaysOptions)
-            {
-                <option value="@d">@d 天</option>
-            }
+    <label>範圍
+        <select @bind="Custom">
+            <option value="false">近 N 天</option>
+            <option value="true">自訂起訖日</option>
         </select>
     </label>
-    <label title="資料到哪一天為止；空白 = 最新一天 (想問歷史上某天的事就設成該日之後)">截止日
-        <input type="date" @bind="EndDate" />
-    </label>
+    @if (!Custom)
+    {
+        <label>天數
+            <select @bind="Days">
+                @foreach (var d in LlmDataBuilder.DaysOptions)
+                {
+                    <option value="@d">@d 天</option>
+                }
+            </select>
+        </label>
+        <label title="資料到哪一天為止；空白 = 最新一天 (想問歷史上某天的事就設成該日之後)">截止日
+            <input type="date" @bind="EndDate" />
+        </label>
+    }
+    else
+    {
+        <label title="區間第一天；均線、RSI 等指標會自動往前取暖機資料，不用自己留空間">起日
+            <input type="date" @bind="StartDate" />
+        </label>
+        <label title="區間最後一天；空白 = 最新一天">迄日
+            <input type="date" @bind="EndDate" />
+        </label>
+    }
     <label>提示詞
         <select @bind="TemplateKey">
             @foreach (var t in LlmPromptTemplates.All)
