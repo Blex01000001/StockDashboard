@@ -6,8 +6,8 @@ namespace StockDashboard.Services.LlmExport
 {
     public interface ILlmExportService
     {
-        /// <summary>讀出個股資料並組成給 LLM 的文字；endDate 空白 = 最新一天；查無價量資料回傳 null</summary>
-        Task<string?> BuildAsync(string stockId, int days, string? endDate);
+        /// <summary>讀出個股資料並組成給 LLM 的文字；endDate 空白 = 最新一天；startDate 有值 = 自訂區間 (忽略 days)；查無價量資料回傳 null</summary>
+        Task<string?> BuildAsync(string stockId, int days, string? endDate, string? startDate = null);
     }
 
     public class LlmExportService : ILlmExportService
@@ -35,7 +35,7 @@ namespace StockDashboard.Services.LlmExport
             _marketIndex = marketIndex; _dividends = dividends; _revenue = revenue; _income = income; _eps = eps; _industry = industry;
         }
 
-        public async Task<string?> BuildAsync(string stockId, int days, string? endDate)
+        public async Task<string?> BuildAsync(string stockId, int days, string? endDate, string? startDate = null)
         {
             // 均線 (MA120) 與量比需要窗口之前的資料，所以價量讀全部 (一檔約幾千列，很小)
             var prices = (await _prices.GetHistoricalPricesAsync(stockId, "0000-01-01", "9999-12-31")).ToList();
@@ -48,7 +48,7 @@ namespace StockDashboard.Services.LlmExport
             // 其餘資料來源也都是附加：某張表不存在或沒資料就留空，不影響價量
             var input = new LlmExportInput
             {
-                StockId = stockId, StockName = name, Days = days, EndDate = endDate, Prices = prices,
+                StockId = stockId, StockName = name, Days = days, EndDate = endDate, StartDate = startDate, Prices = prices,
                 Institutional = await OrEmpty(() => _institutional.GetByStockAsync(stockId)),
                 Margin = await OrEmpty(() => _margin.GetByStockIdAsync(stockId)),
                 HoldingLevels = await OrEmpty(() => _holding.GetByStockIdAsync(stockId)),
@@ -64,7 +64,9 @@ namespace StockDashboard.Services.LlmExport
 
             // 大環境資料：全市場外資、同產業等權漲跌 (都由資料庫現有資料算出，不需另外同步)；失敗一律留空
             string last = string.IsNullOrEmpty(endDate) ? prices.Max(p => p.TradeDate)! : endDate;
-            string from = (DateTime.TryParse(last, out var lastDate) ? lastDate : DateTime.Today).AddDays(-ContextDays).ToString("yyyy-MM-dd");
+            var from0 = (DateTime.TryParse(last, out var lastDate) ? lastDate : DateTime.Today).AddDays(-ContextDays);
+            if (DateTime.TryParse(startDate, out var sd) && sd < from0) from0 = sd.AddDays(-30);   // 自訂區間較長時，大環境資料也要涵蓋整段
+            string from = from0.ToString("yyyy-MM-dd");
             input.MarketForeign = await OrEmpty(async () => (await _institutional.GetMarketForeignNetAsync(from, last, MinForeignStocks)).AsEnumerable());
             try
             {

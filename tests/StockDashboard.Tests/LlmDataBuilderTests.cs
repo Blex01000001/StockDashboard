@@ -24,6 +24,27 @@ namespace StockDashboard.Tests
         }
 
         [Fact]
+        public void CustomRange_UsesStartAndEnd_WithWarmupIndicators()
+        {
+            var input = Sample(days: 20, count: 80);
+            input.StartDate = "2026-09-20"; input.EndDate = "2026-10-10";   // 21 天
+            var lines = LlmDataBuilder.Build(input)!.Split('\n');
+            Assert.Contains("共21個交易日", lines[0]);
+            var rows = lines.Where(l => l.Length > 4 && char.IsDigit(l[0])).ToList();
+            Assert.Equal("0920", rows.First().Split(',')[0]);
+            Assert.Equal("1010", rows.Last().Split(',')[0]);
+            Assert.NotEqual("", rows.First().Split(',')[8]);   // 起日當天 ma20 仍有值 (取起日之前的暖機資料)
+        }
+
+        [Fact]
+        public void CustomRange_CapsAtMaxRows()
+        {
+            var input = Sample(count: 400);
+            input.StartDate = "2026-08-03";
+            Assert.Contains($"共{LlmDataBuilder.MaxCustomRows}個交易日", LlmDataBuilder.Build(input)!);
+        }
+
+        [Fact]
         public void NoPrices_ReturnsNull() => Assert.Null(LlmDataBuilder.Build(new LlmExportInput { StockId = "2330" }));
 
         [Fact]

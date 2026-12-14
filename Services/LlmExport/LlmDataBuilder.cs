@@ -13,6 +13,7 @@ namespace StockDashboard.Services.LlmExport
         public string? StockName { get; set; }
         public int Days { get; set; } = 60;
         public string? EndDate { get; set; }   // yyyy-MM-dd；null 或空 = 最新一天
+        public string? StartDate { get; set; } // yyyy-MM-dd；有值 = 自訂區間模式 (忽略 Days)，均線等暖機資料仍取起日之前的價量
         public List<StockDailyPriceEntity> Prices { get; set; } = new();
         public List<InstitutionalDailyEntity> Institutional { get; set; } = new();
         public List<StockMarginDailyEntity> Margin { get; set; } = new();
@@ -37,6 +38,18 @@ namespace StockDashboard.Services.LlmExport
     public static class LlmDataBuilder
     {
         public static readonly int[] DaysOptions = { 20, 40, 60, 120 };
+        /// <summary>自訂區間最多輸出幾個交易日 (約一年)；超過時保留最近的，避免 token 過多</summary>
+        public const int MaxCustomRows = 250;
+
+        /// <summary>輸出區間的第一列索引：自訂起日優先 (超過上限時截成最近 MaxCustomRows 列)，否則取最後 Days 列</summary>
+        private static int StartIndex(LlmExportInput input, List<StockDailyPriceEntity> prices)
+        {
+            int n = prices.Count;
+            if (string.IsNullOrEmpty(input.StartDate)) return Math.Max(0, n - Math.Max(1, input.Days));
+            int idx = prices.FindIndex(p => string.CompareOrdinal(p.TradeDate, input.StartDate) >= 0);
+            if (idx < 0) idx = n - 1;   // 起日晚於最後一筆資料：至少輸出最後一天
+            return Math.Max(idx, n - MaxCustomRows);
+        }
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>產生資料文字；沒有任何價量資料時回傳 null</summary>
@@ -66,7 +79,7 @@ namespace StockDashboard.Services.LlmExport
             var ffn = input.MarketForeign.ToDictionary(x => x.TradeDate, x => x.Amount, StringComparer.Ordinal);
             var indChg = IndustryChange(input.IndustryPrices, prices.Select(p => p.TradeDate).ToList(), out int indStocks);
             // 這幾組大環境資料只有真的有值才輸出欄位 (沒同步的資料不佔 token)
-            int startIdx = Math.Max(0, n - Math.Max(1, input.Days));
+            int startIdx = StartIndex(input, prices);
             var windowDates = prices.Skip(startIdx).Select(p => p.TradeDate).ToList();
             bool hasOtc = windowDates.Any(otcChg.ContainsKey), hasFx = windowDates.Any(fx.ContainsKey);
             bool hasInd = windowDates.Any(indChg.ContainsKey), hasFfn = windowDates.Any(ffn.ContainsKey);
@@ -82,7 +95,7 @@ namespace StockDashboard.Services.LlmExport
                 if (chg[i] != null && twiiChg.TryGetValue(prices[i].TradeDate, out var tc)) rs[i] = chg[i] - tc;
             }
 
-            int start = Math.Max(0, n - Math.Max(1, input.Days));
+            int start = startIdx;
             var sb = new StringBuilder();
             string first = prices[start].TradeDate, last = prices[n - 1].TradeDate;
             sb.Append('#').Append(input.StockId);
@@ -94,7 +107,7 @@ namespace StockDashboard.Services.LlmExport
                 + (hasInd ? $" ind同產業等權平均漲跌%({indStocks}檔,StockList同產業、已排除單日漲跌逾10.5%的除權息或異常)" : "")
                 + (hasFfn ? " ffn全市場上市外資買賣超(億元,約=Σ股數×收盤價)" : "")
                 + (hasFx ? " fx美元兌台幣" : ""));
-            bool with120 = input.Days >= 120;
+            bool with120 = n - start >= 120;   // 區間夠長 (120 日選項或自訂區間) 才輸出 MA120
             sb.Append("d,o,h,l,c,chg,vol,ma5,ma20,ma60,").Append(with120 ? "ma120," : "").AppendLine("bias20,bias60,vr,rs,amp,gap,rsi,k,d,fi,it,dl,mg,sh,sr,fh,ix,ixc,sox" + (hasOtc ? ",otc" : "") + (hasInd ? ",ind" : "") + (hasFfn ? ",ffn" : "") + (hasFx ? ",fx" : ""));
 
             var twiiClose = twii.ToDictionary(x => x.TradeDate, x => x.Close, StringComparer.Ordinal);
