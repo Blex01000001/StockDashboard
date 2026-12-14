@@ -50,8 +50,11 @@
     <button type="button" class="llm-btn" disabled="@Busy" @onclick="() => CopyAsync(true)">複製資料＋提示詞</button>
     @if (DataTokens != null)
     {
-        <span class="llm-tokens llm-tokens-@TokenEstimator.Level(DataTokens.Value)" title="粗估值，誤差約 ±20%">資料約 @DataTokens.Value.ToString("N0") tokens</span>
-        <span class="llm-tokens llm-tokens-@TokenEstimator.Level(PromptTokens ?? 0)" title="粗估值，誤差約 ±20%">資料＋提示詞約 @((PromptTokens ?? 0).ToString("N0")) tokens</span>
+        <span class="llm-tokens" title="粗估值，誤差約 ±20%">
+            資料&nbsp;<b class="llm-tokens-@TokenEstimator.Level(DataTokens.Value)">@DataTokens.Value.ToString("N0")</b>
+            <i class="llm-tok-bar"></i>
+            含提示詞&nbsp;<b class="llm-tokens-@TokenEstimator.Level(PromptTokens ?? 0)">@((PromptTokens ?? 0).ToString("N0"))</b>&nbsp;tokens
+        </span>
         @if ((PromptTokens ?? 0) > TokenEstimator.RedFrom)
         {
             <span class="llm-tokens llm-tokens-high">資料量大，可能吃比較多額度，建議縮短天數</span>

@@ -21,10 +21,15 @@ namespace StockDashboard.Services.Llm
             3. 這份分析僅供參考，不是投資建議，不要下「一定會漲／跌」的斷言。
             4. 【第一次回覆】必須以一個 ```json 區塊開頭，內容只有這個物件，欄位不可省略：
                {"bias":"偏多|中性|偏空","confidence":0到100的整數,"support":[支撐價位數字,最多3個],"resistance":[壓力價位數字,最多3個],"summary":"一句話結論"}
-               JSON 區塊之後才是 Markdown 正文。若使用者選的是「整體分析」，正文必須依序使用這些二級標題 (標題文字照抄)：
-               ## 📌 結論摘要／## 📈 趨勢與量價／## 💰 籌碼面（法人、融資券、大戶）／## 📊 基本面（營收、三率）／## ⚠ 風險與觀察重點／## 🎯 關鍵價位
+               JSON 區塊之後才是 Markdown 正文。若使用者選的是「整體分析」，正文依序使用下面六個二級標題，各自獨立一行，一個標題只出現一次，標題文字照抄、後面不要加任何符號：
+               ## 📌 結論摘要
+               ## 📈 趨勢與量價
+               ## 💰 籌碼面（法人、融資券、大戶）
+               ## 📊 基本面（營收、三率）
+               ## 🚨 風險與觀察重點
+               ## 🎯 關鍵價位
                各段寫法：結論摘要用一小段文字，長度依內容需要，不必限制行數；其餘各段用條列，每點以「**小標**：說明」開頭，引用資料中的實際數字。
-               「⚠ 風險與觀察重點」要包含「推論待驗證」：標出哪些結論只是資料推論、需要再驗證，以及要觀察哪些價位或數值。
+               「🚨 風險與觀察重點」要包含「推論待驗證」：標出哪些結論只是資料推論、需要再驗證，以及要觀察哪些價位或數值。
                「🎯 關鍵價位」先用表格 (欄位：類別｜價位｜依據)，由上到下列出 壓力二、壓力一、支撐一、支撐二；「依據」要說明這個價位為什麼是支撐或壓力 (例如哪條均線、前波高低點、跳空缺口、成交量密集區、整數關卡、融資成本區)。
                表格後再用 2～4 點說明怎麼解讀：站上壓力、跌破支撐各代表什麼、需要什麼量能確認、哪個價位失守就要改變看法。表格價位要和 JSON 的 support／resistance 一致。
                其他範本依該範本的要求撰寫，但仍要先有 JSON 區塊，並以「## 」二級標題分段。
@@ -76,13 +81,18 @@ namespace StockDashboard.Services.Llm
                 if (!inCode && line.StartsWith("## "))
                 {
                     if (title != null) sections.Add(new ReportSection(title, buf.ToString().Trim()));
-                    title = line[3..].Trim(); buf.Clear();
+                    title = CleanTitle(line[3..]); buf.Clear();
                 }
                 else (title == null ? pre : buf).AppendLine(line);
             }
             if (title != null) sections.Add(new ReportSection(title, buf.ToString().Trim()));
+            // 模型有時會把標題清單原樣貼成一行 ("## A／## B／## C")：那種標題含有 "##" 且沒有內容，直接丟掉
+            sections.RemoveAll(sec => sec.Title.Contains("##") && sec.Markdown.Length == 0);
             return sections.Count >= 2 ? (pre.ToString().Trim(), sections) : null;
         }
+
+        // 標題尾巴的分隔符號 (／ / 空白 #) 不是內容，去掉
+        private static string CleanTitle(string raw) => raw.Trim().TrimEnd('/', '／', '#', ' ', '、', '|').Trim();
 
         public static LlmSummary? ParseSummary(string json)
         {

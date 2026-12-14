@@ -7,7 +7,7 @@
             <span class="sum-badge">@_summary.Bias</span>
             @if (_summary.Confidence != null)
             {
-                <span class="sum-conf" title="模型自評的信心度，僅供參考">信心 @_summary.Confidence%</span>
+                <span class="sum-conf" title="模型自評的信心度，僅供參考">信心度 <span class="sum-meter"><i style="width:@(_summary.Confidence)%"></i></span> <b>@_summary.Confidence%</b></span>
             }
             @if (!string.IsNullOrWhiteSpace(_summary.Summary))
             {

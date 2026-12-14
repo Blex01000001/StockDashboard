@@ -152,6 +152,23 @@ public class LlmPromptsTests
     }
 
     [Fact]
+    public void 標題尾巴的斜線去掉_模型把標題清單貼成一行的空區塊丟掉()
+    {
+        string body = "## 📌 結論摘要／## 📈 趨勢與量價／## 🎯 關鍵價位\n\n## 📌 結論摘要／\n內容\n## 📈 趨勢與量價/\n- a";
+        var (_, sections) = LlmPrompts.SplitSections(body)!.Value;
+        Assert.Equal(new[] { "📌 結論摘要", "📈 趨勢與量價" }, sections.Select(s => s.Title).ToArray());
+    }
+
+    [Fact]
+    public void 系統提示詞_標題各自一行_風險標題用有顏色的符號()
+    {
+        Assert.Contains("## 📌 結論摘要\n", LlmPrompts.SystemPrompt);
+        Assert.Contains("## 🚨 風險與觀察重點", LlmPrompts.SystemPrompt);
+        Assert.DoesNotContain("／## ", LlmPrompts.SystemPrompt);
+        Assert.DoesNotContain("⚠", LlmPrompts.SystemPrompt);
+    }
+
+    [Fact]
     public void 少於兩段_不套用區塊版面()
     {
         Assert.Null(LlmPrompts.SplitSections("直接回答，沒有標題"));

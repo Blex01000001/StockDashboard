@@ -6,17 +6,24 @@
 {
     <div class="rep">
         <div class="rep-head">
-            <span class="rep-title">AI 分析@(Chat.Conversation == null ? "" : $"｜{Chat.Conversation.StockId} {Chat.Conversation.StockName}｜{Chat.Conversation.RangeLabel}")</span>
+            <span class="rep-title">
+                <b>AI 分析</b>
+                @if (Chat.Conversation != null)
+                {
+                    <i class="rep-bar"></i><b>@Chat.Conversation.StockId @Chat.Conversation.StockName</b>
+                    <i class="rep-bar"></i><span class="rep-range">@Chat.Conversation.RangeLabel.Replace("｜", " · ")</span>
+                }
+            </span>
             <span class="rep-actions">
                 @if (Chat.Streaming)
                 {
-                    <button type="button" @onclick="Chat.Stop">停止</button>
+                    <button type="button" class="rep-btn" @onclick="Chat.Stop">■ 停止</button>
                 }
                 else if (Chat.Report != null)
                 {
-                    <button type="button" @onclick="CopyAsync">@(_copied ? "已複製" : "複製")</button>
-                    <button type="button" disabled="@(Chat.LastRequest == null)" title="忽略快取，重新呼叫模型 (會消耗額度)" @onclick="RegenerateAsync">重新產生</button>
-                    <button type="button" @onclick="OpenChat">💬 追問</button>
+                    <button type="button" class="rep-btn" @onclick="CopyAsync">📋 @(_copied ? "已複製" : "複製報告")</button>
+                    <button type="button" class="rep-btn" disabled="@(Chat.LastRequest == null)" title="忽略快取，重新呼叫模型 (會消耗額度)" @onclick="RegenerateAsync">↻ 重新產生</button>
+                    <button type="button" class="rep-btn" @onclick="OpenChat">💬 追問</button>
                 }
             </span>
         </div>

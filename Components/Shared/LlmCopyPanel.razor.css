@@ -2,26 +2,39 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    padding: 8px 12px;
-    font-size: 12px;
-    color: inherit;
+    gap: 8px 10px;
+    margin: 8px 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--text-main);
+    color-scheme: dark;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
 }
 
-.llm-title { font-weight: 600; }
-.llm-panel label { display: flex; align-items: center; gap: 4px; }
-.llm-btn { cursor: pointer; }
+.llm-title { font-weight: 700; padding: 4px 12px; color: #8fb0ff; background: rgba(41, 98, 255, 0.14); border: 1px solid rgba(41, 98, 255, 0.5); border-radius: 6px; }
+.llm-panel label { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; height: 32px; color: var(--text-muted); background: #171a22; border: 1px solid var(--border-color); border-radius: 6px; }
+.llm-panel label select, .llm-panel label input { height: 28px; color: var(--text-main); background: transparent; border: none; outline: none; font-size: 13px; }
+.llm-panel label select option { background: #171a22; }
+.llm-btn { height: 32px; padding: 0 14px; font-size: 13px; color: var(--text-main); background: #171a22; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; }
+.llm-btn:hover:not(:disabled) { background: #20242f; border-color: var(--accent-color); }
+.llm-btn:disabled { opacity: 0.5; cursor: default; }
 .llm-msg { opacity: 0.85; }
 .llm-fallback { width: 100%; font-family: monospace; font-size: 11px; }
 .llm-sep { width: 1px; align-self: stretch; background: var(--border-color); }
-.llm-ai { font-weight: 600; }
-.llm-tokens-ok { color: #2e7d32; }
+.llm-btn.llm-ai { font-weight: 700; color: #fff; background: var(--accent-color); border-color: var(--accent-color); }
+.llm-btn.llm-ai:hover:not(:disabled) { background: #1a4cd6; }
+.llm-tok-bar { display: inline-block; width: 1px; height: 12px; margin: 0 8px; vertical-align: middle; background: var(--border-color); }
+.llm-tokens b { font-weight: 700; }
+.llm-tokens { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; color: var(--text-muted); font-size: 12px; background: #171a22; border: 1px solid var(--border-color); border-radius: 6px; }
+.llm-tokens-ok { color: #26a69a; }
 .llm-tokens-warn { color: #f9a825; }
 .llm-tokens-high { color: #ef5350; font-weight: 600; }
 
 /* 分段按鈕：與圖表頁的日／月／年切換同一種樣式 (選取的是藍底) */
 .llm-seg { display: inline-flex; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
-.llm-seg-btn { background-color: #171a22; color: var(--text-main); border: none; border-right: 1px solid var(--border-color); padding: 4px 14px; font-size: 12px; cursor: pointer; }
+.llm-seg-btn { background-color: #171a22; color: var(--text-main); border: none; border-right: 1px solid var(--border-color); padding: 0 16px; height: 30px; font-size: 13px; cursor: pointer; }
 .llm-seg-btn:last-child { border-right: none; }
 .llm-seg-btn:hover { background-color: #20242f; }
 .llm-seg-btn.active { background-color: var(--accent-color); color: #ffffff; }
