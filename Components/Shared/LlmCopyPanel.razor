@@ -6,7 +6,7 @@
 <div class="llm-panel">
     <div class="llm-top">
         <div class="llm-left">
-            <div class="llm-sec"><i class="llm-dot"></i>資料設定</div>
+            <div class="llm-sec"><i class="llm-dot"></i>匯出個股資料</div>
             <div class="llm-row">
                 <div class="llm-seg" title="範圍：近 N 天，或自訂起訖日">
                     <button type="button" class="llm-seg-btn @(!Custom ? "active" : "")" @onclick="() => SetCustomAsync(false)">近 N 天</button>
@@ -46,6 +46,12 @@
                         }
                     </select>
                 </label>
+                @if (Template.NeedsDate)
+                {
+                    <label title="要問的那一天；空白 = 區間內漲跌幅最大的一天">問哪一天
+                        <input type="date" @bind="TargetDate" @bind:after="RefreshEstimateAsync" />
+                    </label>
+                }
                 <label title="LLM 供應商 (目前只有 Google Gemini，之後可加其他家)">供應商
                     <select value="@Chat.ProviderId" @onchange="e => Chat.SetProvider(e.Value?.ToString() ?? string.Empty)">
                         @foreach (var p in Chat.Providers)
@@ -62,12 +68,6 @@
                         }
                     </select>
                 </label>
-                @if (Template.NeedsDate)
-                {
-                    <label title="要問的那一天；空白 = 區間內漲跌幅最大的一天">問哪一天
-                        <input type="date" @bind="TargetDate" @bind:after="RefreshEstimateAsync" />
-                    </label>
-                }
             </div>
         </div>
         <div class="llm-right">
@@ -92,8 +92,9 @@
     <div class="llm-prompt">
         <div class="llm-prompt-head">
             <b>提示詞預覽與修改</b>
-            <span class="llm-chip">✎ 可編輯</span>
-            <button type="button" class="llm-toggle" title="@(PromptOpen ? "收折" : "展開")" @onclick="() => PromptOpen = !PromptOpen">@(PromptOpen ? "⌃" : "⌄")</button>
+            <button type="button" class="llm-toggle @(PromptOpen ? "open" : "")" title="@(PromptOpen ? "收折" : "展開")" aria-expanded="@PromptOpen" @onclick="() => PromptOpen = !PromptOpen">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
             @if (!PromptOpen) { <span class="llm-prompt-state">@(IsEdited ? "已修改 (依範本儲存)" : "預設")</span> }
         </div>
         @if (PromptOpen)

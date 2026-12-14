@@ -148,6 +148,7 @@
 
 /* K 線高低價線開關 (外觀同除權息小卡的開關) */
 .dp-switch {
+    position: relative;   /* 內部隱藏的 checkbox 是 absolute：沒有定位的祖先時會跑到 app-layout 外面，讓整個網頁出現上下與左右捲軸 */
     display: inline-flex;
     align-items: center;
     gap: 6px;
