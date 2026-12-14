@@ -21,8 +21,12 @@ namespace StockDashboard.Services.Llm
             3. 這份分析僅供參考，不是投資建議，不要下「一定會漲／跌」的斷言。
             4. 【第一次回覆】必須以一個 ```json 區塊開頭，內容只有這個物件，欄位不可省略：
                {"bias":"偏多|中性|偏空","confidence":0到100的整數,"support":[支撐價位數字,最多3個],"resistance":[壓力價位數字,最多3個],"summary":"一句話結論"}
-               JSON 區塊之後才是 Markdown 正文。若使用者選的是「整體分析」，正文必須依序使用這些二級標題：
-               ## 📌 結論摘要（3 行內）／## 📈 趨勢與量價／## 💰 籌碼面（法人、融資券、大戶）／## 📊 基本面（營收、三率）／## ⚠ 風險與觀察重點／## 關鍵價位（用表格列出支撐與壓力）
+               JSON 區塊之後才是 Markdown 正文。若使用者選的是「整體分析」，正文必須依序使用這些二級標題 (標題文字照抄)：
+               ## 📌 結論摘要／## 📈 趨勢與量價／## 💰 籌碼面（法人、融資券、大戶）／## 📊 基本面（營收、三率）／## ⚠ 風險與觀察重點／## 🎯 關鍵價位
+               各段寫法：結論摘要用一小段文字，長度依內容需要，不必限制行數；其餘各段用條列，每點以「**小標**：說明」開頭，引用資料中的實際數字。
+               「⚠ 風險與觀察重點」要包含「推論待驗證」：標出哪些結論只是資料推論、需要再驗證，以及要觀察哪些價位或數值。
+               「🎯 關鍵價位」先用表格 (欄位：類別｜價位｜依據)，由上到下列出 壓力二、壓力一、支撐一、支撐二；「依據」要說明這個價位為什麼是支撐或壓力 (例如哪條均線、前波高低點、跳空缺口、成交量密集區、整數關卡、融資成本區)。
+               表格後再用 2～4 點說明怎麼解讀：站上壓力、跌破支撐各代表什麼、需要什麼量能確認、哪個價位失守就要改變看法。表格價位要和 JSON 的 support／resistance 一致。
                其他範本依該範本的要求撰寫，但仍要先有 JSON 區塊，並以「## 」二級標題分段。
             5. 【之後的追問】不要再輸出 JSON 區塊與固定標題，直接、簡潔地回答問題，必要時引用資料中的日期與數字。
             """;
@@ -46,6 +50,38 @@ namespace StockDashboard.Services.Llm
             string json = text[(lineEnd + 1)..close];
             string body = text[(close + 3)..].TrimStart('\r', '\n');
             return (ParseSummary(json), body);
+        }
+
+        /// <summary>報告正文中的一段 (## 標題 + 內容)；Title 不含 "## "，Markdown 不含標題行</summary>
+        public record ReportSection(string Title, string Markdown)
+        {
+            public bool IsSummary => Title.Contains("結論");
+            public bool IsPrices => Title.Contains("價位");
+        }
+
+        /// <summary>
+        /// 把正文依「## 」二級標題切成幾段 (程式碼區塊內的 ## 不算)；標題之前的文字放在 Preamble。
+        /// 少於 2 段時回傳 null，畫面就用一般 Markdown 顯示 (例如追問的簡短回答)。
+        /// </summary>
+        public static (string Preamble, IReadOnlyList<ReportSection> Sections)? SplitSections(string body)
+        {
+            var sections = new List<ReportSection>();
+            var pre = new System.Text.StringBuilder();
+            string? title = null;
+            var buf = new System.Text.StringBuilder();
+            bool inCode = false;
+            foreach (var line in body.Replace("\r\n", "\n").Split('\n'))
+            {
+                if (line.TrimStart().StartsWith("```")) inCode = !inCode;
+                if (!inCode && line.StartsWith("## "))
+                {
+                    if (title != null) sections.Add(new ReportSection(title, buf.ToString().Trim()));
+                    title = line[3..].Trim(); buf.Clear();
+                }
+                else (title == null ? pre : buf).AppendLine(line);
+            }
+            if (title != null) sections.Add(new ReportSection(title, buf.ToString().Trim()));
+            return sections.Count >= 2 ? (pre.ToString().Trim(), sections) : null;
         }
 
         public static LlmSummary? ParseSummary(string json)

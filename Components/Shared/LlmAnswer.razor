@@ -23,7 +23,31 @@
             }
         </div>
     }
-    <div class="md">@((MarkupString)_html)</div>
+    @if (_blocks == null)
+    {
+        <div class="md">@((MarkupString)_html)</div>
+    }
+    else
+    {
+        @* 固定段落的報告：結論摘要在上方，其餘各段各一個區塊 (兩欄)，關鍵價位表放右側 (窄視窗時自動變一欄) *@
+        @if (_pre.Length > 0) { <div class="md">@((MarkupString)_pre)</div> }
+        @foreach (var b in _blocks.Where(b => b.Kind == "sum"))
+        {
+            <section class="blk blk-sum"><h3 class="blk-h">@b.Title</h3><div class="md">@((MarkupString)b.Html)</div></section>
+        }
+        <div class="rpt-grid">
+            <div class="rpt-cards">
+                @foreach (var b in _blocks.Where(b => b.Kind == "card"))
+                {
+                    <section class="blk blk-card"><h3 class="blk-h">@b.Title</h3><div class="md">@((MarkupString)b.Html)</div></section>
+                }
+            </div>
+            @foreach (var b in _blocks.Where(b => b.Kind == "price"))
+            {
+                <section class="blk blk-price"><h3 class="blk-h">@b.Title</h3><div class="md">@((MarkupString)b.Html)</div></section>
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -32,6 +56,10 @@
     private string? _last;
     private LlmSummary? _summary;
     private string _html = string.Empty;
+    private string _pre = string.Empty;
+    private List<Block>? _blocks;
+
+    private record Block(string Kind, string Title, string Html);
 
     protected override void OnParametersSet()
     {
@@ -40,5 +68,11 @@
         var (summary, body) = LlmPrompts.SplitSummary(Content);
         _summary = summary;
         _html = MarkdownRenderer.ToSafeHtml(body);
+        _blocks = null;
+        if (LlmPrompts.SplitSections(body) is { } split)
+        {
+            _pre = MarkdownRenderer.ToSafeHtml(split.Preamble);
+            _blocks = split.Sections.Select(sec => new Block(sec.IsSummary ? "sum" : sec.IsPrices ? "price" : "card", sec.Title, MarkdownRenderer.ToSafeHtml(sec.Markdown))).ToList();
+        }
     }
 }

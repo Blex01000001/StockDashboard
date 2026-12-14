@@ -18,3 +18,10 @@
 .llm-tokens-ok { color: #2e7d32; }
 .llm-tokens-warn { color: #f9a825; }
 .llm-tokens-high { color: #ef5350; font-weight: 600; }
+
+/* 分段按鈕：與圖表頁的日／月／年切換同一種樣式 (選取的是藍底) */
+.llm-seg { display: inline-flex; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+.llm-seg-btn { background-color: #171a22; color: var(--text-main); border: none; border-right: 1px solid var(--border-color); padding: 4px 14px; font-size: 12px; cursor: pointer; }
+.llm-seg-btn:last-child { border-right: none; }
+.llm-seg-btn:hover { background-color: #20242f; }
+.llm-seg-btn.active { background-color: var(--accent-color); color: #ffffff; }

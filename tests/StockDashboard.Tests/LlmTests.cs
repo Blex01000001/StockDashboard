@@ -138,6 +138,34 @@ public class LlmPromptsTests
         Assert.Equal("中性", LlmPrompts.ParseSummary("{\"bias\":\"?\"}")!.Bias);
     }
 
+    [Fact]
+    public void 正文依二級標題切成區塊_辨識摘要與價位_程式碼區塊內的標題不算()
+    {
+        string body = "前言\n## 📌 結論摘要\n多頭\n## 📈 趨勢與量價\n- a\n```\n## 不是標題\n```\n## 🎯 關鍵價位\n|a|b|";
+        var (pre, sections) = LlmPrompts.SplitSections(body)!.Value;
+        Assert.Equal("前言", pre);
+        Assert.Equal(3, sections.Count);
+        Assert.True(sections[0].IsSummary);
+        Assert.False(sections[1].IsSummary || sections[1].IsPrices);
+        Assert.Contains("## 不是標題", sections[1].Markdown);
+        Assert.True(sections[2].IsPrices);
+    }
+
+    [Fact]
+    public void 少於兩段_不套用區塊版面()
+    {
+        Assert.Null(LlmPrompts.SplitSections("直接回答，沒有標題"));
+        Assert.Null(LlmPrompts.SplitSections("## 只有一段\n內容"));
+    }
+
+    [Fact]
+    public void 系統提示詞_結論摘要不限行數_且要求價位依據()
+    {
+        Assert.DoesNotContain("3 行內", LlmPrompts.SystemPrompt);
+        Assert.Contains("依據", LlmPrompts.SystemPrompt);
+        Assert.Contains("推論待驗證", LlmPrompts.SystemPrompt);
+    }
+
     private static List<LlmChatMessage> Conv(int followUps)
     {
         var l = new List<LlmChatMessage> { new("user", "DATA"), new("assistant", "REPORT") };
