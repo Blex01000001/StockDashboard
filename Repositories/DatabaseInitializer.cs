@@ -55,6 +55,8 @@ namespace StockDashboard.Repositories
                 ForeignHoldingPct REAL,               -- 外資及陸資持股比率 (%)
                 PRIMARY KEY (StockId, TradeDate)
             );
+            -- 資料更新頁的摘要 (最早／最晚／交易日數) 只掃這個索引，不必掃整張數百萬筆的表
+            CREATE INDEX IF NOT EXISTS IX_InstitutionalDaily_TradeDate ON InstitutionalDaily (TradeDate);
 
             -- 三大法人同步紀錄：哪一天、哪個來源已查過 (含非交易日)，避免重複請求證交所
             CREATE TABLE IF NOT EXISTS InstitutionalSyncLog (

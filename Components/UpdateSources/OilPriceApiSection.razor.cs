@@ -9,7 +9,7 @@ using StockDashboard.Services;
 namespace StockDashboard.Components.UpdateSources
 {
     /// <summary>oilpriceapi.com 來源的同步卡片：Brent 原油當日均價、開啟 appsettings.json</summary>
-    public partial class OilPriceApiSection : ComponentBase
+    public partial class OilPriceApiSection : ComponentBase, IDisposable
     {
         [Inject] private IOilPriceSyncService OilSync { get; set; } = default!;
         [Inject] private IOilPriceRepository OilRepository { get; set; } = default!;
@@ -20,7 +20,13 @@ namespace StockDashboard.Components.UpdateSources
         public string OilStatusMessage { get; set; } = string.Empty;
         public bool OilIsError { get; set; } = false;
 
-        protected override Task OnInitializedAsync() => LoadOilSummaryAsync();
+        // 摘要查詢不擋畫面：先顯示頁面，查好再補上 (離開頁面後不再更新)
+        protected override Task OnAfterRenderAsync(bool firstRender) =>
+            firstRender ? SyncUi.LoadInBackgroundAsync(_disposed, LoadOilSummaryAsync, () => InvokeAsync(StateHasChanged)) : Task.CompletedTask;
+
+        private readonly CancellationTokenSource _disposed = new();
+
+        public void Dispose() => _disposed.Cancel();
 
         // 舊資料庫沒有這張表時只是不顯示摘要，不影響其他功能
         private async Task LoadOilSummaryAsync()

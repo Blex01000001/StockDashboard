@@ -9,7 +9,7 @@ using StockDashboard.Services;
 namespace StockDashboard.Components.UpdateSources
 {
     /// <summary>Yahoo Finance 來源的同步卡片：費半 (SOX)、加權指數 (TWII)、櫃買指數 (OTC)、美元兌台幣 (USDTWD)、Brent 期貨 (BZ=F)</summary>
-    public partial class YahooFinanceSection : ComponentBase
+    public partial class YahooFinanceSection : ComponentBase, IDisposable
     {
         [Inject] private IMarketIndexSyncService MarketIndexSync { get; set; } = default!;
         [Inject] private IMarketIndexRepository MarketIndexRepository { get; set; } = default!;
@@ -40,13 +40,15 @@ namespace StockDashboard.Components.UpdateSources
         public string TwiiStatusMessage { get; set; } = string.Empty;
         public bool TwiiIsError { get; set; } = false;
 
-        protected override async Task OnInitializedAsync()
-        {
-            await LoadSoxSummaryAsync();
-            await LoadTwiiSummaryAsync();
-            await LoadMacroSummaryAsync();
-            await LoadYahooOilSummaryAsync();
-        }
+        // 摘要查詢不擋畫面：先顯示頁面，查好再補上 (離開頁面後不再更新)
+        protected override Task OnAfterRenderAsync(bool firstRender) =>
+            firstRender ? SyncUi.LoadInBackgroundAsync(_disposed,
+                () => Task.WhenAll(LoadSoxSummaryAsync(), LoadTwiiSummaryAsync(), LoadMacroSummaryAsync(), LoadYahooOilSummaryAsync()),
+                () => InvokeAsync(StateHasChanged)) : Task.CompletedTask;
+
+        private readonly CancellationTokenSource _disposed = new();
+
+        public void Dispose() => _disposed.Cancel();
 
         // 舊資料庫沒有這張表時只是不顯示摘要，不影響其他功能
         private async Task LoadSoxSummaryAsync()
