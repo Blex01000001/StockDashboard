@@ -174,3 +174,26 @@ namespace StockDashboard.Tests
         }
     }
 }
+
+namespace StockDashboard.Tests
+{
+    public class TokenEstimatorTests
+    {
+        [Fact]
+        public void Estimate_EmptyIsZero() => Assert.Equal(0, StockDashboard.Services.LlmExport.TokenEstimator.Estimate(""));
+
+        [Fact]
+        public void Estimate_CjkCountsOnePerChar_AsciiAboutThreePointFive()
+        {
+            Assert.Equal(4, StockDashboard.Services.LlmExport.TokenEstimator.Estimate("請分析股票"[..4]));
+            Assert.Equal(2, StockDashboard.Services.LlmExport.TokenEstimator.Estimate("1234567"));
+        }
+
+        [Theory]
+        [InlineData(9_999, "ok")]
+        [InlineData(10_000, "warn")]
+        [InlineData(30_000, "warn")]
+        [InlineData(30_001, "high")]
+        public void Level_Thresholds(int tokens, string level) => Assert.Equal(level, StockDashboard.Services.LlmExport.TokenEstimator.Level(tokens));
+    }
+}
