@@ -73,6 +73,13 @@ namespace StockDashboard.Components.Shared
             Chat.Notify(true);
         }
 
+        private async Task SetCustomAsync(bool custom)
+        {
+            if (Custom == custom) return;
+            Custom = custom;
+            await RefreshEstimateAsync();
+        }
+
         private async Task AnalyzeAsync()
         {
             if (string.IsNullOrWhiteSpace(StockId)) { Message = "請先輸入股票代號"; return; }

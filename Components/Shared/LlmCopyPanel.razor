@@ -4,13 +4,11 @@
 @* 複製個股資料給 LLM 分析：選天數、截止日期、提示詞範本，按鈕把精簡 CSV 樣式文字放進剪貼簿。
    資料格式與衍生指標見 LlmDataBuilder；複製失敗 (瀏覽器擋剪貼簿) 時改顯示文字框讓使用者手動複製。 *@
 <div class="llm-panel">
-    <span class="llm-title">給 LLM 分析</span>
-    <label>範圍
-        <select @bind="Custom" @bind:after="RefreshEstimateAsync">
-            <option value="false">近 N 天</option>
-            <option value="true">自訂起訖日</option>
-        </select>
-    </label>
+    <span class="llm-title">複製分析資料</span>
+    <div class="llm-seg" title="範圍：近 N 天，或自訂起訖日">
+        <button type="button" class="llm-seg-btn @(!Custom ? "active" : "")" @onclick="() => SetCustomAsync(false)">近 N 天</button>
+        <button type="button" class="llm-seg-btn @(Custom ? "active" : "")" @onclick="() => SetCustomAsync(true)">自訂起訖日</button>
+    </div>
     @if (!Custom)
     {
         <label>天數
@@ -60,17 +58,14 @@
         }
     }
     <span class="llm-sep"></span>
-    @if (Chat.Providers.Count > 1)
-    {
-        <label>供應商
-            <select value="@Chat.ProviderId" @onchange="e => Chat.SetProvider(e.Value?.ToString() ?? string.Empty)">
-                @foreach (var p in Chat.Providers)
-                {
-                    <option value="@p.Id">@p.DisplayName</option>
-                }
-            </select>
-        </label>
-    }
+    <label title="LLM 供應商 (目前只有 Google Gemini，之後可加其他家)">供應商
+        <select value="@Chat.ProviderId" @onchange="e => Chat.SetProvider(e.Value?.ToString() ?? string.Empty)">
+            @foreach (var p in Chat.Providers)
+            {
+                <option value="@p.Id">@p.DisplayName</option>
+            }
+        </select>
+    </label>
     <label title="模型清單可在 appsettings.json 的 Llm:Gemini:Models 修改；預設用 Flash-Lite (最輕量，適合免費額度)">模型
         <select value="@Chat.Model" @onchange="e => Chat.Model = e.Value?.ToString() ?? Chat.Model">
             @foreach (var m in Chat.Provider.Models)
