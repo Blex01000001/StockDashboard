@@ -1,0 +1,96 @@
+@implements IAsyncDisposable
+@using StockDashboard.Services.Llm
+@* 右下角的 AI 聊天視窗 (放在 MainLayout，換頁不消失)。收折時是圓形按鈕 (產生中轉圈、有新回覆顯示紅點)；
+   視窗元素一直存在、收折只是隱藏，所以位置、大小、捲動位置與對話內容都會保留。
+   對話內容在 LlmChatState：第一則是資料＋提示詞 (不顯示)，第二則是報告，之後是追問。 *@
+<button type="button" class="bubble @(Chat.IsOpen ? "hidden" : "")" title="AI 分析聊天室" @onclick="Open">
+    @if (Chat.Streaming) { <span class="spin"></span> } else { <span>AI</span> }
+    @if (Chat.Unread) { <i class="dot"></i> }
+</button>
+
+<div class="win @(Chat.IsOpen ? "" : "hidden") @(Chat.IsMaximized ? "max" : "")" @ref="_win">
+    <div class="head" @ref="_head">
+        <span class="head-title" title="@Title">@Title</span>
+        <button type="button" title="歷史對話" @onclick="ToggleHistory">🕘</button>
+        <button type="button" title="新對話" disabled="@Chat.Streaming" @onclick="NewChat">＋</button>
+        <button type="button" title="@(Chat.IsMaximized ? "還原大小" : "放大成右側半版")" @onclick="ToggleMax">@(Chat.IsMaximized ? "❐" : "▢")</button>
+        <button type="button" title="收折 (對話保留)" @onclick="Close">▁</button>
+    </div>
+
+    @if (_showHistory)
+    {
+        <div class="history">
+            @if (_recent == null) { <div class="muted">讀取中…</div> }
+            else if (_recent.Count == 0) { <div class="muted">還沒有對話紀錄</div> }
+            else
+            {
+                @foreach (var c in _recent)
+                {
+                    <div class="h-row">
+                        <button type="button" class="h-open" @onclick="() => OpenConversationAsync(c.Id)">
+                            <b>@c.StockId @c.StockName</b> <span>@c.RangeLabel</span> <small>@c.UpdatedAt · @c.Model</small>
+                        </button>
+                        <button type="button" class="h-del" title="刪除這段對話" @onclick="() => DeleteConversationAsync(c.Id)">🗑</button>
+                    </div>
+                }
+            }
+        </div>
+    }
+
+    @if (Chat.StockMismatch)
+    {
+        <div class="banner">
+            目前頁面是 @Chat.PageStockId，這段對話是 @Chat.Conversation!.StockId。
+            <button type="button" @onclick="NewChat">開新對話</button>
+            <button type="button" @onclick="Dismiss">繼續目前對話</button>
+        </div>
+    }
+
+    <div class="msgs" @ref="_msgs">
+        @if (!Chat.HasConversation && !Chat.Streaming)
+        {
+            <div class="empty">到「技術圖表」頁按「AI 分析」產生報告後，就可以在這裡追問 (例如「12/5 為什麼爆量？」)。<br />也可以按 🕘 回到先前的對話。</div>
+        }
+        @for (int i = 1; i < Chat.Turns.Count; i++)
+        {
+            var t = Chat.Turns[i];
+            if (t.Role == "user")
+            {
+                <div class="row me"><div class="b-me">@t.Content</div></div>
+            }
+            else
+            {
+                <div class="row ai">
+                    <div class="b-ai">
+                        <LlmAnswer Content="@t.Content" />
+                        <div class="meta">@t.Model@(t.PromptTokens != null ? $" · 輸入 {t.PromptTokens:N0} ＋ 輸出 {t.OutputTokens ?? 0} tokens" : "")</div>
+                    </div>
+                </div>
+            }
+        }
+        @if (Chat.Streaming)
+        {
+            <div class="row ai"><div class="b-ai">
+                @if (string.IsNullOrEmpty(Chat.StreamText)) { <span class="muted">思考中…</span> }
+                else { <LlmAnswer Content="@Chat.StreamText" /> }
+            </div></div>
+        }
+        @if (!string.IsNullOrEmpty(Chat.Error))
+        {
+            <div class="err">@Chat.Error</div>
+        }
+    </div>
+
+    <div class="inp">
+        <textarea rows="2" placeholder="@Placeholder" disabled="@(!Chat.HasConversation || Chat.Streaming)" @bind="_input" @bind:event="oninput" @ref="_inputEl"></textarea>
+        @if (Chat.Streaming)
+        {
+            <button type="button" @onclick="Chat.Stop">停止</button>
+        }
+        else
+        {
+            <button type="button" disabled="@(!Chat.HasConversation || string.IsNullOrWhiteSpace(_input))" @onclick="SendAsync">送出</button>
+        }
+    </div>
+    <div class="foot">AI 分析僅供參考 · 每次追問會重送資料與近期問答 (已追問 @Chat.FollowUpCount/@Chat.MaxFollowUps 輪)</div>
+</div>

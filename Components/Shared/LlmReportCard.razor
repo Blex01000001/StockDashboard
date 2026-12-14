@@ -1,0 +1,67 @@
+@implements IDisposable
+@using StockDashboard.Services.Llm
+@* 個股頁的 AI 分析結果：串流顯示報告 (摘要卡＋Markdown)，下方是模型／token／複製／重新產生／追問。
+   報告與聊天室共用同一段對話 (LlmChatState)，按「追問」會展開右下角的聊天視窗 *@
+@if (Chat.Report != null || (Chat.Streaming && Chat.Turns.Count == 1) || Chat.Error != null)
+{
+    <div class="rep">
+        <div class="rep-head">
+            <span class="rep-title">AI 分析@(Chat.Conversation == null ? "" : $"｜{Chat.Conversation.StockId} {Chat.Conversation.StockName}｜{Chat.Conversation.RangeLabel}")</span>
+            <span class="rep-actions">
+                @if (Chat.Streaming)
+                {
+                    <button type="button" @onclick="Chat.Stop">停止</button>
+                }
+                else if (Chat.Report != null)
+                {
+                    <button type="button" @onclick="CopyAsync">@(_copied ? "已複製" : "複製")</button>
+                    <button type="button" disabled="@(Chat.LastRequest == null)" title="忽略快取，重新呼叫模型 (會消耗額度)" @onclick="RegenerateAsync">重新產生</button>
+                    <button type="button" @onclick="OpenChat">💬 追問</button>
+                }
+            </span>
+        </div>
+        @if (!string.IsNullOrEmpty(Chat.Error))
+        {
+            <div class="rep-error">@Chat.Error</div>
+        }
+        @if (Chat.Report != null)
+        {
+            <LlmAnswer Content="@Chat.Report.Content" />
+            <div class="rep-meta">
+                @if (Chat.FromCache) { <span class="tag">讀取先前的結果</span> }
+                <span>模型：@Chat.Report.Model</span>
+                @if (Chat.Report.PromptTokens != null) { <span>輸入 @Chat.Report.PromptTokens.Value.ToString("N0") ＋ 輸出 @(Chat.Report.OutputTokens ?? 0) tokens</span> }
+                <span>@Chat.Report.CreatedAt</span>
+            </div>
+        }
+        else if (Chat.Streaming)
+        {
+            @if (string.IsNullOrEmpty(Chat.StreamText)) { <div class="rep-wait">分析中…</div> }
+            else { <LlmAnswer Content="@Chat.StreamText" /> }
+        }
+        <div class="rep-foot">AI 分析僅供參考，不構成投資建議；模型沒有新聞與公告，數字請自行核對。</div>
+    </div>
+}
+@code {
+    [Inject] private LlmChatState Chat { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    private bool _copied;
+
+    protected override void OnInitialized() => Chat.Changed += OnChanged;
+    public void Dispose() => Chat.Changed -= OnChanged;
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task CopyAsync()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", Chat.Report?.Content ?? ""); _copied = true; }
+        catch (Exception) { _copied = false; }
+    }
+
+    private async Task RegenerateAsync()
+    {
+        _copied = false;
+        if (Chat.LastRequest != null) await Chat.StartReportAsync(Chat.LastRequest, force: true);
+    }
+
+    private void OpenChat() { Chat.IsOpen = true; Chat.MarkRead(); Chat.Notify(true); }
+}

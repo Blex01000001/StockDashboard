@@ -1,0 +1,44 @@
+@using StockDashboard.Services.Llm
+@* 顯示一則模型回覆：開頭的 JSON 區塊畫成摘要卡 (偏多／中性／偏空、信心度、支撐壓力)，其餘 Markdown 轉成安全的 HTML (見 MarkdownRenderer) *@
+<div class="llm-answer">
+    @if (_summary != null)
+    {
+        <div class="sum-card @_summary.BiasClass">
+            <span class="sum-badge">@_summary.Bias</span>
+            @if (_summary.Confidence != null)
+            {
+                <span class="sum-conf" title="模型自評的信心度，僅供參考">信心 @_summary.Confidence%</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(_summary.Summary))
+            {
+                <span class="sum-text">@_summary.Summary</span>
+            }
+            @if (_summary.Support.Count > 0)
+            {
+                <span class="sum-levels">支撐 @foreach (var v in _summary.Support) { <b class="lv sup">@v</b> }</span>
+            }
+            @if (_summary.Resistance.Count > 0)
+            {
+                <span class="sum-levels">壓力 @foreach (var v in _summary.Resistance) { <b class="lv res">@v</b> }</span>
+            }
+        </div>
+    }
+    <div class="md">@((MarkupString)_html)</div>
+</div>
+
+@code {
+    [Parameter] public string Content { get; set; } = string.Empty;
+
+    private string? _last;
+    private LlmSummary? _summary;
+    private string _html = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (Content == _last) return;   // 內容沒變就不重算 (其他狀態變動造成的重繪)
+        _last = Content;
+        var (summary, body) = LlmPrompts.SplitSummary(Content);
+        _summary = summary;
+        _html = MarkdownRenderer.ToSafeHtml(body);
+    }
+}

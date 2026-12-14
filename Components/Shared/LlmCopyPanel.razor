@@ -1,3 +1,5 @@
+@implements IDisposable
+@using StockDashboard.Services.Llm
 @using StockDashboard.Services.LlmExport
 @* 複製個股資料給 LLM 分析：選天數、截止日期、提示詞範本，按鈕把精簡 CSV 樣式文字放進剪貼簿。
    資料格式與衍生指標見 LlmDataBuilder；複製失敗 (瀏覽器擋剪貼簿) 時改顯示文字框讓使用者手動複製。 *@
@@ -57,6 +59,31 @@
             <span class="llm-tokens llm-tokens-high">資料量大，可能吃比較多額度，建議縮短天數</span>
         }
     }
+    <span class="llm-sep"></span>
+    @if (Chat.Providers.Count > 1)
+    {
+        <label>供應商
+            <select value="@Chat.ProviderId" @onchange="e => Chat.SetProvider(e.Value?.ToString() ?? string.Empty)">
+                @foreach (var p in Chat.Providers)
+                {
+                    <option value="@p.Id">@p.DisplayName</option>
+                }
+            </select>
+        </label>
+    }
+    <label title="模型清單可在 appsettings.json 的 Llm:Gemini:Models 修改；預設用 Flash-Lite (最輕量，適合免費額度)">模型
+        <select value="@Chat.Model" @onchange="e => Chat.Model = e.Value?.ToString() ?? Chat.Model">
+            @foreach (var m in Chat.Provider.Models)
+            {
+                <option value="@m">@m</option>
+            }
+        </select>
+    </label>
+    <button type="button" class="llm-btn llm-ai" disabled="@(Busy || Chat.Streaming)" title="用上面的範圍與提示詞，直接請 AI 分析並顯示在下方；相同條件的結果會直接讀取先前的紀錄" @onclick="AnalyzeAsync">AI 分析</button>
+    @if (!Chat.Provider.IsConfigured)
+    {
+        <span class="llm-msg" title="在 appsettings.json 的 Llm:Gemini:ApiKey 填入金鑰後重新啟動網站">⚠ 尚未設定 @Chat.Provider.DisplayName API 金鑰</span>
+    }
     @if (!string.IsNullOrEmpty(Message))
     {
         <span class="llm-msg">@Message</span>
@@ -66,3 +93,4 @@
         <textarea class="llm-fallback" readonly rows="8">@Fallback</textarea>
     }
 </div>
+<LlmReportCard />

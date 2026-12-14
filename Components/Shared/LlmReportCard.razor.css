@@ -1,0 +1,9 @@
+.rep { margin: 8px 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); }
+.rep-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
+.rep-title { font-weight: 600; font-size: 13px; }
+.rep-actions button { margin-left: 6px; font-size: 12px; cursor: pointer; }
+.rep-error { color: #ef9a9a; font-size: 12px; margin-bottom: 6px; }
+.rep-wait { color: var(--text-muted); font-size: 12px; }
+.rep-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 11px; color: var(--text-muted); }
+.tag { padding: 0 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); }
+.rep-foot { margin-top: 6px; font-size: 11px; color: var(--text-muted); }

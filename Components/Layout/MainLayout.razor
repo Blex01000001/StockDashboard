@@ -10,6 +10,9 @@
     </main>
 </div>
 
+@* AI 分析聊天視窗：放在 Layout，換頁不會消失 *@
+<LlmChatWidget />
+
 @code {
     // 全局管理側邊欄是否收折
     private bool SidebarCollapsed { get; set; } = false;

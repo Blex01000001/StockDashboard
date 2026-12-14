@@ -1,0 +1,28 @@
+.llm-answer { font-size: 13px; line-height: 1.6; color: var(--text-main); word-break: break-word; }
+
+.sum-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; margin-bottom: 8px; border-radius: 6px; border: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.03); }
+.sum-badge { font-weight: 700; padding: 2px 10px; border-radius: 12px; color: #fff; background: #787b86; }
+/* 台股配色：偏多紅、偏空綠 */
+.sum-card.bull { border-color: #ef5350; }
+.sum-card.bull .sum-badge { background: #ef5350; }
+.sum-card.bear { border-color: #26a69a; }
+.sum-card.bear .sum-badge { background: #26a69a; }
+.sum-conf { color: var(--text-muted); font-size: 12px; }
+.sum-text { flex: 1 1 100%; }
+.sum-levels { font-size: 12px; color: var(--text-muted); }
+.lv { margin-left: 4px; padding: 0 6px; border-radius: 4px; font-weight: 600; background: rgba(255, 255, 255, 0.06); }
+.lv.sup { color: #26a69a; }
+.lv.res { color: #ef5350; }
+
+.md ::deep h1, .md ::deep h2, .md ::deep h3 { font-size: 14px; font-weight: 700; margin: 12px 0 4px; }
+.md ::deep h2 { padding-bottom: 2px; border-bottom: 1px solid var(--border-color); }
+.md ::deep p { margin: 4px 0; }
+.md ::deep ul, .md ::deep ol { margin: 4px 0; padding-left: 20px; }
+.md ::deep a { color: var(--accent-color); }
+.md ::deep code { padding: 0 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); font-size: 12px; }
+.md ::deep pre { overflow: auto; padding: 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.3); }
+.md ::deep pre code { background: none; padding: 0; }
+.md ::deep table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 6px 0; }
+.md ::deep th, .md ::deep td { border: 1px solid var(--border-color); padding: 3px 8px; white-space: nowrap; }
+.md ::deep th { background: rgba(255, 255, 255, 0.05); }
+.md ::deep blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--border-color); color: var(--text-muted); }
