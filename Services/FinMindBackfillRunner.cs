@@ -56,6 +56,9 @@ namespace StockDashboard.Services
         /// <summary>除權除息「全部重新下載」(可續傳)：只做除權除息 (含股利、EPS、三率)，不管 90 天內是否同步過；起算時間存在資料庫，中斷 (額度、停止、重啟網站) 後再呼叫一次就只做還沒重抓的股票，全部做完才清除標記。其餘參數同 <see cref="Start"/></summary>
         void StartActionReload(bool autoResume, string? memberToken = null, int? delayMs = null);
 
+        /// <summary>只回補單一 FinMind 資料集 (例如股權分散表)：同一組「幾天內同步過就略過」規則，進度記在 FinMindSyncLog，所以中斷 (額度、停止、重啟網站) 後再呼叫一次就接著做還沒同步的股票。第一次同步的股票會從該資料集的最早日期抓到今天 (等於補歷史)。dataset = <see cref="IFinMindDatasetSync.Dataset"/>；其餘參數同 <see cref="Start"/></summary>
+        void StartDataset(string dataset, bool autoResume, string? memberToken = null, int? delayMs = null);
+
         /// <summary>取消「全部重新下載」標記 (之後回到一般 90 天規則)；執行中不可取消</summary>
         Task CancelActionReloadAsync();
 
@@ -82,6 +85,7 @@ namespace StockDashboard.Services
         private readonly object _lock = new();
         private CancellationTokenSource? _cts;
         private bool _actionReloadOnly;
+        private string? _onlyDataset;   // 非 null = 只回補這個資料集 (見 StartDataset)
         private readonly HashSet<string> _denied = new();   // 這次回補已知會員等級不足的資料集 (不再重試)
 
         /// <summary>鎖定資料庫 (SQLite Error 5) 時，整輪最多重試幾次、每次等多久 (進度都已存入，重跑會接著做)</summary>
@@ -100,6 +104,8 @@ namespace StockDashboard.Services
 
         public void StartActionReload(bool autoResume, string? memberToken = null, int? delayMs = null) => StartCore(true, autoResume, memberToken, delayMs);
 
+        public void StartDataset(string dataset, bool autoResume, string? memberToken = null, int? delayMs = null) => StartCore(false, autoResume, memberToken, delayMs, dataset);
+
         public async Task CancelActionReloadAsync()
         {
             if (IsRunning) return;
@@ -117,12 +123,13 @@ namespace StockDashboard.Services
             return (cutoff, (await PendingReloadIdsAsync(repo, ids, cutoff)).Count);
         }
 
-        private void StartCore(bool actionReloadOnly, bool autoResume, string? memberToken, int? delayMs)
+        private void StartCore(bool actionReloadOnly, bool autoResume, string? memberToken, int? delayMs, string? onlyDataset = null)
         {
             lock (_lock)
             {
                 if (IsRunning) return;
                 _actionReloadOnly = actionReloadOnly;
+                _onlyDataset = onlyDataset;
                 IsRunning = true;
                 Progress = null;
                 LastResult = null;
@@ -222,6 +229,7 @@ namespace StockDashboard.Services
             var ids = await LoadStockIdsAsync(sp.GetRequiredService<IIndustryRepository>());
 
             if (_actionReloadOnly) return await RunActionReloadAsync(sp, ids, result, token);
+            if (_onlyDataset != null) return await RunDatasetOnlyAsync(sp, ids, result, token);
 
             // ① 除權除息 (含股利、EPS)
             var actionIds = await PendingActionIdsAsync(sp.GetRequiredService<IStockCorporateActionRepository>(), ids);
@@ -264,6 +272,29 @@ namespace StockDashboard.Services
                 if (Stopped(result, dr.Cancelled, dr.Blocked, dr.Error)) return result;
             }
 
+            result.Completed = true;
+            return result;
+        }
+
+        // 只做單一資料集：沒同步過 (或已過期) 的股票才抓；會員等級不足就直接結束並說明
+        private async Task<FinMindBackfillResult> RunDatasetOnlyAsync(IServiceProvider sp, List<string> ids, FinMindBackfillResult result, CancellationToken token)
+        {
+            var dataset = sp.GetServices<IFinMindDatasetSync>().FirstOrDefault(d => d.Dataset == _onlyDataset);
+            if (dataset == null) { result.Error = $"找不到資料集 {_onlyDataset}"; return result; }
+            var pending = await dataset.GetPendingAsync(ids);
+            if (pending.Count > 0)
+            {
+                var dr = await dataset.SyncAsync(pending, false, new Direct<FinMindSyncProgress>(p => Report(dataset.Label, p.Done, p.Total, p.Message)), token);
+                result.DatasetStocks[dataset.Label] = dr.StocksDone;
+                result.Requests += dr.Requests;
+                if (dr.LevelDenied)
+                {
+                    if (dr.Error != null) result.Denied.Add(dr.Error);
+                    result.Completed = true;   // 重試也沒用：不算「還沒做完」，讓自動續跑停下來
+                    return result;
+                }
+                if (Stopped(result, dr.Cancelled, dr.Blocked, dr.Error)) return result;
+            }
             result.Completed = true;
             return result;
         }

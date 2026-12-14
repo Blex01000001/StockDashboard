@@ -54,6 +54,10 @@
                             title="只重抓除權除息 (含股利、EPS、三率)，不管 90 天內是否同步過；中斷後再按會接著做還沒重抓的">
                         @(ActionReload == null ? "♻ 會員全部重新下載除權除息" : "⏩ 會員續傳重新下載除權除息")
                     </button>
+                    <button @onclick="StartHoldingWithToken" class="action-btn" disabled="@(string.IsNullOrWhiteSpace(MemberToken) || IsSyncingFinMind || IsSyncingAction || IsSyncingPrice)"
+                            title="只回補股權分散表：沒同步過的股票從 2010 年抓到今天 (每檔 1 個請求)；7 天內已同步的略過，中斷後再按會接著做剩下的">
+                        🔑 會員回補股權分散表（可續傳）@(BackfillRemaining?.Datasets.FirstOrDefault(d => d.Label == "股權分散表") is { } hd ? $"　剩 {hd.Pending} 檔" : "")
+                    </button>
                 </div>
                 @if (ActionReload is { } reload)
                 {

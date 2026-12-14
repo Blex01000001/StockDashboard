@@ -35,6 +35,13 @@ namespace StockDashboard.Components.UpdateSources
             if (token.Length == 0) return;
             Backfill.Start(BackfillAutoResume, token, Math.Max(0, BackfillDelayMs));
         }
+        public void StartHoldingWithToken()
+        {
+            string token = MemberToken.Trim();
+            MemberToken = string.Empty;
+            if (token.Length == 0) return;
+            Backfill.StartDataset(HoldingLevelSyncService.DatasetName, BackfillAutoResume, token, Math.Max(0, BackfillDelayMs));
+        }
         public (DateTime Cutoff, int Pending)? ActionReload { get; private set; }
         public void StartActionReloadWithToken()
         {
