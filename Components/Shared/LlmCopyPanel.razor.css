@@ -13,3 +13,5 @@
 .llm-btn { cursor: pointer; }
 .llm-msg { opacity: 0.85; }
 .llm-fallback { width: 100%; font-family: monospace; font-size: 11px; }
+.llm-sep { width: 1px; align-self: stretch; background: var(--border-color); }
+.llm-ai { font-weight: 600; }

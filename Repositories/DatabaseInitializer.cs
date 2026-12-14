@@ -216,6 +216,33 @@ namespace StockDashboard.Repositories
                 StockId   TEXT                        -- 空 = 全部股票
             );
 
+            -- LLM 對話紀錄：一段對話 = 一份報告 (第一則訊息是資料＋提示詞、第二則是報告) ＋ 之後的追問；CacheKey 相同的報告直接重用
+            CREATE TABLE IF NOT EXISTS LlmConversation (
+                Id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                StockId     TEXT NOT NULL,
+                StockName   TEXT,
+                Provider    TEXT NOT NULL,
+                Model       TEXT NOT NULL,
+                TemplateKey TEXT NOT NULL,
+                RangeLabel  TEXT NOT NULL,
+                CacheKey    TEXT NOT NULL,
+                CreatedAt   TEXT NOT NULL,            -- yyyy-MM-dd HH:mm:ss
+                UpdatedAt   TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_LlmConversation_CacheKey ON LlmConversation (CacheKey);
+
+            CREATE TABLE IF NOT EXISTS LlmMessage (
+                Id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                ConversationId INTEGER NOT NULL,
+                Role           TEXT NOT NULL,         -- user／assistant
+                Content        TEXT NOT NULL,
+                Model          TEXT,
+                PromptTokens   INTEGER,
+                OutputTokens   INTEGER,
+                CreatedAt      TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_LlmMessage_ConversationId ON LlmMessage (ConversationId);
+
             -- 預設資料 (種子) 的套用紀錄：每一批只寫入一次，使用者刪掉後不會被補回來
             CREATE TABLE IF NOT EXISTS AppSeedLog (
                 SeedName  TEXT NOT NULL PRIMARY KEY,

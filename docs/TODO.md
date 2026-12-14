@@ -3,7 +3,7 @@
 本檔只記**現況**：待辦、已知問題／限制、想法（歷史請看 `git log`）。維護規則見 `CLAUDE.md` 的「Git 與文件維護」。
 ## 目前狀態（新 session 先讀這段）
 
-- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表、潛力掃描（`/value-scan`）（含個股詳細面板：股利政策、盈餘、股利法／本益比法／歷史本益比區間法／歷史殖利率區間法估價線）、型態掃描、策略回測、潛力回測（`/value-backtest`，潛力掃描的 Q4 進場回測）、機器學習（LightGBM→ONNX）、多檔比較、技術圖表「給 LLM 分析」複製按鈕；624 個測試通過，`master` 已含全部修改與英文 `README.md`。
+- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表、潛力掃描（`/value-scan`）（含個股詳細面板：股利政策、盈餘、股利法／本益比法／歷史本益比區間法／歷史殖利率區間法估價線）、型態掃描、策略回測、潛力回測（`/value-backtest`，潛力掃描的 Q4 進場回測）、機器學習（LightGBM→ONNX）、多檔比較、技術圖表「給 LLM 分析」複製按鈕；659 個測試通過，`master` 已含全部修改與英文 `README.md`。
 - 進行中：PR「FinMind 全部回補＋潛力掃描」（分支 `claude/eps-scan-and-backfill`）等使用者手動合併。內容：FinMind 全部「繼續回補」（`FinMindBackfillRunner`）、潛力掃描頁 `/value-scan`、除權除息可續傳（90 天）、全市場日線回補卡片預設收合。
 - 下一步：使用者合併後，每小時到 `/stock-update` 按「FinMind 全部回補」的「繼續回補」（或勾自動續跑）補齊 EPS／股利，再用真實資料檢查 `/value-scan`；程式端可做的是 #3、#13（皆【先討論】）；潛力掃描可再加產業欄、殖利率欄、匯出 CSV。
 
@@ -36,6 +36,8 @@
 15. 【使用者】個股詳細新增「月營收」「三率」tab（技術圖表頁；沙盒連不到 ECharts／FinMind，只驗證過測試）：月營收要先跑 FinMind 回補（待辦 0）；三率的資料在 `StockQuarterIncome`，要到 `/stock-update` 的「FinMind 全部回補」輸入會員 Token 按「♻ 會員全部重新下載除權除息」才會全部補齊（可續傳：額度用完或中斷後再按「續傳」只做還沒重抓的；起算時間存在 `FinMindSyncLog` 的 `_RELOAD` 列；與 EPS 同一個請求，不增加請求數；約 2,000 檔 × 3 請求）。請對照幾檔的毛利率、營業利益率、淨利率（如 2330 與財報狗／公開資訊觀測站）確認 FinMind `Revenue`、`GrossProfit`、`OperatingIncome`、`IncomeAfterTaxes` 的科目對得上；金融業沒有毛利是預期行為。「資產負債表」「現金流量表」tab 吃 FinMind 全部回補的 `StockBalanceSheet`／`StockCashFlow`；**科目代號（如 `TotalAssets`、`CashFlowsFromOperatingActivities`）是依印象寫的，找不到時改比中文原名**，請對照財報確認各欄有值、數字對得上（沒值的欄位顯示「—」），不對再告訴我實際的科目名。
 
 16. 【使用者】「給 LLM 分析」大環境欄位已補（沙盒連不到 Yahoo，只驗證過測試）：到 `/stock-update` Yahoo 卡片按「同步櫃買與匯率」（或一鍵更新）後，複製資料會多 `otc`（櫃買漲跌%）、`fx`（美元兌台幣）、`ind`（同產業等權平均漲跌%，由 StockList 同產業各股日線算，非官方產業指數，已排除單日 ±10.5% 以外的除權息／異常）、`ffn`（全市場上市外資買賣超億元，約＝Σ外資股數×收盤價，需全市場日線＋三大法人都已補、當日 ≥500 檔才輸出）與標題列產業名稱；沒資料的欄位整欄不輸出。請對照看盤軟體確認數字，並看 Yahoo `^TWOII`、`TWD=X` 能否取得。尚未做：官方產業指數、VIX、美債利率（使用者暫不要）；股權分散目前用 FinMind，可改用集保開放資料 CSV（`opendata.tdcc.com.tw/getOD.ashx?id=1-5`，只有最新一週、免費，需每週抓才累積歷史）【先討論】。股權分散表**只抓近 5 年**（使用者決定，`HoldingLevelSyncService.HistoryYears`；起點隨今天往後移，已存的舊資料不刪；要更早再改這個常數）：第一次同步抓近 5 年到今天（每檔 1 個請求），之後只補 14 天；`/stock-update` 有「會員回補股權分散表（可續傳）」按鈕只做這一項（`FinMindBackfillRunner.StartDataset`），全市場歷史約 2,000 檔×十幾年×每週 17 級，近 5 年仍屬大量資料，stock.db 增加量尚未實測。第一階段已含：價量、均線、乖離、量比、相對大盤、法人、融資券、外資持股、加權、費半、股權分散、除權息、月營收、單季 EPS／三率。
+
+17. 【使用者】實測 AI 分析（沙盒只用假的 Gemini 伺服器驗證過畫面與測試）：到 Google AI Studio 申請 API 金鑰，填入 `appsettings.json` 的 `Llm:Gemini:ApiKey`（見 `appsettings.Example.json`），重新啟動後在技術圖表頁按「AI 分析」；確認串流、摘要卡、追問、歷史對話。預設模型 `gemini-3.5-flash-lite`（官方模型頁建議的新專案輕量模型）是否在你帳號的免費額度內**尚未確認**，額度請看 AI Studio；模型清單可改 `Llm:Gemini:Models`。尚未做：分析文中的日期點了在 K 線標出、摘要卡支撐壓力畫到圖上、其他供應商（OpenAI／Anthropic）、對話太長自動摘要舊內容。新增資料表 `LlmConversation`、`LlmMessage`（先確認 stock.db 沒有同名表）。
 
 ## 已知問題／限制
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using StockDashboard.Services.Llm;
 using StockDashboard.Services.LlmExport;
 
 namespace StockDashboard.Components.Shared
@@ -9,6 +10,7 @@ namespace StockDashboard.Components.Shared
         [Parameter] public string StockId { get; set; } = string.Empty;
         [Inject] private ILlmExportService Export { get; set; } = default!;
         [Inject] private IJSRuntime JS { get; set; } = default!;
+        [Inject] private LlmChatState Chat { get; set; } = default!;
 
         private int Days { get; set; } = 60;
         private bool Custom { get; set; }
@@ -20,6 +22,37 @@ namespace StockDashboard.Components.Shared
         private bool Busy { get; set; }
         private string? Message { get; set; }
         private string? Fallback { get; set; }
+
+        protected override void OnInitialized() => Chat.Changed += OnChatChanged;
+
+        // 告訴聊天視窗現在看的是哪一檔 (換股票時它會問要開新對話還是繼續)；離開此頁就清掉
+        protected override void OnParametersSet()
+        {
+            string id = StockId?.Trim() ?? string.Empty;
+            if (id.Length > 0 && !string.Equals(Chat.PageStockId, id, StringComparison.OrdinalIgnoreCase)) { Chat.PageStockId = id; Chat.Notify(true); }
+        }
+
+        private void OnChatChanged() => _ = InvokeAsync(StateHasChanged);
+
+        public void Dispose()
+        {
+            Chat.Changed -= OnChatChanged;
+            Chat.PageStockId = null;
+            Chat.Notify(true);
+        }
+
+        private async Task AnalyzeAsync()
+        {
+            if (string.IsNullOrWhiteSpace(StockId)) { Message = "請先輸入股票代號"; return; }
+            if (Custom)
+            {
+                if (StartDate == null) { Message = "請輸入起日"; return; }
+                if (EndDate != null && StartDate > EndDate) { Message = "起日不能晚於迄日"; return; }
+            }
+            Message = null;
+            await Chat.StartReportAsync(new LlmReportRequest(StockId.Trim(), Days, Custom ? StartDate?.ToString("yyyy-MM-dd") : null,
+                EndDate?.ToString("yyyy-MM-dd"), TemplateKey, TargetDate?.ToString("yyyy-MM-dd")));
+        }
 
         private async Task CopyAsync(bool withPrompt)
         {
