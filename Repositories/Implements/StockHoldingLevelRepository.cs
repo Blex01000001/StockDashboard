@@ -30,6 +30,12 @@ namespace StockDashboard.Repositories.Implements
             return affected;
         }
 
+        public async Task<string?> GetLatestDateAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.ExecuteScalarAsync<string?>("SELECT MAX(Date) FROM StockHoldingLevel");
+        }
+
         public async Task<IEnumerable<StockHoldingLevelEntity>> GetByStockIdAsync(string stockId)
         {
             using var connection = new SqliteConnection(_connectionString);

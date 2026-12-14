@@ -103,6 +103,12 @@ builder.Services.AddHttpClient<ITpexIndexApiClient, TpexIndexApiClient>(client =
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 
+// ── 外部 API：集保結算所開放資料 (全市場最新一週股權分散表，免費) ──
+builder.Services.AddHttpClient<ITdccHoldingApiClient, TdccHoldingApiClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(120);
+});
+
 // ── 資料存取層 (Repository) ──
 builder.Services.AddScoped<IStockPriceRepository, StockPriceRepository>();
 builder.Services.AddScoped<IStockNameRepository, StockNameRepository>();
@@ -141,6 +147,7 @@ builder.Services.AddScoped<IIndustryPriceSyncService, IndustryPriceSyncService>(
 builder.Services.AddSingleton<IIndustryPriceSyncRunner, IndustryPriceSyncRunner>();   // 單例：關閉頁面也繼續跑
 builder.Services.AddSingleton<ITwseSyncGate, TwseSyncGate>();                       // 證交所背景同步一次只跑一個
 builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
+builder.Services.AddScoped<ITdccHoldingSyncService, TdccHoldingSyncService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
 builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
