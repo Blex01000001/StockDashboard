@@ -44,6 +44,7 @@ namespace StockDashboard.Services
         public abstract int FreshDays { get; }
         public virtual DateTime FreshSince(DateTime today) => today.Date.AddDays(-FreshDays);
         protected abstract DateTime EarliestDate { get; }
+        protected DateTime Now => _now();
         protected abstract int OverlapDays { get; }
 
         /// <summary>下載並寫入，回傳寫入筆數</summary>
