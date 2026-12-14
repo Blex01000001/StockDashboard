@@ -59,7 +59,7 @@ public class MarketIndexApiTests
     [InlineData(200, "{\"chart\":{\"result\":[],\"error\":null}}", "chart.result")]
     public void 解析_錯誤回應丟出看得懂的訊息(int status, string body, string expected)
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => MarketIndexApiClient.ParseResponse(body, status, "SOX"));
+        var ex = Assert.ThrowsAny<InvalidOperationException>(() => MarketIndexApiClient.ParseResponse(body, status, "SOX"));
         Assert.Contains(expected, ex.Message);
     }
 
@@ -150,16 +150,50 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
     }
 
     [Fact]
-    public async Task 櫃買與匯率同步_各自代號與Yahoo代號_從2020年起()
+    public async Task 美元兌台幣同步_Yahoo代號_從2020年起()
     {
         var repo = await InitAsync();
-        var api = new FakeIndexApi(new List<MarketIndexEntity> { Bar("2026-11-27", "OTC") });
+        var api = new FakeIndexApi(new List<MarketIndexEntity> { Bar("2026-11-27", "USDTWD") });
         var svc = new MarketIndexSyncService(api, repo, () => new DateTime(2026, 11, 30, 10, 0, 0));
 
-        Assert.Null((await svc.SyncOtcAsync(CancellationToken.None)).Error);
-        Assert.Equal(("OTC", "^TWOII", new DateTime(2020, 1, 1), new DateTime(2026, 11, 30)), api.LastCall);
         Assert.Null((await svc.SyncUsdTwdAsync(CancellationToken.None)).Error);
         Assert.Equal(("USDTWD", "TWD=X", new DateTime(2020, 1, 1), new DateTime(2026, 11, 30)), api.LastCall);
+    }
+
+    [Fact]
+    public async Task 櫃買指數同步_用櫃買中心資料_不呼叫Yahoo()
+    {
+        var repo = await InitAsync();
+        var api = new FakeIndexApi(new List<MarketIndexEntity>());
+        var tpex = new FakeTpex(TpexIndexApiClient.ParseResponse("[{\"Date\":\"1151126\",\"Close\":\"1,234.5\",\"Change\":\"1\"},{\"date\":\"20261127\",\"close\":1240.123}]", 200));
+        var svc = new MarketIndexSyncService(api, repo, () => new DateTime(2026, 11, 30), tpex);
+
+        var r = await svc.SyncOtcAsync(CancellationToken.None);
+
+        Assert.Null(r.Error);
+        Assert.Equal((2, "2026-11-26", "2026-11-27"), (r.RowsWritten, r.FirstDate, r.LastDate));
+        Assert.Equal(("2026-11-26", "2026-11-27", 2), await repo.GetSummaryAsync("OTC"));
+        Assert.Null(api.LastCall);
+        Assert.NotNull((await new MarketIndexSyncService(api, repo).SyncOtcAsync(CancellationToken.None)).Error);   // 沒有櫃買來源
+    }
+
+    [Fact]
+    public void 櫃買中心回應_日期民國與西元_壞資料略過_錯誤丟例外()
+    {
+        var rows = TpexIndexApiClient.ParseResponse("[{\"Date\":\"990104\",\"Close\":\"100\"},{\"Date\":\"bad\",\"Close\":\"1\"},{\"Date\":\"20261127\",\"Close\":\"0\"},{\"Date\":\"2026-11-28\",\"Close\":\"5\"}]", 200);
+        Assert.Equal(new[] { "2010-01-04", "2026-11-28" }, rows.Select(r => r.TradeDate));
+        Assert.All(rows, r => Assert.Equal(r.Close, r.High));
+        Assert.Throws<InvalidOperationException>(() => TpexIndexApiClient.ParseResponse("{}", 200));
+        Assert.Throws<InvalidOperationException>(() => TpexIndexApiClient.ParseResponse("<html>", 200));
+        Assert.Throws<InvalidOperationException>(() => TpexIndexApiClient.ParseResponse("[]", 503));
+    }
+
+    [Fact]
+    public void Yahoo查無代號_標記SymbolMissing_其他錯誤不標記()
+    {
+        var ex = Assert.Throws<MarketIndexSymbolException>(() => MarketIndexApiClient.ParseResponse("{\"chart\":{\"result\":null,\"error\":{\"code\":\"Not Found\",\"description\":\"No data found, symbol may be delisted\"}}}", 404, "X"));
+        Assert.True(ex.SymbolMissing);
+        Assert.False(Assert.Throws<MarketIndexSymbolException>(() => MarketIndexApiClient.ParseResponse("{\"chart\":{\"result\":null,\"error\":{\"description\":\"Too Many Requests\"}}}", 200, "X")).SymbolMissing);
     }
 
     [Fact]
@@ -181,6 +215,11 @@ public class MarketIndexRepositoryAndSyncTests : IDisposable
         var empty = await new MarketIndexSyncService(new FakeIndexApi(new List<MarketIndexEntity>()), repo).SyncSoxAsync(CancellationToken.None);
         Assert.NotNull(empty.Error);
         Assert.Equal(0, (await repo.GetSummaryAsync("SOX")).Days);
+    }
+
+    private sealed class FakeTpex(List<MarketIndexEntity> rows) : ITpexIndexApiClient
+    {
+        public Task<List<MarketIndexEntity>> GetRecentAsync(CancellationToken ct = default) => Task.FromResult(rows);
     }
 
     private sealed class FakeIndexApi : IMarketIndexApiClient

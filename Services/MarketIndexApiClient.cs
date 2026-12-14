@@ -4,6 +4,12 @@ using StockDashboard.Models.Entities;
 
 namespace StockDashboard.Services
 {
+    /// <summary>Yahoo 回應的錯誤；SymbolMissing = 只是這個代號查無資料 (來源本身正常)，不是被擋或連不上</summary>
+    public class MarketIndexSymbolException(string message, bool symbolMissing) : InvalidOperationException(message)
+    {
+        public bool SymbolMissing { get; } = symbolMissing;
+    }
+
     public interface IMarketIndexApiClient
     {
         // 指數日線 (含 from、to 兩天)；code 是存進資料庫的代號，symbol 是來源的代號
@@ -22,7 +28,7 @@ namespace StockDashboard.Services
         public const string TwiiCode = "TWII";        // 台灣加權股價指數：資料庫代號
         public const string TwiiSymbol = "^TWII";     // 台灣加權股價指數：Yahoo 代號
         public const string OtcCode = "OTC";          // 櫃買指數：資料庫代號
-        public const string OtcSymbol = "^TWOII";     // 櫃買指數：Yahoo 代號
+        // 櫃買指數不走 Yahoo (^TWOII 已下架，回 "No data found")，改用櫃買中心開放資料，見 TpexIndexApiClient
         public const string UsdTwdCode = "USDTWD";    // 美元兌新台幣：資料庫代號 (Close = 1 美元兌多少台幣)
         public const string UsdTwdSymbol = "TWD=X";   // 美元兌新台幣：Yahoo 代號
 
@@ -74,7 +80,7 @@ namespace StockDashboard.Services
                 if (chart.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
                 {
                     string? description = error.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
-                    throw new InvalidOperationException($"Yahoo 回應錯誤：{description ?? "未知原因"}");
+                    throw new MarketIndexSymbolException($"Yahoo 回應錯誤：{description ?? "未知原因"}", description?.Contains("No data found", StringComparison.OrdinalIgnoreCase) == true);
                 }
                 if (httpStatus >= 400)
                     throw new InvalidOperationException($"Yahoo 回應錯誤 (HTTP {httpStatus})");
