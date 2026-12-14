@@ -1,7 +1,12 @@
 .rep { margin: 8px 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); }
 .rep-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
-.rep-title { font-weight: 600; font-size: 13px; }
-.rep-actions button { margin-left: 6px; font-size: 12px; cursor: pointer; }
+.rep-title { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; }
+.rep-bar { width: 1px; height: 14px; background: var(--border-color); }
+.rep-range { color: var(--text-muted); }
+.rep-actions { display: inline-flex; gap: 8px; }
+.rep-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 13px; color: var(--text-main); background: #171a22; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; }
+.rep-btn:hover:not(:disabled) { background: #20242f; border-color: var(--accent-color); }
+.rep-btn:disabled { opacity: 0.45; cursor: default; }
 .rep-error { color: #ef9a9a; font-size: 12px; margin-bottom: 6px; }
 .rep-wait { color: var(--text-muted); font-size: 12px; }
 .rep-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 11px; color: var(--text-muted); }

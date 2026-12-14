@@ -1,18 +1,20 @@
 .llm-answer { container-type: inline-size; font-size: 13px; line-height: 1.6; color: var(--text-main); word-break: break-word; }
 
-.sum-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; margin-bottom: 8px; border-radius: 6px; border: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.03); }
-.sum-badge { font-weight: 700; padding: 2px 10px; border-radius: 12px; color: #fff; background: #787b86; }
-/* 台股配色：偏多紅、偏空綠 */
-.sum-card.bull { border-color: #ef5350; }
-.sum-card.bull .sum-badge { background: #ef5350; }
-.sum-card.bear { border-color: #26a69a; }
-.sum-card.bear .sum-badge { background: #26a69a; }
-.sum-conf { color: var(--text-muted); font-size: 12px; }
-.sum-text { flex: 1 1 100%; }
-.sum-levels { font-size: 12px; color: var(--text-muted); }
-.lv { margin-left: 4px; padding: 0 6px; border-radius: 4px; font-weight: 600; background: rgba(255, 255, 255, 0.06); }
-.lv.sup { color: #26a69a; }
-.lv.res { color: #ef5350; }
+.sum-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.03); --bias: #f9a825; }
+.sum-badge { font-weight: 700; padding: 3px 12px; border-radius: 6px; color: var(--bias); border: 1px solid var(--bias); background: color-mix(in srgb, var(--bias) 14%, transparent); }
+/* 台股配色：偏多紅、偏空綠、中性橘黃 */
+.sum-card.bull { --bias: #ef5350; }
+.sum-card.bear { --bias: #26a69a; }
+.sum-card { border-color: color-mix(in srgb, var(--bias) 45%, var(--border-color)); }
+.sum-conf { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; }
+.sum-conf b { color: var(--text-main); }
+.sum-meter { width: 70px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.sum-meter i { display: block; height: 100%; background: var(--bias); }
+.sum-text { flex: 1 1 260px; font-weight: 700; font-size: 14px; }
+.sum-levels { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.lv { padding: 2px 8px; border-radius: 4px; font-weight: 600; border: 1px solid transparent; }
+.lv.sup { color: #26a69a; background: rgba(38, 166, 154, 0.14); border-color: rgba(38, 166, 154, 0.5); }
+.lv.res { color: #ef5350; background: rgba(239, 83, 80, 0.14); border-color: rgba(239, 83, 80, 0.5); }
 
 .md ::deep h1, .md ::deep h2, .md ::deep h3 { font-size: 14px; font-weight: 700; margin: 12px 0 4px; }
 .md ::deep h2 { padding-bottom: 2px; border-bottom: 1px solid var(--border-color); }
