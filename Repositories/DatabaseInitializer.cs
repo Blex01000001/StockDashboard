@@ -249,6 +249,13 @@ namespace StockDashboard.Repositories
                 AppliedAt TEXT NOT NULL               -- yyyy-MM-dd HH:mm:ss
             );
 
+            -- 開站自動更新的最後成功日期 (台北時間 yyyy-MM-dd)：同一天多次開站只更新一次，上次失敗則再試
+            CREATE TABLE IF NOT EXISTS AutoUpdateLog (
+                Name            TEXT NOT NULL PRIMARY KEY,
+                LastSuccessDate TEXT NOT NULL,        -- yyyy-MM-dd
+                UpdatedAt       TEXT NOT NULL         -- yyyy-MM-dd HH:mm:ss
+            );
+
             CREATE TABLE IF NOT EXISTS StockNameList (
                 StockId   TEXT NOT NULL PRIMARY KEY,
                 StockName TEXT NOT NULL,

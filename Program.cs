@@ -103,6 +103,7 @@ builder.Services.AddScoped<IInstitutionalRepository, InstitutionalRepository>();
 builder.Services.AddScoped<IOilPriceRepository, OilPriceRepository>();
 builder.Services.AddScoped<IMarketIndexRepository, MarketIndexRepository>();
 builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
+builder.Services.AddScoped<IAutoUpdateLogRepository, AutoUpdateLogRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
 builder.Services.AddScoped<ILatestCloseRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
 builder.Services.AddScoped<IPriceCoverageRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
@@ -138,7 +139,7 @@ builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
 builder.Services.AddSingleton<IMarketDailySyncRunner, MarketDailySyncRunner>();   // 單例：關閉頁面也繼續跑
 builder.Services.AddSingleton<IFinMindBackfillRunner, FinMindBackfillRunner>();       // 單例：FinMind 全部「繼續回補」，關閉頁面也繼續跑
-builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動)
+builder.Services.AddHostedService<MarketDailyAutoUpdater>();                       // 開站自動補缺 (回補過才會啟動；同一天成功過就略過)
 builder.Services.AddScoped<IFinMindSyncService, FinMindSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, MonthRevenueSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, BalanceSheetSyncService>();
