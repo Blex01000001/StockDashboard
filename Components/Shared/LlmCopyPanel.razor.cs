@@ -1,0 +1,49 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using StockDashboard.Services.LlmExport;
+
+namespace StockDashboard.Components.Shared
+{
+    public partial class LlmCopyPanel
+    {
+        [Parameter] public string StockId { get; set; } = string.Empty;
+        [Inject] private ILlmExportService Export { get; set; } = default!;
+        [Inject] private IJSRuntime JS { get; set; } = default!;
+
+        private int Days { get; set; } = 60;
+        private DateTime? EndDate { get; set; }
+        private DateTime? TargetDate { get; set; }
+        private string TemplateKey { get; set; } = LlmPromptTemplates.All[0].Key;
+        private LlmPromptTemplate Template => LlmPromptTemplates.All.First(t => t.Key == TemplateKey);
+        private bool Busy { get; set; }
+        private string? Message { get; set; }
+        private string? Fallback { get; set; }
+
+        private async Task CopyAsync(bool withPrompt)
+        {
+            if (string.IsNullOrWhiteSpace(StockId)) { Message = "請先輸入股票代號"; return; }
+            Busy = true; Message = null; Fallback = null;
+            try
+            {
+                var data = await Export.BuildAsync(StockId.Trim(), Days, EndDate?.ToString("yyyy-MM-dd"));
+                if (data == null) { Message = "查無價量資料，請先同步日線"; return; }
+                var text = withPrompt ? LlmPromptTemplates.Compose(Template, data, TargetDate?.ToString("yyyy-MM-dd") ?? "資料中漲跌幅最大的那一天") : data;
+                try
+                {
+                    await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+                    Message = $"已複製 (約 {text.Length:N0} 字)";
+                }
+                catch (Exception)
+                {
+                    Fallback = text;
+                    Message = "瀏覽器不允許自動複製，請從下方文字框全選複製";
+                }
+            }
+            catch (Exception ex)
+            {
+                Message = "產生資料失敗：" + ex.Message;
+            }
+            finally { Busy = false; }
+        }
+    }
+}

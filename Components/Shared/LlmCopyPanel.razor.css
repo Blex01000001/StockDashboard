@@ -1,0 +1,15 @@
+.llm-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: inherit;
+}
+
+.llm-title { font-weight: 600; }
+.llm-panel label { display: flex; align-items: center; gap: 4px; }
+.llm-btn { cursor: pointer; }
+.llm-msg { opacity: 0.85; }
+.llm-fallback { width: 100%; font-family: monospace; font-size: 11px; }

@@ -3,7 +3,7 @@
 本檔只記**現況**：待辦、已知問題／限制、想法（歷史請看 `git log`）。維護規則見 `CLAUDE.md` 的「Git 與文件維護」。
 ## 目前狀態（新 session 先讀這段）
 
-- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表、潛力掃描（`/value-scan`）（含個股詳細面板：股利政策、盈餘、股利法／本益比法／歷史本益比區間法／歷史殖利率區間法估價線）、型態掃描、策略回測、潛力回測（`/value-backtest`，潛力掃描的 Q4 進場回測）、機器學習（LightGBM→ONNX）、多檔比較；560 個測試通過，`master` 已含全部修改與英文 `README.md`。
+- 已完成：資料同步（證交所／FinMind／Yahoo／oilpriceapi）、看盤終端技術圖表、潛力掃描（`/value-scan`）（含個股詳細面板：股利政策、盈餘、股利法／本益比法／歷史本益比區間法／歷史殖利率區間法估價線）、型態掃描、策略回測、潛力回測（`/value-backtest`，潛力掃描的 Q4 進場回測）、機器學習（LightGBM→ONNX）、多檔比較、技術圖表「給 LLM 分析」複製按鈕；617 個測試通過，`master` 已含全部修改與英文 `README.md`。
 - 進行中：PR「FinMind 全部回補＋潛力掃描」（分支 `claude/eps-scan-and-backfill`）等使用者手動合併。內容：FinMind 全部「繼續回補」（`FinMindBackfillRunner`）、潛力掃描頁 `/value-scan`、除權除息可續傳（90 天）、全市場日線回補卡片預設收合。
 - 下一步：使用者合併後，每小時到 `/stock-update` 按「FinMind 全部回補」的「繼續回補」（或勾自動續跑）補齊 EPS／股利，再用真實資料檢查 `/value-scan`；程式端可做的是 #3、#13（皆【先討論】）；潛力掃描可再加產業欄、殖利率欄、匯出 CSV。
 
@@ -34,6 +34,8 @@
 14. 【使用者】雲端 session 的 commit 作者是 `Claude <noreply@anthropic.com>`，不會算進你的 GitHub contributions；想算進去，提供你的 GitHub noreply email（`ID+名稱@users.noreply.github.com`），之後 session 會設成 git 作者（舊 commit 不改）。
 
 15. 【使用者】個股詳細新增「月營收」「三率」tab（技術圖表頁；沙盒連不到 ECharts／FinMind，只驗證過測試）：月營收要先跑 FinMind 回補（待辦 0）；三率的資料在 `StockQuarterIncome`，要到 `/stock-update` 的「FinMind 全部回補」輸入會員 Token 按「♻ 會員全部重新下載除權除息」才會全部補齊（可續傳：額度用完或中斷後再按「續傳」只做還沒重抓的；起算時間存在 `FinMindSyncLog` 的 `_RELOAD` 列；與 EPS 同一個請求，不增加請求數；約 2,000 檔 × 3 請求）。請對照幾檔的毛利率、營業利益率、淨利率（如 2330 與財報狗／公開資訊觀測站）確認 FinMind `Revenue`、`GrossProfit`、`OperatingIncome`、`IncomeAfterTaxes` 的科目對得上；金融業沒有毛利是預期行為。「資產負債表」「現金流量表」tab 吃 FinMind 全部回補的 `StockBalanceSheet`／`StockCashFlow`；**科目代號（如 `TotalAssets`、`CashFlowsFromOperatingActivities`）是依印象寫的，找不到時改比中文原名**，請對照財報確認各欄有值、數字對得上（沒值的欄位顯示「—」），不對再告訴我實際的科目名。
+
+16. 【先討論】「給 LLM 分析」下一階段（目前沒有資料庫來源，第一階段略過）：櫃買指數、所屬產業指數、全市場外資買賣超、新台幣匯率（皆需新增同步）；個股所屬產業名稱（標題列）；VIX、美債利率（使用者暫不要）。第一階段已含：價量、均線、乖離、量比、相對大盤、法人、融資券、外資持股、加權、費半、股權分散、除權息、月營收、單季 EPS／三率。使用者需實測：欄位數字與看盤軟體是否一致、貼進 Claude／ChatGPT 的效果。
 
 ## 已知問題／限制
 

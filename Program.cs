@@ -3,6 +3,7 @@ using StockDashboard.Repositories;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
+using StockDashboard.Services.LlmExport;
 using StockDashboard.Services.Ml;
 using StockDashboard.Services.Patterns;
 
@@ -119,6 +120,7 @@ builder.Services.AddScoped<IStockHoldingLevelRepository, StockHoldingLevelReposi
 builder.Services.AddScoped<IStockPerformanceService, StockPerformanceService>();
 builder.Services.AddScoped<IPatternScanService, PatternScanService>();
 builder.Services.AddScoped<IStockChartService, StockChartService>();
+builder.Services.AddScoped<ILlmExportService, LlmExportService>();
 builder.Services.AddScoped<IInstitutionalSyncService, InstitutionalSyncService>();
 builder.Services.AddScoped<IPriceSyncService, PriceSyncService>();
 builder.Services.AddScoped<IIndustryPriceSyncService, IndustryPriceSyncService>();
