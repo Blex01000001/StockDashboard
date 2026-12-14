@@ -40,6 +40,7 @@
 .llm-btn { flex: 1; height: 38px; font-size: 13px; font-weight: 600; color: #f1f5f9; background: #090d14; border: 1px solid #1e2634; border-radius: 6px; cursor: pointer; }
 .llm-btn:hover:not(:disabled) { background: #131924; border-color: var(--accent-color); }
 .llm-btn:disabled { opacity: 0.5; cursor: default; }
+.llm-status { display: flex; flex-direction: column; gap: 2px; min-height: 36px; }
 .llm-msg { color: #78849a; font-size: 12px; }
 
 /* 提示詞預覽與修改 */
@@ -53,13 +54,13 @@
 .llm-toggle:hover { color: #fff; background: #131924; border-color: var(--accent-color); }
 .llm-toggle:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .llm-prompt-state { margin-left: auto; font-size: 12px; color: #78849a; }
-.llm-prompt-sub { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; margin-bottom: 8px; font-size: 12px; color: #78849a; }
+.llm-prompt-sub { min-height: 24px; display: flex; justify-content: space-between; align-items: center; margin-top: 10px; margin-bottom: 8px; font-size: 12px; color: #78849a; }
 .llm-reset { color: #78849a; background: transparent; border: none; cursor: pointer; font-size: 13px; }
 .llm-reset:hover:not(:disabled) { color: #f1f5f9; }
 .llm-reset:disabled { opacity: 0.4; cursor: default; }
 .llm-prompt-text { width: calc(100% - 44px); padding: 12px 14px; font-size: 14px; line-height: 1.7; color: #f1f5f9; background: #090d14; border: 1px solid #1e2634; border-radius: 6px; resize: vertical; }
 .llm-prompt-text:focus { outline: none; border-color: var(--accent-color); }
-.llm-prompt-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.llm-prompt-foot { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .llm-saved { margin-left: auto; font-size: 12px; color: #78849a; }
 
 .llm-tokens { display: inline-flex; align-items: center; color: #78849a; }

@@ -28,7 +28,7 @@ namespace StockDashboard.Components.Shared
         private LlmPromptTemplate Template => _overrides.TryGetValue(TemplateKey, out var body) ? Default with { Body = body } : Default;
         private bool IsEdited => _overrides.ContainsKey(TemplateKey);
         private bool PromptOpen { get; set; }
-        private string PromptStatus => _draft != null ? "編輯中…" : IsEdited ? "已儲存" : "預設";
+        private string PromptStatus => _draft != null ? "編輯中…" : IsEdited ? "已儲存" : string.Empty;
         private bool Estimating { get; set; }
         private bool Busy { get; set; }
         private string? Message { get; set; }
