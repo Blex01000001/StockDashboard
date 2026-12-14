@@ -137,8 +137,21 @@ public sealed class DailyUpdateServiceTests : IDisposable
 
         var result = await service.RunAsync(null, CancellationToken.None);
 
-        Assert.Equal(new[] { DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Failed, DailyStepStatus.Skipped, DailyStepStatus.Skipped, DailyStepStatus.Skipped }, result.Steps.Select(s => s.Status));
-        Assert.Equal(new[] { "TWII" }, index.Calls);       // 費半沒有再請求
+        Assert.Equal(new[] { DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Failed, DailyStepStatus.Skipped, DailyStepStatus.Done, DailyStepStatus.Skipped }, result.Steps.Select(s => s.Status));
+        Assert.Equal(new[] { "TWII", "OTC" }, index.Calls);       // 費半、匯率沒有再請求 (同一個 Yahoo)；櫃買來自櫃買中心，照常執行
+    }
+
+    [Fact]
+    public async Task Yahoo單一代號查無資料_不影響同組後面的步驟()
+    {
+        await InitAsync();
+        var (service, _, _, index) = Build();
+        index.Sox = new MarketIndexSyncResult { Error = "Yahoo 回應錯誤：No data found, symbol may be delisted", SymbolMissing = true };
+
+        var result = await service.RunAsync(null, CancellationToken.None);
+
+        Assert.Equal(new[] { DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Done, DailyStepStatus.Failed, DailyStepStatus.Done, DailyStepStatus.Done }, result.Steps.Select(s => s.Status));
+        Assert.Equal(new[] { "TWII", "SOX", "OTC", "USDTWD" }, index.Calls);
     }
 
     [Fact]

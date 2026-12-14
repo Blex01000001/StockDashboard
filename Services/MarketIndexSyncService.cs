@@ -9,6 +9,7 @@ namespace StockDashboard.Services
         public string? LastDate { get; set; }
         public bool Cancelled { get; set; }
         public string? Error { get; set; }
+        public bool SymbolMissing { get; set; }   // 失敗原因只是這個代號查無資料 (來源本身正常)：同一組後面的步驟不必略過
     }
 
     public interface IMarketIndexSyncService
@@ -40,16 +41,21 @@ namespace StockDashboard.Services
         private readonly IMarketIndexApiClient _api;
         private readonly IMarketIndexRepository _repository;
         private readonly Func<DateTime> _utcNow;
+        private readonly ITpexIndexApiClient? _tpex;
+
+        public MarketIndexSyncService(IMarketIndexApiClient api, IMarketIndexRepository repository, ITpexIndexApiClient tpex)
+            : this(api, repository, () => DateTime.UtcNow, tpex) { }
 
         public MarketIndexSyncService(IMarketIndexApiClient api, IMarketIndexRepository repository)
             : this(api, repository, () => DateTime.UtcNow) { }
 
         // 測試用：可指定「現在時間」
-        public MarketIndexSyncService(IMarketIndexApiClient api, IMarketIndexRepository repository, Func<DateTime> utcNow)
+        public MarketIndexSyncService(IMarketIndexApiClient api, IMarketIndexRepository repository, Func<DateTime> utcNow, ITpexIndexApiClient? tpex = null)
         {
             _api = api;
             _repository = repository;
             _utcNow = utcNow;
+            _tpex = tpex;
         }
 
         public Task<MarketIndexSyncResult> SyncSoxAsync(CancellationToken cancellationToken) =>
@@ -58,8 +64,23 @@ namespace StockDashboard.Services
         public Task<MarketIndexSyncResult> SyncTwiiAsync(CancellationToken cancellationToken) =>
             SyncAsync(MarketIndexApiClient.TwiiCode, MarketIndexApiClient.TwiiSymbol, "加權指數", TwiiFirstDate, cancellationToken);
 
-        public Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken cancellationToken) =>
-            SyncAsync(MarketIndexApiClient.OtcCode, MarketIndexApiClient.OtcSymbol, "櫃買指數", MacroFirstDate, cancellationToken);
+        /// <summary>櫃買指數：來源是櫃買中心開放資料 (只有近期日收盤，沒有完整歷史)，每次更新把近期寫入 (同日覆蓋)，歷史靠每天更新累積</summary>
+        public async Task<MarketIndexSyncResult> SyncOtcAsync(CancellationToken cancellationToken)
+        {
+            var result = new MarketIndexSyncResult();
+            try
+            {
+                if (_tpex == null) { result.Error = "沒有設定櫃買指數來源"; return result; }
+                var rows = await _tpex.GetRecentAsync(cancellationToken);
+                if (rows.Count == 0) { result.Error = "櫃買中心沒有回傳櫃買指數資料"; return result; }
+                result.FirstDate = rows[0].TradeDate;
+                result.LastDate = rows[^1].TradeDate;
+                result.RowsWritten = await _repository.UpsertAsync(rows);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { result.Cancelled = true; }
+            catch (Exception ex) { result.Error = ex.Message; }
+            return result;
+        }
 
         public Task<MarketIndexSyncResult> SyncUsdTwdAsync(CancellationToken cancellationToken) =>
             SyncAsync(MarketIndexApiClient.UsdTwdCode, MarketIndexApiClient.UsdTwdSymbol, "美元兌台幣", MacroFirstDate, cancellationToken);
@@ -86,6 +107,7 @@ namespace StockDashboard.Services
             catch (Exception ex)
             {
                 result.Error = ex.Message;
+                result.SymbolMissing = ex is MarketIndexSymbolException { SymbolMissing: true };
             }
             return result;
         }

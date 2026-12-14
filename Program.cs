@@ -96,6 +96,13 @@ builder.Services.AddHttpClient<IMarketIndexApiClient, MarketIndexApiClient>(clie
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 
+// ── 外部 API：櫃買中心開放資料 (櫃買指數近期日收盤；Yahoo 的 ^TWOII 已下架) ──
+builder.Services.AddHttpClient<ITpexIndexApiClient, TpexIndexApiClient>(client =>
+{
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+
 // ── 資料存取層 (Repository) ──
 builder.Services.AddScoped<IStockPriceRepository, StockPriceRepository>();
 builder.Services.AddScoped<IStockNameRepository, StockNameRepository>();
