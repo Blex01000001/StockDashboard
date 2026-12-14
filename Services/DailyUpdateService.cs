@@ -22,7 +22,7 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表；月資料每月、季資料每季只更新一次)。
+    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦集保股權分散 (免費 CSV，每週一次) ⑧財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表；月資料每月、季資料每季只更新一次)。
     /// - 證交所兩步 (日線→三大法人) 與 Yahoo 三步 (加權指數→費半→原油) 各自是一組：組內任何一步出錯就略過同組後面的步驟
     ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
     /// - 上櫃日線：自動找「最近停止更新」的股票 (最後一天落後資料庫最新日期、60 天內、最多 30 檔；多半是上櫃) 用 FinMind 補到今天
@@ -42,16 +42,18 @@ namespace StockDashboard.Services
         private readonly IFinMindPriceSyncService? _otcPrice;
         private readonly IYahooOilSyncService? _oil;
         private readonly IFinMindDailyUpdateService? _finMindData;
+        private readonly ITdccHoldingSyncService? _tdcc;
         private readonly Func<DateTime> _now;
 
         public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, IFinMindPriceSyncService otcPrice,
-            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null)
-            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData) { }
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null)
+            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData, tdcc) { }
 
         // 測試用：可指定「現在時間」；不給 otcPrice 就沒有「上櫃日線」這一步
         public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now, IFinMindPriceSyncService? otcPrice = null,
-            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null)
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null)
         {
+            _tdcc = tdcc;
             _otcPrice = otcPrice;
             _oil = oil;
             _finMindData = finMindData;
@@ -161,6 +163,19 @@ namespace StockDashboard.Services
                     return r.Error != null ? new DailyStepResult("Brent 原油", DailyStepStatus.Failed, r.Error)
                         : r.Cancelled ? new DailyStepResult("Brent 原油", DailyStepStatus.Cancelled, "已停止")
                         : new DailyStepResult("Brent 原油", DailyStepStatus.Done, $"寫入 {r.RowsWritten} 筆（{r.FirstDate} ~ {r.LastDate}）");
+                });
+            }
+
+            // 集保股權分散表 (免費開放資料 CSV，全市場最新一週)：自成一組，失敗不影響其他步驟；資料日期沒有比資料庫新就不寫入 (每週公布一次)
+            if (_tdcc != null)
+            {
+                await Step("集保股權分散", false, "", () => { }, async report =>
+                {
+                    report.Report("檢查集保結算所最新一週股權分散表...");
+                    var r = await _tdcc.SyncAsync(cancellationToken);
+                    return r.Error != null ? new DailyStepResult("集保股權分散", DailyStepStatus.Failed, r.Error)
+                        : r.Cancelled ? new DailyStepResult("集保股權分散", DailyStepStatus.Cancelled, "已停止")
+                        : new DailyStepResult("集保股權分散", DailyStepStatus.Done, r.AlreadyLatest ? $"已是最新（集保最新資料日期 {r.DataDate}）" : $"新的一週 {r.DataDate}，寫入 {r.RowsWritten} 筆");
                 });
             }
 
