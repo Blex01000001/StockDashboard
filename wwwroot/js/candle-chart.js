@@ -1,19 +1,21 @@
 // candle-chart.js：K 線＋多個附圖的共用繪圖程式 (型態掃描小卡、技術圖表頁都用這裡)
 // 由頁面的 .razor.js 以 import 載入；附圖定義、均線、配色都只在這裡維護一份
 
-export const UP = '#ef5350';     // 漲：紅 (台股配色)
-export const DOWN = '#26a69a';   // 跌：綠
+export const UP = '#f23645';     // 漲：紅 (台股配色)
+export const DOWN = '#089981';   // 跌：綠
 export const AXIS_COLOR = '#8392A5';
+const LABEL_COLOR = '#64748b';    // 座標軸數字
+export const FONT_MONO = "'JetBrains Mono', ui-monospace, monospace";  // 圖表數字字型
 const LINE_A = '#f5c242';         // 附圖第一條線
 const LINE_B = '#42a5f5';         // 附圖第二條線
 
 // 均線：欄位名 (對應 C# PatternCandle 的 camelCase)、圖例名稱、顏色。點圖例可隱藏 / 顯示該條線
 // 顏色避開漲紅跌綠，以免和 K 棒混淆
 export const MA_LINES = [
-    { key: 'ma5', name: 'MA5', color: '#f5c242' },
-    { key: 'ma10', name: 'MA10', color: '#ab47bc' },
-    { key: 'ma20', name: 'MA20', color: '#42a5f5' },
-    { key: 'ma60', name: 'MA60', color: '#ff9800' },
+    { key: 'ma5', name: 'MA5', color: '#f59e0b' },
+    { key: 'ma10', name: 'MA10', color: '#a855f7' },
+    { key: 'ma20', name: 'MA20', color: '#38bdf8' },
+    { key: 'ma60', name: 'MA60', color: '#22c55e' },
     { key: 'ma120', name: 'MA120', color: '#bdbdbd' }
 ];
 
@@ -191,7 +193,7 @@ const compact = v => {
     if (a >= 1e4) return +(v / 1e4).toFixed(1) + '萬';
     return +v.toFixed(2);
 };
-const AXIS_SPLIT = { lineStyle: { color: '#2d3139' } };
+const AXIS_SPLIT = { lineStyle: { color: '#161d29' } };
 const NO_DATA_TEXT = '尚無三大法人資料（請到「資料更新」頁同步）';
 
 export function legendStyle(extra) {
@@ -406,8 +408,8 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
 
     const grids = [{ left: LAYOUT.left, right: LAYOUT.right, top: LAYOUT.top, height: LAYOUT.candleHeight }];
     const xAxes = [{ type: 'category', data: dates, axisLine, axisTick: { show: false },
-                     axisLabel: { show: lastGrid === 0, color: AXIS_COLOR, fontSize: 10, formatter: dateFormatter } }];
-    const yAxes = [{ scale: true, axisLine, axisLabel: { color: AXIS_COLOR, fontSize: 10 }, splitLine: { lineStyle: { color: '#2d3139' } } }];
+                     axisLabel: { show: lastGrid === 0, color: LABEL_COLOR, fontSize: 10, formatter: dateFormatter } }];
+    const yAxes = [{ scale: true, axisLine, axisLabel: { color: LABEL_COLOR, fontSize: 10 }, splitLine: { lineStyle: { color: '#161d29' } } }];
     const legends = [legendStyle({ data: MA_LINES.map(m => m.name), ...maLegend })];
     const series = [mainSeries];
     const extraYAxes = [];   // 附圖自己的第二個 Y 軸，排在每個 grid 的主 Y 軸之後 (索引才不會錯位)
@@ -438,15 +440,15 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
         usedHeight += LAYOUT.subLegend + subHeight + (LAYOUT.subPad ?? 0);
         grids.push({ left: LAYOUT.left, right: LAYOUT.right, top, height: subHeight });
         xAxes.push({ type: 'category', gridIndex: g, data: dates, axisLine, axisTick: { show: false },
-                     axisLabel: { show: g === lastGrid, color: AXIS_COLOR, fontSize: 10, formatter: dateFormatter } });
+                     axisLabel: { show: g === lastGrid, color: LABEL_COLOR, fontSize: 10, formatter: dateFormatter } });
         // KD、RSI 固定 0~100，參考線位置才有意義
         yAxes.push({ gridIndex: g, axisLabel: { show: false }, axisLine: { show: false }, splitLine: { show: false },
                      ...(def.levels ? { min: 0, max: 100 } : {}),
                      // 蠟燭附圖：Y 軸貼合價格範圍並顯示價格刻度
-                     ...(def.candle ? { scale: true, axisLabel: { show: true, color: AXIS_COLOR, fontSize: 9 }, splitLine: { show: true, lineStyle: { color: '#2d3139' } } } : {}),
+                     ...(def.candle ? { scale: true, axisLabel: { show: true, color: LABEL_COLOR, fontSize: 9 }, splitLine: { show: true, lineStyle: { color: '#161d29' } } } : {}),
                      // 技術圖表頁：柱狀 / 線的附圖在左側顯示約 3 個刻度 (KD、RSI 固定 0 / 50 / 100)
                      ...(subAxes && !def.candle && hasPrimary ? {
-                         axisLabel: { show: true, color: AXIS_COLOR, fontSize: 9, formatter: compact },
+                         axisLabel: { show: true, color: LABEL_COLOR, fontSize: 9, formatter: compact },
                          splitLine: { show: true, ...AXIS_SPLIT }, splitNumber: 1, ...(def.levels ? { interval: 50 } : {}) } : {}) });
 
         if (def.candle) {
@@ -475,7 +477,7 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
                     // 技術圖表頁：自己的 Y 軸也顯示刻度 (有主軸時放右側、用線的顏色；單獨存在時放左側)
                     ...(subAxes ? {
                         position: hasPrimary ? 'right' : 'left', splitNumber: 1,
-                        axisLabel: { show: true, color: hasPrimary ? l.color : AXIS_COLOR, fontSize: 9, formatter: l.fmt ?? compact },
+                        axisLabel: { show: true, color: hasPrimary ? l.color : LABEL_COLOR, fontSize: 9, formatter: l.fmt ?? compact },
                         ...(hasPrimary ? {} : { splitLine: { show: true, ...AXIS_SPLIT } }) } : {}) });
             }
             series.push({
@@ -491,7 +493,7 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
         });
         // 附圖圖例：放在該附圖左上方
         legends.push(legendStyle({ data: [...(def.barName ? [def.barName] : []), ...(def.candleName ? [def.candleName] : []), ...lines.map(l => l.name)], top: top - LAYOUT.subLegend + (LAYOUT.subGap ?? 3), left: LAYOUT.left }));
-        if (headerInfo) graphics.push({ id: 'info-' + sub, type: 'text', left: LAYOUT.left, top: top - LAYOUT.subLegend + (LAYOUT.subGap ?? 3) - 1 + (LAYOUT.subPad ?? 0), silent: true, style: { text: '', fontSize: 13, fill: '#d1d4dc' } });
+        if (headerInfo) graphics.push({ id: 'info-' + sub, type: 'text', left: LAYOUT.left, top: top - LAYOUT.subLegend + (LAYOUT.subGap ?? 3) - 1 + (LAYOUT.subPad ?? 0), silent: true, style: { text: '', fontSize: 13, fill: '#d1d4dc', fontFamily: FONT_MONO } });
         if (def.hasData && !candles.some(def.hasData)) {
             graphics.push({ type: 'text', left: 'center', top: top + subHeight / 2 - 6,
                             style: { text: def.noDataText ?? NO_DATA_TEXT, fill: '#5d6270', fontSize: 11 } });
@@ -501,13 +503,14 @@ export function buildStackedOption({ candles, subs, settings, layout, mainSeries
 
     if (headerInfo) {
         // 改在各圖上方顯示當天數值：不用提示框 (只留十字線)，圖例隱藏 (仍保留均線的顯示狀態)，日期只在 K 線上方出現一次
-        graphics.push({ id: 'info-main', type: 'text', left: LAYOUT.left, top: maLegend.top, silent: true, style: { text: '', fontSize: 13, fill: '#d1d4dc' } });
+        graphics.push({ id: 'info-main', type: 'text', left: LAYOUT.left, top: maLegend.top, silent: true, style: { text: '', fontSize: 13, fill: '#d1d4dc', fontFamily: FONT_MONO } });
         legends.forEach(l => { l.show = false; });
         xAxes.forEach(x => { x.axisPointer = { label: { show: false } }; });
     }
 
     return {
         animation: false,
+        textStyle: { fontFamily: FONT_MONO },
         legend: legends,
         tooltip: {
             trigger: 'axis',
