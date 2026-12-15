@@ -109,6 +109,13 @@ builder.Services.AddHttpClient<ITdccHoldingApiClient, TdccHoldingApiClient>(clie
     client.Timeout = TimeSpan.FromSeconds(120);
 });
 
+// ── 外部 API：集保「股權分散表查詢」網頁 (單檔歷史回補，逐週查詢) ──
+builder.Services.AddHttpClient<ITdccQueryApiClient, TdccQueryApiClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(60);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; StockDashboard)");
+});
+
 // ── 資料存取層 (Repository) ──
 builder.Services.AddScoped<IStockPriceRepository, StockPriceRepository>();
 builder.Services.AddScoped<IStockNameRepository, StockNameRepository>();
@@ -148,6 +155,7 @@ builder.Services.AddSingleton<IIndustryPriceSyncRunner, IndustryPriceSyncRunner>
 builder.Services.AddSingleton<ITwseSyncGate, TwseSyncGate>();                       // 證交所背景同步一次只跑一個
 builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
 builder.Services.AddScoped<ITdccHoldingSyncService, TdccHoldingSyncService>();
+builder.Services.AddScoped<ITdccHoldingBackfillService, TdccHoldingBackfillService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
 builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)

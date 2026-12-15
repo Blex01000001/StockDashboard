@@ -1,0 +1,36 @@
+@* 集保結算所：單檔股權分散歷史回補 (集保查詢頁約近一年，逐週查詢) *@
+<section class="source-group">
+    <div class="source-header">
+        <span class="source-name">🏛️ 集保結算所</span>
+        <span class="source-note">免費、免金鑰；每日最新一週由一鍵更新累積，這裡可先補單一股票約近一年的歷史</span>
+    </div>
+
+    <div class="update-grid">
+        <div class="card-box card-wide">
+            <h3 class="card-title">📊 回補單檔股權分散歷史</h3>
+            <div class="api-url"><code>tdcc.com.tw/portal/zh/smWeb/qryStock</code></div>
+            <p class="description">
+                集保查詢頁一次只能查一檔一週，約提供近一年（約 52 週），所以每週一個請求、間隔約 3 秒（約 3 分鐘跑完）。
+                資料庫已有的週會略過，可中斷後續傳；出錯立即停止不重試，已存的保留。寫入 <code class="code-tag">StockHoldingLevel</code>，
+                技術圖表個股詳細的「股權分散」tab 即可顯示。
+            </p>
+
+            <div class="list-sync-row">
+                <input type="text" @bind="StockId" placeholder="股票代號，例如: 2330" class="dark-input" disabled="@IsRunning" />
+                @if (IsRunning)
+                {
+                    <button @onclick="Stop" class="action-btn stop-btn">⏹ 停止</button>
+                }
+                else
+                {
+                    <button @onclick="Start" class="action-btn">🔄 回補歷史</button>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(StatusMessage))
+            {
+                <div class="status-box @(IsError ? "error" : "success")">@StatusMessage</div>
+            }
+        </div>
+    </div>
+</section>
