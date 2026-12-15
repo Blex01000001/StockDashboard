@@ -331,7 +331,7 @@
                             @foreach (var g in Holding.Groups)
                             {
                                 <tr>
-                                    <td class="first"><span style="color:@HoldingReport.GroupColors[(int)g.Group]">●</span> @g.Name（@HoldingReport.GroupRanges[(int)g.Group]）</td>
+                                    <td class="first"><span style="color:@HoldingReport.GroupColors[(int)g.Group]">●</span> @g.Name</td>
                                     <td class="num">@g.Lots.ToString("N0")</td>
                                     <td class="num">@(g.HoldPct?.ToString("0.00") ?? "—")</td>
                                     <td class="num">@g.People.ToString("N0")</td>

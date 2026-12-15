@@ -163,7 +163,7 @@ namespace StockDashboard.Services
             string unit = byPeople ? "%" : "張";
             var series = Enum.GetValues<HoldingGroup>().Select(g => (object)new
             {
-                name = $"{HoldingReport.GroupNames[(int)g]} ({HoldingReport.GroupRanges[(int)g]})", type = "bar", stack = "hold",
+                name = HoldingReport.GroupNames[(int)g], type = "bar", stack = "hold",
                 itemStyle = new { color = HoldingReport.GroupColors[(int)g] },
                 data = snap.Bands.Select(b => b.Group != g ? null : byPeople ? Pct(b.PeoplePct) : (double?)Math.Round(b.Lots, 0)).ToArray(),
             }).ToArray();
@@ -191,7 +191,7 @@ namespace StockDashboard.Services
             if (!byLevel)
             {
                 foreach (var (g, pct) in h.ByGroup)
-                    series.Add(HoldingLine($"{HoldingReport.GroupNames[(int)g]} ({HoldingReport.GroupRanges[(int)g]})", HoldingReport.GroupColors[(int)g], pct));
+                    series.Add(HoldingLine(HoldingReport.GroupNames[(int)g], HoldingReport.GroupColors[(int)g], pct));
             }
             else
             {

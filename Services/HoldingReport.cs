@@ -19,13 +19,12 @@ namespace StockDashboard.Services
 
     /// <summary>
     /// 股權分散圖表用的整理 (純函式，不查資料庫)。
-    /// 族群 (張)：散戶 &lt;50、中實戶 50~400、大戶 400~1000、千張大戶 ≥1000。
-    /// 集保的級距在 400,001~600,000 股一格橫跨 500 張，無法拆開，所以整格歸入大戶 (與 LlmDataBuilder 的 400 張門檻一致)。
+    /// 族群 (張，1K = 1000 張)：&lt;50、50-400、400-1K、≥1K。
+    /// 集保的級距在 400,001~600,000 股一格橫跨 500 張，無法拆開，所以整格歸入 400-1K (與 LlmDataBuilder 的 400 張門檻一致)。
     /// </summary>
     public static class HoldingReport
     {
-        public static readonly string[] GroupNames = { "散戶", "中實戶", "大戶", "千張大戶" };
-        public static readonly string[] GroupRanges = { "未滿 50 張", "50~400 張", "400~1000 張", "1000 張以上" };
+        public static readonly string[] GroupNames = { "<50 張", "50-400 張", "400-1K 張", "≥1K 張" };
         public static readonly string[] GroupColors = { "#4aa3ff", "#26c6da", "#f5b942", "#b388ff" };
 
         /// <summary>依級距下限股數分族群</summary>
