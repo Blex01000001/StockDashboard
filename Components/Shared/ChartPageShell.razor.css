@@ -61,8 +61,8 @@
         font-size: 0.9rem;
     }
 
-    .chart-shell ::deep .head-price.up { color: #ef5350; }
-    .chart-shell ::deep .head-price.down { color: #26a69a; }
+    .chart-shell ::deep .head-price.up { color: #f23645; }
+    .chart-shell ::deep .head-price.down { color: #089981; }
     .chart-shell ::deep .head-price.flat { color: #d1d4dc; }
 
 .chart-shell ::deep .head-group {
@@ -542,8 +542,8 @@
 
     .chart-shell ::deep .top-price .price { font-size: 1.15rem; font-weight: 600; }
     .chart-shell ::deep .top-price .chg { font-size: 0.78rem; }
-    .chart-shell ::deep .top-price.up { color: #ef5350; }
-    .chart-shell ::deep .top-price.down { color: #26a69a; }
+    .chart-shell ::deep .top-price.up { color: #f23645; }
+    .chart-shell ::deep .top-price.down { color: #089981; }
     .chart-shell ::deep .top-price.flat { color: #d1d4dc; }
 
 .chart-shell ::deep .top-spacer {
