@@ -25,6 +25,8 @@ namespace StockDashboard.Services
     public static class HoldingReport
     {
         public static readonly string[] GroupNames = { "<50 張", "50-400 張", "400-1K 張", "≥1K 張" };
+        /// <summary>表格用的完整族群名稱 (名稱＋張數範圍)</summary>
+        public static readonly string[] GroupTitles = { "散戶 < 50張", "中實戶 50-400張", "大戶 400-1K張", "千張大戶 ≥1K張" };
         public static readonly string[] GroupColors = { "#4aa3ff", "#26c6da", "#f5b942", "#b388ff" };
 
         /// <summary>依級距下限股數分族群</summary>

@@ -500,3 +500,42 @@
     max-height: 360px;
     overflow-y: auto;
 }
+
+/* 股權分散：每張圖／表一張小卡 (標題列＋內容)，卡與卡之間留空隙 */
+.dp-hcard {
+    margin-bottom: 14px;
+    border: 1px solid #1e2634;
+    border-radius: 6px;
+    background-color: #0e131b;
+    overflow: hidden;
+}
+
+.dp-hhead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid #1e2634;
+    background-color: #131924;
+}
+
+.dp-htitle {
+    padding-left: 8px;
+    border-left: 3px solid #2962ff;
+    color: #f1f5f9;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.dp-hsub {
+    color: #8b97ad;
+    font-size: 11px;
+}
+
+.dp-hright {
+    margin-left: auto;
+}
+
+.dp-hcard ::deep .mc-box {
+    padding: 6px 8px 0;
+}

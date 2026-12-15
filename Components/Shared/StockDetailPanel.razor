@@ -307,42 +307,74 @@
             }
             else
             {
-                <div class="dp-kpis"><span class="dp-kpi">資料日期 <strong>@Holding.Date</strong></span></div>
-                <MiniChart Option="DetailChartOptions.HoldingPies(Holding)" Height="300" />
+                <div class="dp-hcard">
+                    <div class="dp-hhead"><span class="dp-htitle">持股結構</span><span class="dp-hsub">資料日期 @Holding.Date</span></div>
+                    <MiniChart Option="DetailChartOptions.HoldingPies(Holding)" Height="280" />
+                </div>
                 @if (HoldingHist != null)
                 {
-                    <div class="dp-eps-mode">
-                        <span class="dp-seg">
-                            <button class="dp-seg-btn @(!_holdByLevel ? "active" : "")" @onclick="() => _holdByLevel = false">依族群</button>
-                            <button class="dp-seg-btn @(_holdByLevel ? "active" : "")" @onclick="() => _holdByLevel = true">依級距</button>
-                        </span>
-                        <span class="dp-unit">每週持股占比 %（點圖例可開關）</span>
+                    <div class="dp-hcard">
+                        <div class="dp-hhead">
+                            <span class="dp-htitle">每週持股占比趨勢</span><span class="dp-hsub">單位 %，點圖例可開關</span>
+                            <span class="dp-seg dp-hright">
+                                <button class="dp-seg-btn @(!_holdByLevel ? "active" : "")" @onclick="() => _holdByLevel = false">依族群</button>
+                                <button class="dp-seg-btn @(_holdByLevel ? "active" : "")" @onclick="() => _holdByLevel = true">依級距</button>
+                            </span>
+                        </div>
+                        <MiniChart Option="DetailChartOptions.HoldingHistoryLines(HoldingHist, _holdByLevel)" Height="300" />
                     </div>
-                    <MiniChart Option="DetailChartOptions.HoldingHistoryLines(HoldingHist, _holdByLevel)" Height="300" />
                 }
-                <MiniChart Option="DetailChartOptions.HoldingBars(Holding, false)" Height="260" />
-                <MiniChart Option="DetailChartOptions.HoldingBars(Holding, true)" Height="260" />
-                <div class="dp-eps-box dp-scroll">
-                    <table class="dp-table">
-                        <thead>
-                            <tr><th class="first">族群</th><th>持股張數</th><th>持股占比 %</th><th>人數</th><th>人數占比 %</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var g in Holding.Groups)
-                            {
-                                <tr>
-                                    <td class="first"><span style="color:@HoldingReport.GroupColors[(int)g.Group]">●</span> @g.Name</td>
-                                    <td class="num">@g.Lots.ToString("N0")</td>
-                                    <td class="num">@(g.HoldPct?.ToString("0.00") ?? "—")</td>
-                                    <td class="num">@g.People.ToString("N0")</td>
-                                    <td class="num">@(g.PeoplePct?.ToString("0.00") ?? "—")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <div class="dp-hcard">
+                    <div class="dp-hhead"><span class="dp-htitle">各級距持股張數</span><span class="dp-hsub">單位 張，同顏色 = 同一族群</span></div>
+                    <MiniChart Option="DetailChartOptions.HoldingBars(Holding, false)" Height="260" />
                 </div>
-                <div class="dp-foot">
-                    <span><strong>長條圖</strong>：同顏色 = 同一族群；點上方圖例可隱藏族群</span>
+                <div class="dp-hcard">
+                    <div class="dp-hhead"><span class="dp-htitle">各級距人數占比</span><span class="dp-hsub">單位 %，同顏色 = 同一族群</span></div>
+                    <MiniChart Option="DetailChartOptions.HoldingBars(Holding, true)" Height="260" />
+                </div>
+                <div class="dp-hcard">
+                    <div class="dp-hhead">
+                        <span class="dp-htitle">持股明細</span><span class="dp-hsub">資料日期 @Holding.Date</span>
+                        <span class="dp-seg dp-hright">
+                            <button class="dp-seg-btn @(!_holdTableByLevel ? "active" : "")" @onclick="() => _holdTableByLevel = false">四大族群</button>
+                            <button class="dp-seg-btn @(_holdTableByLevel ? "active" : "")" @onclick="() => _holdTableByLevel = true">各級距</button>
+                        </span>
+                    </div>
+                    <div class="dp-scroll">
+                        <table class="dp-table">
+                            <thead>
+                                <tr><th class="first">@(_holdTableByLevel ? "級距（張）" : "族群")</th><th>持股張數</th><th>持股占比 %</th><th>人數</th><th>人數占比 %</th></tr>
+                            </thead>
+                            <tbody>
+                                @if (_holdTableByLevel)
+                                {
+                                    @foreach (var b in Holding.Bands)
+                                    {
+                                        <tr>
+                                            <td class="first"><span style="color:@HoldingReport.GroupColors[(int)b.Group]">●</span> @b.Label 張</td>
+                                            <td class="num">@b.Lots.ToString("N0")</td>
+                                            <td class="num">@(b.HoldPct?.ToString("0.00") ?? "—")</td>
+                                            <td class="num">@(b.People?.ToString("N0") ?? "—")</td>
+                                            <td class="num">@(b.PeoplePct?.ToString("0.00") ?? "—")</td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    @foreach (var g in Holding.Groups)
+                                    {
+                                        <tr>
+                                            <td class="first"><span style="color:@HoldingReport.GroupColors[(int)g.Group]">●</span> @HoldingReport.GroupTitles[(int)g.Group]</td>
+                                            <td class="num">@g.Lots.ToString("N0")</td>
+                                            <td class="num">@(g.HoldPct?.ToString("0.00") ?? "—")</td>
+                                            <td class="num">@g.People.ToString("N0")</td>
+                                            <td class="num">@(g.PeoplePct?.ToString("0.00") ?? "—")</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             }
         }
@@ -386,6 +418,7 @@
     // 股權分散歷週 (少於 2 週為 null)
     [Parameter] public HoldingHistory? HoldingHist { get; set; }
     private bool _holdByLevel;
+    private bool _holdTableByLevel;
 
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }
