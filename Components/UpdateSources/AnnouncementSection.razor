@@ -1,0 +1,36 @@
+@* 重大訊息：每日由一鍵更新累積 (證交所 OpenAPI 當日資料)，這裡可先補單一股票的歷史 (公開資訊觀測站，逐年查詢) *@
+<section class="source-group">
+    <div class="source-header">
+        <span class="source-name">📢 重大訊息</span>
+        <span class="source-note">免費、免金鑰；每日資料由一鍵更新累積，這裡可補單一股票的歷史（除權息公告不收，已有除權息資料）</span>
+    </div>
+
+    <div class="update-grid">
+        <div class="card-box card-wide">
+            <h3 class="card-title">📊 回補單檔歷史重大訊息</h3>
+            <div class="api-url"><code>mops.twse.com.tw — 歷史重大訊息 (t05st01)</code></div>
+            <p class="description">
+                觀測站一次查一檔一年，從 2002 年到今年逐年一個請求、間隔約 5 秒（約 2 分鐘跑完）。
+                觀測站擋連續請求很兇，所以只建議補單檔或自選股，不要全市場回補；被擋或出錯立即停止不重試，已存的保留。
+                往年已回補過的年度會略過，可中斷後續傳。寫入 <code class="code-tag">StockAnnouncement</code>（只存日期、時間、主旨）。
+            </p>
+
+            <div class="list-sync-row">
+                <input type="text" @bind="StockId" placeholder="股票代號，例如: 2330" class="dark-input" disabled="@IsRunning" />
+                @if (IsRunning)
+                {
+                    <button @onclick="Stop" class="action-btn stop-btn">⏹ 停止</button>
+                }
+                else
+                {
+                    <button @onclick="Start" class="action-btn">🔄 回補歷史</button>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(StatusMessage))
+            {
+                <div class="status-box @(IsError ? "error" : "success")">@StatusMessage</div>
+            }
+        </div>
+    </div>
+</section>

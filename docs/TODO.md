@@ -39,6 +39,8 @@
 
 17. 【使用者】實測 AI 分析（沙盒只用假的 Gemini 伺服器驗證過畫面與測試）：到 Google AI Studio 申請 API 金鑰，填入 `appsettings.json` 的 `Llm:Gemini:ApiKey`（見 `appsettings.Example.json`），重新啟動後在技術圖表頁按「AI 分析」；確認串流、摘要卡、追問、歷史對話。預設模型 `gemini-3.5-flash-lite`（官方模型頁建議的新專案輕量模型）是否在你帳號的免費額度內**尚未確認**，額度請看 AI Studio；模型清單可改 `Llm:Gemini:Models`。尚未做：分析文中的日期點了在 K 線標出、摘要卡支撐壓力畫到圖上、其他供應商（OpenAI／Anthropic）、對話太長自動摘要舊內容。新增資料表 `LlmConversation`、`LlmMessage`（先確認 stock.db 沒有同名表）。
 
+18. 【使用者】實測重大訊息（沙盒連不到 openapi.twse.com.tw 與 mops.twse.com.tw，**兩者格式都未實測**）：按一鍵更新看「重大訊息」步驟是否寫入（證交所 t187ap04_L，欄位名稱與民國日期格式只依印象與測試資料）；再到 `/stock-update`「重大訊息」卡片輸入一檔（如 2330）回補歷史，觀測站改版過，表單欄位（`MopsAnnouncementApiClient`）與表格欄位順序（公司代號、名稱、日期、時間、主旨）可能要依實際回應修正，失敗訊息會說明是被擋還是格式不符。歷史只存日期／時間／主旨（無說明全文）；資料已進 `StockAnnouncement`，**畫面尚未顯示**（可接技術圖表個股詳細或事件標記）。
+
 ## 已知問題／限制
 
 - 個股詳細的股利／盈餘圖表（`MiniChart`）只驗證過 option 的測試，沙盒連不到 ECharts CDN，畫面尚未實機看過；圖表類型（直條＋折線）是我預設的，想換再告訴我。

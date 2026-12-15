@@ -22,7 +22,7 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦集保股權分散 (免費 CSV，每週一次) ⑧財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表；月資料每月、季資料每季只更新一次)。
+    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦集保股權分散 (免費 CSV，每週一次) ⑧重大訊息 (證交所 OpenAPI 當日) ⑨財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表；月資料每月、季資料每季只更新一次)。
     /// - 證交所兩步 (日線→三大法人) 與 Yahoo 三步 (加權指數→費半→原油) 各自是一組：組內任何一步出錯就略過同組後面的步驟
     ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
     /// - 上櫃日線：自動找「最近停止更新」的股票 (最後一天落後資料庫最新日期、60 天內、最多 30 檔；多半是上櫃) 用 FinMind 補到今天
@@ -43,17 +43,19 @@ namespace StockDashboard.Services
         private readonly IYahooOilSyncService? _oil;
         private readonly IFinMindDailyUpdateService? _finMindData;
         private readonly ITdccHoldingSyncService? _tdcc;
+        private readonly IAnnouncementSyncService? _announcements;
         private readonly Func<DateTime> _now;
 
         public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, IFinMindPriceSyncService otcPrice,
-            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null)
-            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData, tdcc) { }
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null, IAnnouncementSyncService? announcements = null)
+            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData, tdcc, announcements) { }
 
         // 測試用：可指定「現在時間」；不給 otcPrice 就沒有「上櫃日線」這一步
         public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now, IFinMindPriceSyncService? otcPrice = null,
-            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null)
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null, IAnnouncementSyncService? announcements = null)
         {
             _tdcc = tdcc;
+            _announcements = announcements;
             _otcPrice = otcPrice;
             _oil = oil;
             _finMindData = finMindData;
@@ -176,6 +178,19 @@ namespace StockDashboard.Services
                     return r.Error != null ? new DailyStepResult("集保股權分散", DailyStepStatus.Failed, r.Error)
                         : r.Cancelled ? new DailyStepResult("集保股權分散", DailyStepStatus.Cancelled, "已停止")
                         : new DailyStepResult("集保股權分散", DailyStepStatus.Done, r.AlreadyLatest ? $"已是最新（集保最新資料日期 {r.DataDate}）" : $"新的一週 {r.DataDate}，寫入 {r.RowsWritten} 筆");
+                });
+            }
+
+            // 上市公司重大訊息 (證交所 OpenAPI 當日資料，除權息公告濾掉)：自成一組，失敗不影響其他步驟；每天跑才會累積歷史
+            if (_announcements != null)
+            {
+                await Step("重大訊息", false, "", () => { }, async report =>
+                {
+                    report.Report("更新證交所當日重大訊息...");
+                    var r = await _announcements.SyncTodayAsync(cancellationToken);
+                    return r.Error != null ? new DailyStepResult("重大訊息", DailyStepStatus.Failed, r.Error)
+                        : r.Cancelled ? new DailyStepResult("重大訊息", DailyStepStatus.Cancelled, "已停止")
+                        : new DailyStepResult("重大訊息", DailyStepStatus.Done, $"當日 {r.Fetched} 則，濾掉除權息 {r.Filtered} 則，新增 {r.Inserted} 則");
                 });
             }
 
