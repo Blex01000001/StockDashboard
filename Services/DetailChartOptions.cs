@@ -121,15 +121,15 @@ namespace StockDashboard.Services
         }
 
 
-        /// <summary>股權分散圓餅：持股張數、持股占比、人數占比三張並排 (四個族群各一個顏色)；沒有資料回傳 null</summary>
+        /// <summary>股權分散圓餅：持股占比、人數占比兩張並排 (四個族群各一個顏色；族群名稱直接標在扇形上，不用圖例)；沒有資料回傳 null</summary>
         public static object? HoldingPies(HoldingSnapshot? snap)
         {
             if (snap == null) return null;
-            object Pie(string title, double cx, Func<HoldingGroupSum, double?> pick, string unit) => new
+            object Pie(string title, double cx, Func<HoldingGroupSum, double?> pick) => new
             {
-                name = title, type = "pie", radius = new[] { "28%", "52%" }, center = new object[] { $"{cx}%", "50%" },
+                name = title, type = "pie", radius = new[] { "30%", "58%" }, center = new object[] { $"{cx}%", "56%" },
                 label = new { color = "#c3ccda", formatter = "{b}\n{d}%" },
-                tooltip = new { trigger = "item", formatter = "{a}<br/>{b}：{c} " + unit + " ({d}%)" },
+                tooltip = new { trigger = "item", formatter = "{a}<br/>{b}：{d}%" },
                 data = snap.Groups.Select(g => new
                 {
                     name = g.Name, value = Math.Round(pick(g) ?? 0, 2),
@@ -142,16 +142,13 @@ namespace StockDashboard.Services
                 textStyle = new { color = "#c3ccda" },
                 title = new object[]
                 {
-                    new { text = "持股張數", left = "16.6%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
-                    new { text = "持股占比", left = "50%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
-                    new { text = "人數占比", left = "83.3%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                    new { text = "持股占比", left = "25%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                    new { text = "人數占比", left = "75%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
                 },
-                legend = new { bottom = 0, textStyle = new { color = "#c3ccda" } },
                 series = new object[]
                 {
-                    Pie("持股張數", 16.6, g => g.Lots, "張"),
-                    Pie("持股占比", 50, g => g.HoldPct, "%"),
-                    Pie("人數占比", 83.3, g => g.PeoplePct, "%"),
+                    Pie("持股占比", 25, g => g.HoldPct),
+                    Pie("人數占比", 75, g => g.PeoplePct),
                 },
             };
         }
@@ -218,7 +215,7 @@ namespace StockDashboard.Services
 
         private static object HoldingLine(string name, string color, double?[] pct) => new
         {
-            name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 4,
+            name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 9,
             itemStyle = new { color }, lineStyle = new { color, width = 2 }, data = pct.Select(Pct).ToArray(),
         };
 

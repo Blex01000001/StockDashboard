@@ -71,7 +71,7 @@ namespace StockDashboard.Tests
             string bars = System.Text.Json.JsonSerializer.Serialize(DetailChartOptions.HoldingBars(snap, false));
             foreach (var color in HoldingReport.GroupColors) Assert.Contains(color, bars);
             string pies = System.Text.Json.JsonSerializer.Serialize(DetailChartOptions.HoldingPies(snap));
-            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(pies, "\"type\":\"pie\"").Count);
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(pies, "\"type\":\"pie\"").Count);
         }
 
         [Fact]
