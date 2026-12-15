@@ -209,6 +209,17 @@ namespace StockDashboard.Repositories
                 PRIMARY KEY (StockId, Date, Level)
             );
 
+            -- 上市公司重大訊息 (證交所 OpenAPI 每日＋觀測站歷史回補)；除權息公告寫入前已濾掉
+            CREATE TABLE IF NOT EXISTS StockAnnouncement (
+                StockId TEXT NOT NULL,
+                Date    TEXT NOT NULL,                -- yyyy-MM-dd，發言日期
+                Time    TEXT NOT NULL,                -- HH:mm:ss，發言時間 (查不到時為空字串)
+                Subject TEXT NOT NULL,                -- 主旨
+                Content TEXT,                         -- 說明全文 (歷史回補可能沒有)
+                Source  TEXT NOT NULL,                -- twse / mops
+                PRIMARY KEY (StockId, Date, Time, Subject)
+            );
+
             -- 圖表事件標記 (K 線圖與多檔比較圖上的垂直虛線)；StockId 為空 = 全部股票都顯示
             CREATE TABLE IF NOT EXISTS ChartEvent (
                 Id        INTEGER PRIMARY KEY AUTOINCREMENT,

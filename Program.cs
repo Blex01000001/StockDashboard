@@ -116,6 +116,18 @@ builder.Services.AddHttpClient<ITdccQueryApiClient, TdccQueryApiClient>(client =
     client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; StockDashboard)");
 });
 
+// ── 外部 API：證交所 OpenAPI 當日重大訊息 / 公開資訊觀測站歷史重大訊息 ──
+builder.Services.AddHttpClient<ITwseAnnouncementApiClient, TwseAnnouncementApiClient>(client =>
+{
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+builder.Services.AddHttpClient<IMopsAnnouncementApiClient, MopsAnnouncementApiClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(60);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; StockDashboard)");
+});
+
 // ── 資料存取層 (Repository) ──
 builder.Services.AddScoped<IStockPriceRepository, StockPriceRepository>();
 builder.Services.AddScoped<IStockNameRepository, StockNameRepository>();
@@ -123,6 +135,7 @@ builder.Services.AddScoped<IInstitutionalRepository, InstitutionalRepository>();
 builder.Services.AddScoped<IOilPriceRepository, OilPriceRepository>();
 builder.Services.AddScoped<IMarketIndexRepository, MarketIndexRepository>();
 builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
+builder.Services.AddScoped<IStockAnnouncementRepository, StockAnnouncementRepository>();
 builder.Services.AddScoped<IAutoUpdateLogRepository, AutoUpdateLogRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
 builder.Services.AddScoped<ILatestCloseRepository>(sp => (StockPriceRepository)sp.GetRequiredService<IStockPriceRepository>());
@@ -156,6 +169,8 @@ builder.Services.AddSingleton<ITwseSyncGate, TwseSyncGate>();                   
 builder.Services.AddScoped<IMarketDailySyncService, MarketDailySyncService>();
 builder.Services.AddScoped<ITdccHoldingSyncService, TdccHoldingSyncService>();
 builder.Services.AddScoped<ITdccHoldingBackfillService, TdccHoldingBackfillService>();
+builder.Services.AddScoped<IAnnouncementSyncService, AnnouncementSyncService>();
+builder.Services.AddScoped<IAnnouncementBackfillService, AnnouncementBackfillService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
 builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
