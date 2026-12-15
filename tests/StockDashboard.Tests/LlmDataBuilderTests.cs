@@ -94,16 +94,33 @@ namespace StockDashboard.Tests
         public void LevelLower_ParsesFinMindLevels(string level, long? expected) => Assert.Equal(expected, LlmDataBuilder.LevelLower(level));
 
         [Fact]
-        public void Holding_SumsBigHolders()
+        public void Holding_SumsFourGroups()
         {
             var input = Sample();
             input.HoldingLevels.AddRange(new[]
             {
                 new StockHoldingLevelEntity { StockId = "2330", Date = "2026-10-02", Level = "1-999", People = 500, Percent = 1 },
+                new StockHoldingLevelEntity { StockId = "2330", Date = "2026-10-02", Level = "50,001-100,000", People = 40, Percent = 4 },
                 new StockHoldingLevelEntity { StockId = "2330", Date = "2026-10-02", Level = "400,001-600,000", People = 10, Percent = 5 },
                 new StockHoldingLevelEntity { StockId = "2330", Date = "2026-10-02", Level = "more than 1,000,001", People = 3, Percent = 80 },
             });
-            Assert.Contains("1002,85,80,500", LlmDataBuilder.Build(input)!);
+            Assert.Contains("1002,1,500,4,40,5,10,80,3", LlmDataBuilder.Build(input)!);
+        }
+
+        [Fact]
+        public void Holding_WeeksFollowRange()
+        {
+            var input = Sample();   // 最後一天 2026-10-21，預設 Days 的區間
+            input.Days = 20;
+            string last = input.Prices.Max(p => p.TradeDate);
+            for (int w = 0; w < 12; w++)
+                input.HoldingLevels.Add(new StockHoldingLevelEntity { StockId = "2330", Date = DateTime.Parse(last).AddDays(-7 * w).ToString("yyyy-MM-dd"), Level = "1-999", People = 100 + w, Percent = 1 });
+            var short20 = LlmDataBuilder.Build(input)!;
+            input.Days = 120;
+            var long120 = LlmDataBuilder.Build(input)!;
+            int Rows(string text) => text.Split('\n').SkipWhile(l => !l.StartsWith("股權分散")).Skip(1).TakeWhile(l => l.Length > 0 && char.IsDigit(l[0])).Count();
+            Assert.True(Rows(long120) > Rows(short20));
+            Assert.InRange(Rows(short20), 2, 6);
         }
 
         [Fact]

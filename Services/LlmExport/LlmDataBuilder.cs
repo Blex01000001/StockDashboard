@@ -138,7 +138,7 @@ namespace StockDashboard.Services.LlmExport
 
             AppendSummary(sb, input, prices, closes, vols, chg, margin, inst, start);
             AppendMarketForeign(sb, ffn, prices.Select(p => p.TradeDate).ToList());
-            AppendHolding(sb, input, last);
+            AppendHolding(sb, input, first, last);
             AppendDividends(sb, input, last);
             AppendRevenue(sb, input, last);
             AppendQuarterly(sb, input, last);
@@ -226,19 +226,26 @@ namespace StockDashboard.Services.LlmExport
             return result;
         }
 
-        // ── 股權分散：大戶比例每週變化 ──
-        private static void AppendHolding(StringBuilder sb, LlmExportInput input, string endDate)
+        // ── 股權分散：四個族群 (<50、50-400、400-1K、>=1K 張) 的持股占比與人數，週數跟著輸出區間 (近 N 日或自訂日期)，至少 2 週 ──
+        private static void AppendHolding(StringBuilder sb, LlmExportInput input, string startDate, string endDate)
         {
-            var weeks = input.HoldingLevels.Where(h => string.CompareOrdinal(h.Date, endDate) <= 0).GroupBy(h => h.Date).OrderBy(g => g.Key, StringComparer.Ordinal).TakeLast(6).ToList();
+            var upTo = input.HoldingLevels.Where(h => string.CompareOrdinal(h.Date, endDate) <= 0).GroupBy(h => h.Date).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+            var weeks = upTo.Where(g => string.CompareOrdinal(g.Key, startDate) >= 0).ToList();
+            if (weeks.Count < 2) weeks = upTo.TakeLast(2).ToList();
             if (weeks.Count == 0) return;
-            sb.AppendLine().AppendLine("股權分散(週):d,>=400張%,>=1000張%,<50張人數");
+            sb.AppendLine().AppendLine("股權分散(週):d,<50張%,<50張人,50-400張%,50-400張人,400-1K張%,400-1K張人,>=1K張%,>=1K張人");
+            // 各族群的下限股數 (含) 與上限股數 (不含)；1 張 = 1,000 股，分級的下限為 50,001、400,001、1,000,001
+            var bounds = new (long Min, long Max)[] { (0, 50_001), (50_001, 400_001), (400_001, 1_000_001), (1_000_001, long.MaxValue) };
             foreach (var w in weeks)
             {
                 var lv = w.Select(h => (Lower: LevelLower(h.Level), h)).Where(x => x.Lower != null).ToList();
-                double big400 = lv.Where(x => x.Lower >= 400_001).Sum(x => x.h.Percent ?? 0);
-                double big1000 = lv.Where(x => x.Lower >= 1_000_001).Sum(x => x.h.Percent ?? 0);
-                long small = lv.Where(x => x.Lower < 50_001).Sum(x => x.h.People ?? 0);
-                sb.Append(Md(w.Key)).Append(',').Append(F(big400, 1)).Append(',').Append(F(big1000, 1)).Append(',').AppendLine(small.ToString(Inv));
+                sb.Append(Md(w.Key));
+                foreach (var (min, max) in bounds)
+                {
+                    var g = lv.Where(x => x.Lower >= min && x.Lower < max).ToList();
+                    sb.Append(',').Append(F(g.Sum(x => x.h.Percent ?? 0), 1)).Append(',').Append(g.Sum(x => x.h.People ?? 0).ToString(Inv));
+                }
+                sb.AppendLine();
             }
         }
 
