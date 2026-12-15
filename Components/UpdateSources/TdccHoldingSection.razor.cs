@@ -32,7 +32,8 @@ namespace StockDashboard.Components.UpdateSources
             IsError = false;
             StatusMessage = "查詢可選日期中...";
             _cts = new CancellationTokenSource();
-            var progress = new Progress<(int Done, int Total)>(p =>
+            // 不用 Progress<T>：它把回報丟到另一個時間點執行，最後一筆可能在「完成」訊息之後才跑，蓋掉結果而卡在「回補中」
+            var progress = new InlineProgress(p =>
             {
                 StatusMessage = $"回補中：{p.Done} / {p.Total} 週...";
                 _ = InvokeAsync(StateHasChanged);
@@ -51,6 +52,14 @@ namespace StockDashboard.Components.UpdateSources
                 _cts.Dispose();
                 _cts = null;
             }
+            await InvokeAsync(StateHasChanged);
+        }
+
+        private sealed class InlineProgress : IProgress<(int Done, int Total)>
+        {
+            private readonly Action<(int Done, int Total)> _report;
+            public InlineProgress(Action<(int Done, int Total)> report) => _report = report;
+            public void Report((int Done, int Total) value) => _report(value);
         }
     }
 }
