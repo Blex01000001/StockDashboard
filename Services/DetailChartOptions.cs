@@ -170,7 +170,7 @@ namespace StockDashboard.Services
                 textStyle = new { color = "#c3ccda" },
                 legend = new { top = 0, textStyle = new { color = "#c3ccda" } },
                 tooltip = new { trigger = "axis", axisPointer = new { type = "shadow" } },
-                grid = new { left = 56, right = 20, top = 34, bottom = 44 },
+                grid = new { left = 12, right = 20, top = 34, bottom = 44, containLabel = true },
                 xAxis = new { type = "category", name = "持股張數", nameLocation = "middle", nameGap = 28, nameTextStyle = new { color = "#8b97ad" }, data = snap.Bands.Select(b => b.Label).ToArray(), axisLine = new { lineStyle = new { color = "#2a3447" } }, axisLabel = new { color = "#8b97ad", interval = 0, fontSize = 10 } },
                 yAxis = new { type = "value", name = unit, nameTextStyle = new { color = "#8b97ad" }, axisLabel = new { color = "#8b97ad" }, splitLine = new { lineStyle = new { color = "#1e2634" } } },
                 series,
