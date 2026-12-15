@@ -251,11 +251,13 @@ public class FinMindPriceTests : IDisposable
     {
         public List<string> Calls { get; } = new();
         public string? BanOn { get; set; }
+        public bool Empty { get; set; }
 
         public Task<List<StockDailyPriceEntity>> GetDailyPricesAsync(string stockId, DateTime from, DateTime to, CancellationToken ct = default)
         {
             Calls.Add($"{stockId} {from:yyyy-MM-dd}~{to:yyyy-MM-dd}");
             if (BanOn == stockId) throw new FinMindBlockedException("FinMind 已封鎖此 IP（ip banned）");
+            if (Empty) return Task.FromResult(new List<StockDailyPriceEntity>());
             return Task.FromResult(new List<StockDailyPriceEntity>
             {
                 new() { StockId = stockId, TradeDate = "2026-02-05", Volume = 1, ClosePrice = 83, OpenPrice = 83, HighPrice = 83, LowPrice = 83 }
@@ -305,5 +307,22 @@ public class FinMindPriceTests : IDisposable
         Assert.NotNull(result.Error);
         Assert.Single(api.Calls);
         Assert.Equal(0, result.StocksDone);
+    }
+
+    [Fact]
+    public async Task 最近停止更新的股票當天查過就不再查()
+    {
+        var (repo, api) = await InitAsync();
+        // 2330 是最新日期；6423 落後 → 屬於「最近停止更新」
+        await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "2330", TradeDate = "2026-02-05", Volume = 1, ClosePrice = 1000 } });
+        await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "6423", TradeDate = "2026-02-03", Volume = 1, ClosePrice = 85 } });
+        api.Empty = true;   // FinMind 還沒有新資料：沒有紀錄就會每次都重抓
+        var log = new FinMindSyncLogRepository(_db.Configuration);
+        var service = new FinMindPriceSyncService(api, repo, repo, 0, () => Today, log);
+
+        await service.SyncStalledAsync(null, default);
+        await service.SyncStalledAsync(null, default);   // 同一天再開網站
+
+        Assert.Single(api.Calls);
     }
 }
