@@ -180,6 +180,55 @@ namespace StockDashboard.Services
             };
         }
 
+        /// <summary>
+        /// 股權分散歷週折線：每週一個點 (持股占比 %)。byLevel=false 畫四個族群；true 畫每個級距 (顏色依族群由深到淺)。
+        /// 圖例可點選開關要看哪幾條；少於 2 週回傳 null。
+        /// </summary>
+        public static object? HoldingHistoryLines(HoldingHistory? h, bool byLevel)
+        {
+            if (h == null) return null;
+            var series = new List<object>();
+            if (!byLevel)
+            {
+                foreach (var (g, pct) in h.ByGroup)
+                    series.Add(HoldingLine($"{HoldingReport.GroupNames[(int)g]} ({HoldingReport.GroupRanges[(int)g]})", HoldingReport.GroupColors[(int)g], pct));
+            }
+            else
+            {
+                var counts = new int[4]; var seen = new int[4];
+                foreach (var l in h.ByLevel) counts[(int)l.Group]++;
+                foreach (var l in h.ByLevel)
+                {
+                    int gi = (int)l.Group; double shade = counts[gi] <= 1 ? 1 : 1 - 0.55 * seen[gi]++ / (counts[gi] - 1);
+                    series.Add(HoldingLine($"{l.Label} 張", Shade(HoldingReport.GroupColors[gi], shade), l.Pct));
+                }
+            }
+            return new
+            {
+                backgroundColor = "transparent",
+                textStyle = new { color = "#c3ccda" },
+                legend = new { top = 0, type = "scroll", textStyle = new { color = "#c3ccda" }, pageTextStyle = new { color = "#c3ccda" } },
+                tooltip = new { trigger = "axis", axisPointer = new { type = "line" } },
+                grid = new { left = 52, right = 24, top = 64, bottom = 30 },
+                xAxis = new { type = "category", data = h.Dates, axisLine = new { lineStyle = new { color = "#2a3447" } }, axisLabel = new { color = "#8b97ad" } },
+                yAxis = new { type = "value", name = "持股占比 %", scale = true, nameTextStyle = new { color = "#8b97ad" }, axisLabel = new { color = "#8b97ad" }, splitLine = new { lineStyle = new { color = "#1e2634" } } },
+                series,
+            };
+        }
+
+        private static object HoldingLine(string name, string color, double?[] pct) => new
+        {
+            name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 4,
+            itemStyle = new { color }, lineStyle = new { color, width = 2 }, data = pct.Select(Pct).ToArray(),
+        };
+
+        // 顏色乘上亮度係數 (1 = 原色，越小越暗)，同族群的級距用深淺區分
+        private static string Shade(string hex, double f)
+        {
+            int Ch(int i) => (int)Math.Round(Convert.ToInt32(hex.Substring(1 + i * 2, 2), 16) * f);
+            return $"#{Ch(0):x2}{Ch(1):x2}{Ch(2):x2}";
+        }
+
         private static object MarginLine(string name, string color, double?[] data) => new
         {
             name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 9,

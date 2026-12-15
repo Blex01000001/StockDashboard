@@ -220,6 +220,7 @@ namespace StockDashboard.Components.Pages
         private List<RevenueRow> RevenueRows => RevenueReport.BuildMonthly(State.MonthRevenues);
         private List<BalanceRow> BalanceRows => FinancialReport.BuildBalance(State.BalanceItems);
         private List<CashFlowRow> CashFlowRows => FinancialReport.BuildCashFlow(State.CashFlowItems);
+        private HoldingHistory? HoldingHist => HoldingReport.BuildHistory(State.Holdings);
         private HoldingSnapshot? Holding => HoldingReport.BuildLatest(State.Holdings);
         private List<MarginRow> MarginRows => RevenueReport.BuildMargins(State.Incomes);
         private DividendPriceRange? PriceRange => DividendReport.BuildPriceRange(State.Dividends, State.DividendAvgYears);

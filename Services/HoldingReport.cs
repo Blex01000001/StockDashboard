@@ -14,6 +14,9 @@ namespace StockDashboard.Services
     /// <summary>某檔股票某一週的股權分散 (族群合計＋各級距)</summary>
     public record HoldingSnapshot(string Date, IReadOnlyList<HoldingGroupSum> Groups, IReadOnlyList<HoldingBand> Bands);
 
+    /// <summary>歷週持股占比：Dates 由舊到新；ByGroup／ByLevel 的每個值與 Dates 一一對應 (該週沒有該級距為 null)</summary>
+    public record HoldingHistory(IReadOnlyList<string> Dates, IReadOnlyList<(HoldingGroup Group, double?[] Pct)> ByGroup, IReadOnlyList<(string Label, HoldingGroup Group, double?[] Pct)> ByLevel);
+
     /// <summary>
     /// 股權分散圖表用的整理 (純函式，不查資料庫)。
     /// 族群 (張)：散戶 &lt;50、中實戶 50~400、大戶 400~1000、千張大戶 ≥1000。
@@ -67,6 +70,36 @@ namespace StockDashboard.Services
                     totalPeople > 0 ? b.Sum(x => x.People ?? 0) * 100.0 / totalPeople : null);
             }).ToList();
             return new HoldingSnapshot(date, groups, bands);
+        }
+
+        /// <summary>每週的持股占比 (族群合計＋各級距)；少於 2 週回傳 null (畫不出折線)</summary>
+        public static HoldingHistory? BuildHistory(IEnumerable<StockHoldingLevelEntity> rows)
+        {
+            var levels = rows
+                .Select(r => (Row: r, Lower: LlmExport.LlmDataBuilder.LevelLower(r.Level)))
+                .Where(x => x.Lower != null && !x.Row.Level.Equals("total", StringComparison.OrdinalIgnoreCase)).ToList();
+            var dates = levels.Select(x => x.Row.Date).Distinct(StringComparer.Ordinal).OrderBy(d => d, StringComparer.Ordinal).ToList();
+            if (dates.Count < 2) return null;
+            var dateIdx = dates.Select((d, i) => (d, i)).ToDictionary(x => x.d, x => x.i);
+            // 每週的總股數 (Percent 缺值時用股數推算)
+            var totals = levels.GroupBy(x => x.Row.Date).ToDictionary(g => g.Key, g => g.Sum(x => (double)(x.Row.Units ?? 0)));
+            double? PctOf(StockHoldingLevelEntity r) => r.Percent ?? (totals[r.Date] > 0 && r.Units != null ? r.Units.Value / totals[r.Date] * 100 : null);
+
+            var byLevel = levels.GroupBy(x => x.Lower!.Value).OrderBy(g => g.Key).Select(g =>
+            {
+                var arr = new double?[dates.Count];
+                foreach (var x in g) arr[dateIdx[x.Row.Date]] = PctOf(x.Row);
+                return (BandLabel(g.First().Row.Level), GroupOf(g.Key), arr);
+            }).ToList();
+            var byGroup = Enum.GetValues<HoldingGroup>().Select(gr =>
+            {
+                var arr = new double?[dates.Count];
+                foreach (var l in byLevel.Where(l => l.Item2 == gr))
+                    for (int i = 0; i < arr.Length; i++)
+                        if (l.arr[i] != null) arr[i] = (arr[i] ?? 0) + l.arr[i];
+                return (gr, arr);
+            }).ToList();
+            return new HoldingHistory(dates, byGroup, byLevel);
         }
 
         /// <summary>級距原文換成張的標籤：「1-999」→「&lt;1」、「1,000-5,000」→「1~5」、「400,001-600,000」→「400~600」、「more than 1,000,001」→「&gt;1000」</summary>

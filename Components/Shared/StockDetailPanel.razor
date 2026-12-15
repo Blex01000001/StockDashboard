@@ -309,6 +309,17 @@
             {
                 <div class="dp-kpis"><span class="dp-kpi">資料日期 <strong>@Holding.Date</strong></span></div>
                 <MiniChart Option="DetailChartOptions.HoldingPies(Holding)" Height="300" />
+                @if (HoldingHist != null)
+                {
+                    <div class="dp-eps-mode">
+                        <span class="dp-seg">
+                            <button class="dp-seg-btn @(!_holdByLevel ? "active" : "")" @onclick="() => _holdByLevel = false">依族群</button>
+                            <button class="dp-seg-btn @(_holdByLevel ? "active" : "")" @onclick="() => _holdByLevel = true">依級距</button>
+                        </span>
+                        <span class="dp-unit">每週持股占比 %（點圖例可開關）</span>
+                    </div>
+                    <MiniChart Option="DetailChartOptions.HoldingHistoryLines(HoldingHist, _holdByLevel)" Height="300" />
+                }
                 <MiniChart Option="DetailChartOptions.HoldingBars(Holding, false)" Height="260" />
                 <MiniChart Option="DetailChartOptions.HoldingBars(Holding, true)" Height="260" />
                 <div class="dp-eps-box dp-scroll">
@@ -372,6 +383,9 @@
     [Parameter] public List<CashFlowRow> CashFlowRows { get; set; } = new();
     // 股權分散 (最新一週，null = 沒資料)
     [Parameter] public HoldingSnapshot? Holding { get; set; }
+    // 股權分散歷週 (少於 2 週為 null)
+    [Parameter] public HoldingHistory? HoldingHist { get; set; }
+    private bool _holdByLevel;
 
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }

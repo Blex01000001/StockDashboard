@@ -73,5 +73,20 @@ namespace StockDashboard.Tests
             string pies = System.Text.Json.JsonSerializer.Serialize(DetailChartOptions.HoldingPies(snap));
             Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(pies, "\"type\":\"pie\"").Count);
         }
+
+        [Fact]
+        public void BuildHistory_NeedsTwoWeeksAndSumsGroupsPerWeek()
+        {
+            Assert.Null(HoldingReport.BuildHistory(Week("2025-01-03")));
+            var h = HoldingReport.BuildHistory(Week("2025-01-10").Concat(Week("2025-01-03")))!;
+            Assert.Equal(new[] { "2025-01-03", "2025-01-10" }, h.Dates);
+            Assert.Equal(6, h.ByLevel.Count);
+            Assert.Equal(10, h.ByGroup[0].Pct[1]);                 // 散戶 2 + 8
+            Assert.Equal(30, h.ByGroup[2].Pct[0]);                 // 大戶 20 + 10
+            Assert.Equal(44, h.ByGroup[3].Pct[1]);
+            string json = System.Text.Json.JsonSerializer.Serialize(DetailChartOptions.HoldingHistoryLines(h, true));
+            Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(json, "\"connectNulls\"").Count);
+            Assert.Null(DetailChartOptions.HoldingHistoryLines(null, false));
+        }
     }
 }
