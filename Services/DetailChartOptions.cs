@@ -120,6 +120,66 @@ namespace StockDashboard.Services
                 "億元", legendOff: Array.Empty<string>());
         }
 
+
+        /// <summary>股權分散圓餅：持股張數、持股占比、人數占比三張並排 (四個族群各一個顏色)；沒有資料回傳 null</summary>
+        public static object? HoldingPies(HoldingSnapshot? snap)
+        {
+            if (snap == null) return null;
+            object Pie(string title, double cx, Func<HoldingGroupSum, double?> pick, string unit) => new
+            {
+                name = title, type = "pie", radius = new[] { "28%", "52%" }, center = new object[] { $"{cx}%", "50%" },
+                label = new { color = "#c3ccda", formatter = "{b}\n{d}%" },
+                tooltip = new { trigger = "item", formatter = "{a}<br/>{b}：{c} " + unit + " ({d}%)" },
+                data = snap.Groups.Select(g => new
+                {
+                    name = g.Name, value = Math.Round(pick(g) ?? 0, 2),
+                    itemStyle = new { color = HoldingReport.GroupColors[(int)g.Group] },
+                }).ToArray(),
+            };
+            return new
+            {
+                backgroundColor = "transparent",
+                textStyle = new { color = "#c3ccda" },
+                title = new object[]
+                {
+                    new { text = "持股張數", left = "16.6%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                    new { text = "持股占比", left = "50%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                    new { text = "人數占比", left = "83.3%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                },
+                legend = new { bottom = 0, textStyle = new { color = "#c3ccda" } },
+                series = new object[]
+                {
+                    Pie("持股張數", 16.6, g => g.Lots, "張"),
+                    Pie("持股占比", 50, g => g.HoldPct, "%"),
+                    Pie("人數占比", 83.3, g => g.PeoplePct, "%"),
+                },
+            };
+        }
+
+        /// <summary>股權分散長條：每個持股級距一條，同一族群同一顏色 (每族群一個 series 堆疊，圖例可開關)；byPeople=true 畫人數占比 %，否則畫持股張數</summary>
+        public static object? HoldingBars(HoldingSnapshot? snap, bool byPeople)
+        {
+            if (snap == null) return null;
+            string unit = byPeople ? "%" : "張";
+            var series = Enum.GetValues<HoldingGroup>().Select(g => (object)new
+            {
+                name = $"{HoldingReport.GroupNames[(int)g]} ({HoldingReport.GroupRanges[(int)g]})", type = "bar", stack = "hold",
+                itemStyle = new { color = HoldingReport.GroupColors[(int)g] },
+                data = snap.Bands.Select(b => b.Group != g ? null : byPeople ? Pct(b.PeoplePct) : (double?)Math.Round(b.Lots, 0)).ToArray(),
+            }).ToArray();
+            return new
+            {
+                backgroundColor = "transparent",
+                textStyle = new { color = "#c3ccda" },
+                legend = new { top = 0, textStyle = new { color = "#c3ccda" } },
+                tooltip = new { trigger = "axis", axisPointer = new { type = "shadow" } },
+                grid = new { left = 56, right = 20, top = 34, bottom = 44 },
+                xAxis = new { type = "category", name = "持股張數", nameLocation = "middle", nameGap = 28, nameTextStyle = new { color = "#8b97ad" }, data = snap.Bands.Select(b => b.Label).ToArray(), axisLine = new { lineStyle = new { color = "#2a3447" } }, axisLabel = new { color = "#8b97ad", interval = 0, fontSize = 10 } },
+                yAxis = new { type = "value", name = unit, nameTextStyle = new { color = "#8b97ad" }, axisLabel = new { color = "#8b97ad" }, splitLine = new { lineStyle = new { color = "#1e2634" } } },
+                series,
+            };
+        }
+
         private static object MarginLine(string name, string color, double?[] data) => new
         {
             name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 9,

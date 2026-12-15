@@ -19,6 +19,7 @@
         <button class="dp-tab @(ActiveTab == "margin" ? "active" : "")" role="tab" @onclick='() => SelectTab("margin")'>三率</button>
         <button class="dp-tab @(ActiveTab == "balance" ? "active" : "")" role="tab" @onclick='() => SelectTab("balance")'>資產負債表</button>
         <button class="dp-tab @(ActiveTab == "cashflow" ? "active" : "")" role="tab" @onclick='() => SelectTab("cashflow")'>現金流量表</button>
+        <button class="dp-tab @(ActiveTab == "holding" ? "active" : "")" role="tab" @onclick='() => SelectTab("holding")'>股權分散</button>
     </div>
 
     <div class="dp-body">
@@ -298,6 +299,43 @@
                 }
             }
         }
+        else if (ActiveTab == "holding")
+        {
+            @if (Holding == null)
+            {
+                <p class="dp-empty">尚無股權分散資料。請到「API 資料更新」按「一鍵更新到今天」（集保股權分散步驟）或「會員回補股權分散表」。</p>
+            }
+            else
+            {
+                <div class="dp-kpis"><span class="dp-kpi">資料日期 <strong>@Holding.Date</strong></span></div>
+                <MiniChart Option="DetailChartOptions.HoldingPies(Holding)" Height="300" />
+                <MiniChart Option="DetailChartOptions.HoldingBars(Holding, false)" Height="260" />
+                <MiniChart Option="DetailChartOptions.HoldingBars(Holding, true)" Height="260" />
+                <div class="dp-eps-box dp-scroll">
+                    <table class="dp-table">
+                        <thead>
+                            <tr><th class="first">族群</th><th>持股張數</th><th>持股占比 %</th><th>人數</th><th>人數占比 %</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var g in Holding.Groups)
+                            {
+                                <tr>
+                                    <td class="first"><span style="color:@HoldingReport.GroupColors[(int)g.Group]">●</span> @g.Name（@HoldingReport.GroupRanges[(int)g.Group]）</td>
+                                    <td class="num">@g.Lots.ToString("N0")</td>
+                                    <td class="num">@(g.HoldPct?.ToString("0.00") ?? "—")</td>
+                                    <td class="num">@g.People.ToString("N0")</td>
+                                    <td class="num">@(g.PeoplePct?.ToString("0.00") ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="dp-foot">
+                    <span><strong>級距限制</strong>：集保把 400~600 張分在同一級距，無法在 500 張切開，整級歸入大戶（所以大戶是 400~1000 張、中實戶是 50~400 張）</span>
+                    <span><strong>長條圖</strong>：同顏色 = 同一族群；點上方圖例可隱藏族群</span>
+                </div>
+            }
+        }
         else
         {
             @if (DividendRows.Count > 0)
@@ -333,6 +371,8 @@
     // 資產負債表 (季底，由新到舊)、現金流量表 (單季，由新到舊)
     [Parameter] public List<BalanceRow> BalanceRows { get; set; } = new();
     [Parameter] public List<CashFlowRow> CashFlowRows { get; set; } = new();
+    // 股權分散 (最新一週，null = 沒資料)
+    [Parameter] public HoldingSnapshot? Holding { get; set; }
 
     [Parameter] public DividendPriceRange? Range { get; set; }
     [Parameter] public PeRange? PeRange { get; set; }

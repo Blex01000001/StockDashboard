@@ -42,6 +42,7 @@ namespace StockDashboard.Services
 
         // K 線下方「個股詳細」面板：目前的 tab (dividend = 股利政策、eps = 盈餘、revenue = 月營收、margin = 三率、balance = 資產負債表、cashflow = 現金流量表)；
         // K 線上畫哪一組估價線 (高／合理／低價)：null = 不畫、dividend = 股利法、pe = 本益比法、peHist = 歷史本益比區間法、yieldHist = 歷史殖利率區間法 (一次只能畫一組；預設不畫)
+        public List<StockDashboard.Models.Entities.StockHoldingLevelEntity> Holdings { get; set; } = new();   // 股權分散表 (股權分散 tab)
         public string DetailTab { get; set; } = "dividend";
         public string? ValuationLines { get; set; }
 
