@@ -40,13 +40,17 @@ namespace StockDashboard.Services
         private readonly IPriceCoverageRepository _coverage;
         private readonly int _delayMs;
         private readonly Func<DateTime> _today;
+        private readonly IFinMindSyncLogRepository? _log;
+        // 「最近停止更新」每檔當天查過一次就不再查 (停牌／FinMind 尚無當日資料的股票，否則每次開網站都重抓)
+        public const string LogDataset = "TaiwanStockPrice";
 
-        public FinMindPriceSyncService(IFinMindPriceApiClient api, IStockPriceRepository prices, IPriceCoverageRepository coverage, IConfiguration configuration)
-            : this(api, prices, coverage, int.TryParse(configuration["FinMind:RequestDelayMs"], out int ms) ? ms : 2000, () => DateTime.Today) { }
+        public FinMindPriceSyncService(IFinMindPriceApiClient api, IStockPriceRepository prices, IPriceCoverageRepository coverage, IConfiguration configuration, IFinMindSyncLogRepository log)
+            : this(api, prices, coverage, int.TryParse(configuration["FinMind:RequestDelayMs"], out int ms) ? ms : 2000, () => DateTime.Today, log) { }
 
         // 測試用：可指定請求間隔與「今天」
-        public FinMindPriceSyncService(IFinMindPriceApiClient api, IStockPriceRepository prices, IPriceCoverageRepository coverage, int delayMs, Func<DateTime> today)
+        public FinMindPriceSyncService(IFinMindPriceApiClient api, IStockPriceRepository prices, IPriceCoverageRepository coverage, int delayMs, Func<DateTime> today, IFinMindSyncLogRepository? log = null)
         {
+            _log = log;
             _api = api;
             _prices = prices;
             _coverage = coverage;
@@ -57,6 +61,12 @@ namespace StockDashboard.Services
         public async Task<FinMindPriceSyncResult> SyncStalledAsync(IProgress<FinMindPriceSyncProgress>? progress, CancellationToken cancellationToken)
         {
             var ids = await _coverage.GetStalledStockIdsAsync(StalledWindowDays, StalledMaxStocks);
+            if (_log != null && ids.Count > 0)
+            {
+                string todayText = _today().ToString("yyyy-MM-dd");
+                var checkedLog = await _log.GetSyncedAsync(LogDataset);
+                ids = ids.Where(id => !(checkedLog.TryGetValue(id, out var d) && string.CompareOrdinal(d, todayText) >= 0)).ToList();
+            }
             return ids.Count == 0 ? new FinMindPriceSyncResult() : await SyncAsync(ids, progress, cancellationToken);
         }
 
@@ -88,6 +98,7 @@ namespace StockDashboard.Services
                     var rows = await _api.GetDailyPricesAsync(stockId, from, today, cancellationToken);
                     if (rows.Count == 0) result.StocksWithoutData++;
                     else result.RowsWritten += await _prices.UpsertPricesAsync(rows);
+                    if (_log != null) await _log.LogAsync(stockId, LogDataset, today.ToString("yyyy-MM-dd"), DateTime.Now);
                     result.StocksDone++;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

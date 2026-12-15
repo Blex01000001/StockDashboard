@@ -101,3 +101,5 @@
 ## /stock-update 摘要查詢不擋畫面
 
 各來源元件的「已同步幾天／幾檔」摘要在第一次繪製後於背景並行載入（`SyncUi.LoadInBackgroundAsync`），不在 `OnInitializedAsync` 逐一 await；否則進出該頁會等所有統計查詢跑完。`InstitutionalDaily` 的摘要用 `TradeDate` 索引遞迴跳讀，不可改回 `COUNT(DISTINCT)` 全表掃描。
+
+- 上櫃日線（一鍵更新的「最近停止更新」補抓）每檔每天只查一次，紀錄在 `FinMindSyncLog`（Dataset=`TaiwanStockPrice`）；否則停牌或 FinMind 尚無當日資料的股票每次開網站都會重抓。
