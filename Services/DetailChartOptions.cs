@@ -120,6 +120,115 @@ namespace StockDashboard.Services
                 "億元", legendOff: Array.Empty<string>());
         }
 
+
+        /// <summary>股權分散圓餅：持股張數、持股占比、人數占比三張並排 (四個族群各一個顏色)；沒有資料回傳 null</summary>
+        public static object? HoldingPies(HoldingSnapshot? snap)
+        {
+            if (snap == null) return null;
+            object Pie(string title, double cx, Func<HoldingGroupSum, double?> pick, string unit) => new
+            {
+                name = title, type = "pie", radius = new[] { "28%", "52%" }, center = new object[] { $"{cx}%", "50%" },
+                label = new { color = "#c3ccda", formatter = "{b}\n{d}%" },
+                tooltip = new { trigger = "item", formatter = "{a}<br/>{b}：{c} " + unit + " ({d}%)" },
+                data = snap.Groups.Select(g => new
+                {
+                    name = g.Name, value = Math.Round(pick(g) ?? 0, 2),
+                    itemStyle = new { color = HoldingReport.GroupColors[(int)g.Group] },
+                }).ToArray(),
+            };
+            return new
+            {
+                backgroundColor = "transparent",
+                textStyle = new { color = "#c3ccda" },
+                title = new object[]
+                {
+                    new { text = "持股張數", left = "16.6%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                    new { text = "持股占比", left = "50%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                    new { text = "人數占比", left = "83.3%", top = 0, textAlign = "center", textStyle = new { color = "#c3ccda", fontSize = 13 } },
+                },
+                legend = new { bottom = 0, textStyle = new { color = "#c3ccda" } },
+                series = new object[]
+                {
+                    Pie("持股張數", 16.6, g => g.Lots, "張"),
+                    Pie("持股占比", 50, g => g.HoldPct, "%"),
+                    Pie("人數占比", 83.3, g => g.PeoplePct, "%"),
+                },
+            };
+        }
+
+        /// <summary>股權分散長條：每個持股級距一條，同一族群同一顏色 (每族群一個 series 堆疊，圖例可開關)；byPeople=true 畫人數占比 %，否則畫持股張數</summary>
+        public static object? HoldingBars(HoldingSnapshot? snap, bool byPeople)
+        {
+            if (snap == null) return null;
+            string unit = byPeople ? "%" : "張";
+            var series = Enum.GetValues<HoldingGroup>().Select(g => (object)new
+            {
+                name = HoldingReport.GroupNames[(int)g], type = "bar", stack = "hold",
+                itemStyle = new { color = HoldingReport.GroupColors[(int)g] },
+                data = snap.Bands.Select(b => b.Group != g ? null : byPeople ? Pct(b.PeoplePct) : (double?)Math.Round(b.Lots, 0)).ToArray(),
+            }).ToArray();
+            return new
+            {
+                backgroundColor = "transparent",
+                textStyle = new { color = "#c3ccda" },
+                legend = new { top = 0, textStyle = new { color = "#c3ccda" } },
+                tooltip = new { trigger = "axis", axisPointer = new { type = "shadow" } },
+                grid = new { left = 56, right = 20, top = 34, bottom = 44 },
+                xAxis = new { type = "category", name = "持股張數", nameLocation = "middle", nameGap = 28, nameTextStyle = new { color = "#8b97ad" }, data = snap.Bands.Select(b => b.Label).ToArray(), axisLine = new { lineStyle = new { color = "#2a3447" } }, axisLabel = new { color = "#8b97ad", interval = 0, fontSize = 10 } },
+                yAxis = new { type = "value", name = unit, nameTextStyle = new { color = "#8b97ad" }, axisLabel = new { color = "#8b97ad" }, splitLine = new { lineStyle = new { color = "#1e2634" } } },
+                series,
+            };
+        }
+
+        /// <summary>
+        /// 股權分散歷週折線：每週一個點 (持股占比 %)。byLevel=false 畫四個族群；true 畫每個級距 (顏色依族群由深到淺)。
+        /// 圖例可點選開關要看哪幾條；少於 2 週回傳 null。
+        /// </summary>
+        public static object? HoldingHistoryLines(HoldingHistory? h, bool byLevel)
+        {
+            if (h == null) return null;
+            var series = new List<object>();
+            if (!byLevel)
+            {
+                foreach (var (g, pct) in h.ByGroup)
+                    series.Add(HoldingLine(HoldingReport.GroupNames[(int)g], HoldingReport.GroupColors[(int)g], pct));
+            }
+            else
+            {
+                var counts = new int[4]; var seen = new int[4];
+                foreach (var l in h.ByLevel) counts[(int)l.Group]++;
+                foreach (var l in h.ByLevel)
+                {
+                    int gi = (int)l.Group; double shade = counts[gi] <= 1 ? 1 : 1 - 0.55 * seen[gi]++ / (counts[gi] - 1);
+                    series.Add(HoldingLine($"{l.Label} 張", Shade(HoldingReport.GroupColors[gi], shade), l.Pct));
+                }
+            }
+            return new
+            {
+                backgroundColor = "transparent",
+                textStyle = new { color = "#c3ccda" },
+                legend = new { top = 0, type = "scroll", textStyle = new { color = "#c3ccda" }, pageTextStyle = new { color = "#c3ccda" } },
+                tooltip = new { trigger = "axis", axisPointer = new { type = "line" } },
+                grid = new { left = 52, right = 24, top = 64, bottom = 30 },
+                xAxis = new { type = "category", data = h.Dates, axisLine = new { lineStyle = new { color = "#2a3447" } }, axisLabel = new { color = "#8b97ad" } },
+                yAxis = new { type = "value", name = "持股占比 %", scale = true, nameTextStyle = new { color = "#8b97ad" }, axisLabel = new { color = "#8b97ad" }, splitLine = new { lineStyle = new { color = "#1e2634" } } },
+                series,
+            };
+        }
+
+        private static object HoldingLine(string name, string color, double?[] pct) => new
+        {
+            name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 4,
+            itemStyle = new { color }, lineStyle = new { color, width = 2 }, data = pct.Select(Pct).ToArray(),
+        };
+
+        // 顏色乘上亮度係數 (1 = 原色，越小越暗)，同族群的級距用深淺區分
+        private static string Shade(string hex, double f)
+        {
+            int Ch(int i) => (int)Math.Round(Convert.ToInt32(hex.Substring(1 + i * 2, 2), 16) * f);
+            return $"#{Ch(0):x2}{Ch(1):x2}{Ch(2):x2}";
+        }
+
         private static object MarginLine(string name, string color, double?[] data) => new
         {
             name, type = "line", connectNulls = false, symbol = "circle", symbolSize = 9,
