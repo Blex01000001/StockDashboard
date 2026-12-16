@@ -29,6 +29,7 @@ namespace StockDashboard.Services.LlmExport
         public List<StockMonthRevenueEntity> Revenue { get; set; } = new();
         public List<StockIncomeEntity> Income { get; set; } = new();
         public List<StockEpsEntity> Eps { get; set; } = new();
+        public List<StockAnnouncementEntity> Announcements { get; set; } = new();   // 重大訊息 (已濾掉除權息公告)
     }
 
     /// <summary>
@@ -140,6 +141,7 @@ namespace StockDashboard.Services.LlmExport
             AppendMarketForeign(sb, ffn, prices.Select(p => p.TradeDate).ToList());
             AppendHolding(sb, input, first, last);
             AppendDividends(sb, input, last);
+            AppendAnnouncements(sb, input, first, last);
             AppendRevenue(sb, input, last);
             AppendQuarterly(sb, input, last);
             return sb.ToString().TrimEnd();
@@ -269,6 +271,26 @@ namespace StockDashboard.Services.LlmExport
             if (rows.Count == 0) return;
             sb.AppendLine().AppendLine("除權息:期間,除息日,現金股利,股票股利");
             foreach (var r in rows) sb.Append(r.Period).Append(',').Append(r.CashExDate).Append(',').Append(F(r.CashDividend, 2)).Append(',').AppendLine(F(r.StockDividend, 2));
+        }
+
+        /// <summary>重大訊息最多列幾則 (只列主旨，不放全文，省 token)</summary>
+        public const int MaxAnnouncements = 10;
+        private const int MaxSubjectLength = 60;
+
+        // ── 重大訊息：輸出區間內 (起日到截止日) 最近 MaxAnnouncements 則，日期寫 MMdd、只列主旨；除權息公告在寫入資料庫前已濾掉 ──
+        private static void AppendAnnouncements(StringBuilder sb, LlmExportInput input, string firstDate, string endDate)
+        {
+            var rows = input.Announcements
+                .Where(a => a.Subject.Length > 0 && string.CompareOrdinal(a.Date, firstDate) >= 0 && string.CompareOrdinal(a.Date, endDate) <= 0)
+                .OrderBy(a => a.Date, StringComparer.Ordinal).ThenBy(a => a.Time, StringComparer.Ordinal).TakeLast(MaxAnnouncements).ToList();
+            if (rows.Count == 0) return;
+            sb.AppendLine().AppendLine("重大訊息(區間內最近" + rows.Count + "則,已排除除權息公告):日期,主旨");
+            foreach (var a in rows)
+            {
+                string subj = a.Subject.Replace("\r", " ").Replace("\n", " ").Replace(',', '，').Trim();
+                if (subj.Length > MaxSubjectLength) subj = subj.Substring(0, MaxSubjectLength) + "…";
+                sb.Append(Md(a.Date)).Append(',').AppendLine(subj);
+            }
         }
 
         // ── 月營收：近 6 個月，營收(億)、月增%、年增%；公布日 (隔月 10 日前) 之後才算已知 ──

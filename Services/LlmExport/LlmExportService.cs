@@ -23,16 +23,17 @@ namespace StockDashboard.Services.LlmExport
         private readonly IStockIncomeRepository _income;
         private readonly IStockEpsRepository _eps;
         private readonly IIndustryRepository _industry;
+        private readonly IStockAnnouncementRepository _announcements;
 
         public const int MinForeignStocks = 500;   // 全市場外資加總至少要有這麼多檔 (只同步幾檔的日子不輸出)
         public const int ContextDays = 220;        // 大環境資料往前讀這麼多日曆天 (涵蓋 120 個交易日加 20 日摘要)
 
         public LlmExportService(IStockPriceRepository prices, IStockNameRepository names, IInstitutionalRepository institutional, IStockMarginRepository margin,
             IStockHoldingLevelRepository holding, IMarketIndexRepository marketIndex, IStockDividendRepository dividends,
-            IStockMonthRevenueRepository revenue, IStockIncomeRepository income, IStockEpsRepository eps, IIndustryRepository industry)
+            IStockMonthRevenueRepository revenue, IStockIncomeRepository income, IStockEpsRepository eps, IIndustryRepository industry, IStockAnnouncementRepository announcements)
         {
             _prices = prices; _names = names; _institutional = institutional; _margin = margin; _holding = holding;
-            _marketIndex = marketIndex; _dividends = dividends; _revenue = revenue; _income = income; _eps = eps; _industry = industry;
+            _marketIndex = marketIndex; _dividends = dividends; _revenue = revenue; _income = income; _eps = eps; _industry = industry; _announcements = announcements;
         }
 
         public async Task<string?> BuildAsync(string stockId, int days, string? endDate, string? startDate = null)
@@ -58,6 +59,7 @@ namespace StockDashboard.Services.LlmExport
                 Revenue = await OrEmpty(() => _revenue.GetByStockIdAsync(stockId)),
                 Income = await OrEmpty(() => _income.GetByStockIdAsync(stockId)),
                 Eps = await OrEmpty(() => _eps.GetByStockIdAsync(stockId)),
+                Announcements = await OrEmpty(() => _announcements.GetByStockIdAsync(stockId)),
                 Otc = await OrEmpty(() => _marketIndex.GetAllAsync(MarketIndexApiClient.OtcCode)),
                 UsdTwd = await OrEmpty(() => _marketIndex.GetAllAsync(MarketIndexApiClient.UsdTwdCode)),
             };
