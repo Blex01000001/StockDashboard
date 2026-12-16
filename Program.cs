@@ -138,6 +138,7 @@ builder.Services.AddScoped<IMarketIndexRepository, MarketIndexRepository>();
 builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
 builder.Services.AddScoped<IHoldingTradeRepository, HoldingTradeRepository>();
 builder.Services.AddScoped<IHoldingPnlService, HoldingPnlService>();
+builder.Services.AddScoped<IHoldingImportService, HoldingImportService>();
 builder.Services.AddScoped<IStockAnnouncementRepository, StockAnnouncementRepository>();
 builder.Services.AddScoped<IAutoUpdateLogRepository, AutoUpdateLogRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
