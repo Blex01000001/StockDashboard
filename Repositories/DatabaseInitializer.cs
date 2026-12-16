@@ -229,6 +229,29 @@ namespace StockDashboard.Repositories
                 StockId   TEXT                        -- 空 = 全部股票
             );
 
+            -- 持股損益的交易紀錄：Side = B 買進／S 賣出／O 期初庫存 (Price = 每股成本)；Seq = 同一天的順序
+            CREATE TABLE IF NOT EXISTS HoldingTrade (
+                Id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                StockId   TEXT NOT NULL,
+                TradeDate TEXT NOT NULL,              -- yyyy-MM-dd
+                Seq       INTEGER NOT NULL DEFAULT 1,
+                Side      TEXT NOT NULL,
+                Shares    INTEGER NOT NULL,
+                Price     REAL NOT NULL,
+                Fee       REAL NOT NULL DEFAULT 0,
+                Tax       REAL NOT NULL DEFAULT 0,
+                Note      TEXT
+            );
+            CREATE INDEX IF NOT EXISTS IX_HoldingTrade_Stock ON HoldingTrade (StockId, TradeDate);
+
+            -- 持股損益的股利手動修正 (現金股利總額，例如被扣二代健保)；沒有修正的除息日用 持股 × 每股股利 自動計算
+            CREATE TABLE IF NOT EXISTS HoldingDividendOverride (
+                StockId    TEXT NOT NULL,
+                ExDate     TEXT NOT NULL,
+                CashAmount REAL NOT NULL,
+                PRIMARY KEY (StockId, ExDate)
+            );
+
             -- LLM 對話紀錄：一段對話 = 一份報告 (第一則訊息是資料＋提示詞、第二則是報告) ＋ 之後的追問；CacheKey 相同的報告直接重用
             CREATE TABLE IF NOT EXISTS LlmConversation (
                 Id          INTEGER PRIMARY KEY AUTOINCREMENT,

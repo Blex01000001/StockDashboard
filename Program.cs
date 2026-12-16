@@ -1,4 +1,5 @@
 using StockDashboard.Components;
+using StockDashboard.Components.Pages;
 using StockDashboard.Repositories;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Repositories.Interfaces;
@@ -135,6 +136,8 @@ builder.Services.AddScoped<IInstitutionalRepository, InstitutionalRepository>();
 builder.Services.AddScoped<IOilPriceRepository, OilPriceRepository>();
 builder.Services.AddScoped<IMarketIndexRepository, MarketIndexRepository>();
 builder.Services.AddScoped<IChartEventRepository, ChartEventRepository>();
+builder.Services.AddScoped<IHoldingTradeRepository, HoldingTradeRepository>();
+builder.Services.AddScoped<IHoldingPnlService, HoldingPnlService>();
 builder.Services.AddScoped<IStockAnnouncementRepository, StockAnnouncementRepository>();
 builder.Services.AddScoped<IAutoUpdateLogRepository, AutoUpdateLogRepository>();
 builder.Services.AddScoped<IIndustryRepository>(sp => (StockNameRepository)sp.GetRequiredService<IStockNameRepository>());
@@ -214,6 +217,7 @@ builder.Services.AddSingleton<ICandlePattern, ThreeBlackCrowsPattern>();
 
 // 型態掃描頁的畫面狀態 (每個瀏覽器分頁一份，切換頁面後保留)
 builder.Services.AddScoped<PatternScanState>();
+builder.Services.AddScoped<HoldingsState>();
 builder.Services.AddScoped<BacktestState>();
 builder.Services.AddScoped<ValueScanState>();
 builder.Services.AddScoped<ValueBacktestState>();

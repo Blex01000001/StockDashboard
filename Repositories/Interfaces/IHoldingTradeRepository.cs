@@ -1,0 +1,25 @@
+using StockDashboard.Models.Entities;
+
+namespace StockDashboard.Repositories.Interfaces
+{
+    /// <summary>持股損益的交易紀錄與股利手動修正 (HoldingTrade、HoldingDividendOverride 表)</summary>
+    public interface IHoldingTradeRepository
+    {
+        // 單一股票全部交易，依日期、同日序號、Id 由舊到新
+        Task<IEnumerable<HoldingTradeEntity>> GetByStockIdAsync(string stockId);
+
+        // 全部股票的交易 (持股總覽用)
+        Task<IEnumerable<HoldingTradeEntity>> GetAllAsync();
+
+        // 新增，回傳新交易的 Id；Seq 為 0 時自動排在當天最後
+        Task<long> AddAsync(HoldingTradeEntity trade);
+
+        // 刪除，回傳是否有刪到
+        Task<bool> DeleteAsync(long id);
+
+        // 股利手動修正
+        Task<IEnumerable<HoldingDividendOverrideEntity>> GetOverridesAsync(string stockId);
+        Task SetOverrideAsync(HoldingDividendOverrideEntity row);
+        Task DeleteOverrideAsync(string stockId, string exDate);
+    }
+}

@@ -1,0 +1,73 @@
+using Dapper;
+using Microsoft.Data.Sqlite;
+using StockDashboard.Models.Entities;
+using StockDashboard.Repositories.Interfaces;
+
+namespace StockDashboard.Repositories.Implements
+{
+    /// <summary>HoldingTrade (持股交易)、HoldingDividendOverride (股利手動修正) 的存取入口。</summary>
+    public class HoldingTradeRepository : IHoldingTradeRepository
+    {
+        private const string Columns = "Id, StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note";
+        private readonly string _connectionString;
+
+        public HoldingTradeRepository(IConfiguration configuration)
+        {
+            _connectionString = configuration.GetConnectionString("DefaultConnection")
+                ?? throw new ArgumentNullException(nameof(configuration), "系統設定中遺失 DefaultConnection 連線字串。");
+        }
+
+        public async Task<IEnumerable<HoldingTradeEntity>> GetByStockIdAsync(string stockId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.QueryAsync<HoldingTradeEntity>(
+                $"SELECT {Columns} FROM HoldingTrade WHERE StockId = @StockId ORDER BY TradeDate, Seq, Id", new { StockId = stockId });
+        }
+
+        public async Task<IEnumerable<HoldingTradeEntity>> GetAllAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.QueryAsync<HoldingTradeEntity>(
+                $"SELECT {Columns} FROM HoldingTrade ORDER BY StockId, TradeDate, Seq, Id");
+        }
+
+        public async Task<long> AddAsync(HoldingTradeEntity trade)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.ExecuteScalarAsync<long>(@"
+                INSERT INTO HoldingTrade (StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note)
+                VALUES (@StockId, @TradeDate,
+                        CASE WHEN @Seq > 0 THEN @Seq
+                             ELSE COALESCE((SELECT MAX(Seq) FROM HoldingTrade WHERE StockId = @StockId AND TradeDate = @TradeDate), 0) + 1 END,
+                        @Side, @Shares, @Price, @Fee, @Tax, @Note);
+                SELECT last_insert_rowid();", trade);
+        }
+
+        public async Task<bool> DeleteAsync(long id)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.ExecuteAsync("DELETE FROM HoldingTrade WHERE Id = @Id", new { Id = id }) > 0;
+        }
+
+        public async Task<IEnumerable<HoldingDividendOverrideEntity>> GetOverridesAsync(string stockId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.QueryAsync<HoldingDividendOverrideEntity>(
+                "SELECT StockId, ExDate, CashAmount FROM HoldingDividendOverride WHERE StockId = @StockId", new { StockId = stockId });
+        }
+
+        public async Task SetOverrideAsync(HoldingDividendOverrideEntity row)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.ExecuteAsync(
+                "INSERT OR REPLACE INTO HoldingDividendOverride (StockId, ExDate, CashAmount) VALUES (@StockId, @ExDate, @CashAmount)", row);
+        }
+
+        public async Task DeleteOverrideAsync(string stockId, string exDate)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.ExecuteAsync(
+                "DELETE FROM HoldingDividendOverride WHERE StockId = @StockId AND ExDate = @ExDate", new { StockId = stockId, ExDate = exDate });
+        }
+    }
+}

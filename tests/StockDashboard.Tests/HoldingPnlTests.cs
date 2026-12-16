@@ -1,0 +1,241 @@
+using StockDashboard.Models.Entities;
+using StockDashboard.Services;
+
+namespace StockDashboard.Tests;
+
+public class HoldingPnlTests
+{
+    private static HoldingTradeEntity T(string date, string side, long shares, double price, double fee = 0, double tax = 0, int seq = 1, long id = 0) =>
+        new() { Id = id, StockId = "006208", TradeDate = date, Side = side, Shares = shares, Price = price, Fee = fee, Tax = tax, Seq = seq };
+
+    private static StockDividendEntity D(string period, double cash, string exDate, double stock = 0, string stockEx = "") =>
+        new() { StockId = "006208", Period = period, CashDividend = cash, CashExDate = exDate, StockDividend = stock, StockExDate = stockEx };
+
+    private static (string, double)[] Prices(params (string, double)[] p) => p;
+
+    // 與討論時的範例一致：三次買進、一次賣出、三次股利，現價 120
+    private static HoldingResult Example() => HoldingPnl.Calculate(
+        new[]
+        {
+            T("2023-03-10", "B", 1000, 70, 100),
+            T("2024-01-10", "B", 1000, 78, 111),
+            T("2024-06-12", "S", 1000, 100, 142, 100),
+            T("2025-04-10", "B", 1000, 90, 128),
+        },
+        new[] { D("112年第1季", 1.5, "2023-07-18"), D("113年第1季", 1.9, "2024-07-18"), D("114年第1季", 1.8, "2025-07-18") },
+        Array.Empty<HoldingDividendOverrideEntity>(),
+        Prices(("2023-03-10", 70), ("2024-06-12", 100), ("2025-12-01", 120)));
+
+    [Fact]
+    public void 範例_已實現_未實現_股利與總損益()
+    {
+        var s = Example().Summary;
+        Assert.Equal(2000, s.Shares);
+        Assert.Equal(25652.5, s.Realized, 1);       // 賣出淨額 99,758 − 平均成本 74.105 × 1000
+        Assert.Equal(75766.5, s.Unrealized, 1);     // 240,000 − 164,233
+        Assert.Equal(7000.0, s.Dividends, 2);       // 1000×1.5 + 1000×1.9 + 2000×1.8
+        Assert.Equal(108419.0, s.TotalPnl, 1);
+        Assert.Equal(238339.0, s.TotalInvested, 2);
+        Assert.InRange(s.ReturnPct!.Value, 45.0, 46.0);
+        Assert.InRange(s.XirrPct!.Value, 34, 35.5);   // 手算驗證：以 NPV=0 求解
+    }
+
+    [Fact]
+    public void 股利_用除息日前一天收盤的持股_當天買進沒有_當天賣出還有()
+    {
+        var r = HoldingPnl.Calculate(
+            new[]
+            {
+                T("2024-07-15", "B", 1000, 50),
+                T("2024-07-17", "S", 500, 50),
+                T("2024-07-18", "B", 1000, 50),      // 除息日才買：不算
+            },
+            new[] { D("113年第1季", 2, "2024-07-18") },
+            Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-07-20", 50)));
+        var div = Assert.Single(r.Dividends);
+        Assert.Equal(500, div.SharesHeld);
+        Assert.Equal(1000, div.Cash, 2);
+
+        var sameDaySell = HoldingPnl.Calculate(
+            new[] { T("2024-07-15", "B", 1000, 50), T("2024-07-18", "S", 1000, 50) },
+            new[] { D("113年第1季", 2, "2024-07-18") },
+            Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-07-20", 50)));
+        Assert.Equal(2000, Assert.Single(sameDaySell.Dividends).Cash, 2);
+    }
+
+    [Fact]
+    public void 股利手動修正_取代自動計算()
+    {
+        var r = HoldingPnl.Calculate(new[] { T("2024-01-02", "B", 1000, 50) }, new[] { D("113年第1季", 2, "2024-07-18") },
+            new[] { new HoldingDividendOverrideEntity { StockId = "006208", ExDate = "2024-07-18", CashAmount = 1958 } },
+            Prices(("2024-08-01", 50)));
+        var div = Assert.Single(r.Dividends);
+        Assert.Equal(2000, div.AutoCash, 2);
+        Assert.Equal(1958, r.Summary.Dividends, 2);
+    }
+
+    [Fact]
+    public void 配股_股數增加_總成本不變_平均成本下降()
+    {
+        var r = HoldingPnl.Calculate(new[] { T("2024-01-02", "B", 1000, 100) },
+            new[] { D("112年", 0, "2024-07-18", 1, "2024-07-18") },   // 每股配 0.1 股
+            Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-08-01", 90.9)));
+        Assert.Equal(100, Assert.Single(r.Dividends).StockSharesReceived);
+        Assert.Equal(1100, r.Summary.Shares);
+        Assert.Equal(100000, r.Summary.TotalCost, 2);
+        Assert.Equal(100000.0 / 1100, r.Summary.AvgCost, 4);
+    }
+
+    [Fact]
+    public void 期初庫存_算進成本與總投入_且當天除息前已持有()
+    {
+        var r = HoldingPnl.Calculate(new[] { T("2024-07-18", "O", 1000, 60) },
+            new[] { D("113年第1季", 2, "2024-07-18") }, Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-08-01", 70)));
+        Assert.Equal(60000, r.Summary.TotalInvested, 2);
+        Assert.Equal(2000, r.Summary.Dividends, 2);
+        Assert.Equal(10000, r.Summary.Unrealized, 2);
+    }
+
+    [Fact]
+    public void 同一天多筆_依序號計算平均成本()
+    {
+        var r = HoldingPnl.Calculate(
+            new[] { T("2024-01-02", "B", 1000, 50, seq: 1, id: 1), T("2024-01-02", "S", 1000, 60, seq: 2, id: 2), T("2024-01-02", "B", 1000, 70, seq: 3, id: 3) },
+            Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-01-02", 70)));
+        Assert.Equal(10000, r.Summary.Realized, 2);     // 先買 50 再賣 60，不受後面買 70 影響
+        Assert.Equal(1000, r.Summary.Shares);
+        Assert.Equal(70, r.Summary.AvgCost, 2);
+    }
+
+    [Fact]
+    public void 賣出超過持股_警告_且以持股為上限()
+    {
+        var r = HoldingPnl.Calculate(new[] { T("2024-01-02", "B", 1000, 50), T("2024-02-01", "S", 1500, 60) },
+            Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-02-01", 60)));
+        Assert.Single(r.Warnings);
+        Assert.Equal(0, r.Summary.Shares);
+        Assert.Equal(10000, r.Summary.Realized, 2);
+    }
+
+    [Fact]
+    public void 累積損益曲線_買賣與股利時跳階_其他日子跟著股價()
+    {
+        var r = HoldingPnl.Calculate(new[] { T("2024-01-02", "B", 1000, 50) },
+            new[] { D("113年第1季", 2, "2024-01-04") }, Array.Empty<HoldingDividendOverrideEntity>(),
+            Prices(("2023-12-29", 40), ("2024-01-02", 50), ("2024-01-03", 52), ("2024-01-04", 50), ("2024-01-05", 51)));
+        Assert.Equal(new[] { "2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05" }, r.Curve.Select(p => p.Date));   // 第一筆交易之前不畫
+        Assert.Equal(new[] { 0.0, 2000, 2000, 3000 }, r.Curve.Select(p => p.Pnl));
+    }
+
+    [Fact]
+    public void 全部賣出後仍保留最終損益_沒有未實現()
+    {
+        var r = HoldingPnl.Calculate(new[] { T("2024-01-02", "B", 1000, 50, 20), T("2024-03-01", "S", 1000, 60, 20, 30) },
+            Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-03-01", 60)));
+        Assert.Equal(0, r.Summary.Shares);
+        Assert.Equal(0, r.Summary.Unrealized, 2);
+        Assert.Equal(9930, r.Summary.TotalPnl, 2);   // 賣 59,950 − 買 50,020
+    }
+
+    [Fact]
+    public void Xirr_一年漲一成_約10趴_期間太短或只有單向現金流_回傳null()
+    {
+        var x = HoldingPnl.Xirr(new[] { ("2024-01-01", -100.0), ("2025-01-01", 110.0) });
+        Assert.InRange(x!.Value, 9.9, 10.1);
+        Assert.Null(HoldingPnl.Xirr(new[] { ("2024-01-01", -100.0), ("2024-01-10", 110.0) }));
+        Assert.Null(HoldingPnl.Xirr(new[] { ("2024-01-01", -100.0), ("2025-01-01", -110.0) }));
+    }
+
+    [Theory]
+    [InlineData("006208", "B", 1000, 70, 100, 0)]
+    [InlineData("006208", "S", 1000, 100, 142, 100)]   // 142.5 → 142 (銀行家捨入，使用者可自己改)
+    [InlineData("2330", "S", 1000, 1000, 1425, 3000)]
+    [InlineData("2330", "B", 1, 10, 20, 0)]            // 最低手續費 20
+    public void 預設手續費與證交稅(string id, string side, long shares, double price, double fee, double tax)
+    {
+        var (f, t) = HoldingPnl.DefaultCosts(id, side, shares, price);
+        Assert.Equal((fee, tax), (f, t));
+    }
+}
+
+public class HoldingTradeRepositoryTests
+{
+    [Fact]
+    public async Task 新增_同日序號自動遞增_刪除_股利修正覆寫()
+    {
+        using var db = new TempSqliteDb();
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var repo = new StockDashboard.Repositories.Implements.HoldingTradeRepository(db.Configuration);
+        long a = await repo.AddAsync(new HoldingTradeEntity { StockId = "2330", TradeDate = "2024-01-02", Side = "B", Shares = 1000, Price = 500 });
+        long b = await repo.AddAsync(new HoldingTradeEntity { StockId = "2330", TradeDate = "2024-01-02", Side = "S", Shares = 500, Price = 510 });
+        await repo.AddAsync(new HoldingTradeEntity { StockId = "0050", TradeDate = "2024-01-01", Side = "B", Shares = 1, Price = 1 });
+        var list = (await repo.GetByStockIdAsync("2330")).ToList();
+        Assert.Equal(new[] { 1, 2 }, list.Select(t => t.Seq));
+        Assert.Equal(new[] { a, b }, list.Select(t => t.Id));
+        Assert.Equal(3, (await repo.GetAllAsync()).Count());
+        Assert.True(await repo.DeleteAsync(a));
+        Assert.Single(await repo.GetByStockIdAsync("2330"));
+
+        await repo.SetOverrideAsync(new HoldingDividendOverrideEntity { StockId = "2330", ExDate = "2024-06-01", CashAmount = 100 });
+        await repo.SetOverrideAsync(new HoldingDividendOverrideEntity { StockId = "2330", ExDate = "2024-06-01", CashAmount = 90 });
+        Assert.Equal(90, Assert.Single(await repo.GetOverridesAsync("2330")).CashAmount);
+        await repo.DeleteOverrideAsync("2330", "2024-06-01");
+        Assert.Empty(await repo.GetOverridesAsync("2330"));
+    }
+}
+
+public class HoldingGuardTests
+{
+    private static async Task<(StockDashboard.Services.HoldingPnlService Svc, StockDashboard.Repositories.Implements.HoldingTradeRepository Repo, TempSqliteDb Db)> SetupAsync()
+    {
+        var db = new TempSqliteDb();
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var repo = new StockDashboard.Repositories.Implements.HoldingTradeRepository(db.Configuration);
+        var price = new StockDashboard.Repositories.Implements.StockPriceRepository(db.Configuration);
+        var svc = new StockDashboard.Services.HoldingPnlService(repo, new StockDashboard.Repositories.Implements.StockDividendRepository(db.Configuration), price, price);
+        return (svc, repo, db);
+    }
+
+    private static HoldingTradeEntity T(string date, string side, long shares) =>
+        new() { StockId = "006208", TradeDate = date, Side = side, Shares = shares, Price = 50 };
+
+    [Fact]
+    public async Task 只賣沒買_或賣超過庫存_擋下()
+    {
+        var (svc, repo, db) = await SetupAsync();
+        using var _ = db;
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", T("2024-01-02", "S", 100), null));   // 完全沒有買進
+        await repo.AddAsync(T("2024-01-02", "B", 1000));
+        Assert.Empty(await svc.CheckChangeAsync("006208", T("2024-02-01", "S", 1000), null));     // 剛好賣完 OK
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", T("2024-02-01", "S", 1001), null));  // 差 1 股
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", T("2023-12-01", "S", 10), null));    // 日期早於買進
+    }
+
+    [Fact]
+    public async Task 期初庫存_可以支撐之後的賣出()
+    {
+        var (svc, _, db) = await SetupAsync();
+        using var __ = db;
+        Assert.Empty(await svc.CheckChangeAsync("006208", T("2024-01-02", "O", 500), null));
+    }
+
+    [Fact]
+    public async Task 刪除較早的買進_會讓後面賣出超賣_擋下_刪賣出則可()
+    {
+        var (svc, repo, db) = await SetupAsync();
+        using var __ = db;
+        long buy = await repo.AddAsync(T("2024-01-02", "B", 1000));
+        long sell = await repo.AddAsync(T("2024-02-01", "S", 600));
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", null, buy));
+        Assert.Empty(await svc.CheckChangeAsync("006208", null, sell));
+    }
+
+    [Fact]
+    public async Task 原本就有問題的資料_補記買進仍可儲存()
+    {
+        var (svc, repo, db) = await SetupAsync();
+        using var __ = db;
+        await repo.AddAsync(T("2024-02-01", "S", 600));   // 舊資料已超賣
+        Assert.Empty(await svc.CheckChangeAsync("006208", T("2024-01-02", "B", 1000), null));
+    }
+}
