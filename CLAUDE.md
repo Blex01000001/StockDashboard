@@ -15,7 +15,7 @@
 
 ## 目錄
 
-- `Program.cs`：DI 註冊、啟動流程。`Components/Pages/X.razor(.cs/.css/.js)`：四個頁面 `StockUpdate`（`/stock-update` 資料同步，每個來源一個元件在 `Components/UpdateSources/`）、`StockChart`（`/stock-chart` 技術圖表）、`PatternScan`（`/pattern-scan` 型態掃描）、`StockCompare`（`/stock-compare` 多檔報酬比較）。`Components/Shared/ChartDisplayOptions.razor`：附圖／均線／指標設定（兩個圖表頁共用）。`Components/Shared/ScanSignalSettings.razor`：訊號設定（型態掃描、回測、機器學習 `/ml-lab` 共用）。
+- `Program.cs`：DI 註冊、啟動流程。`Components/Pages/X.razor(.cs/.css/.js)`：頁面有 `StockUpdate`（`/stock-update` 資料同步，每個來源一個元件在 `Components/UpdateSources/`）、`StockChart`／`TaiexChart`（技術圖表、加權指數）、`PatternScan`、`Backtest`、`ValueScan`／`ValueBacktest`（潛力掃描／回測）、`MlLab`、`StockCompare`、`Holdings`（持股損益）、`ChartEvents`；完整對照見 `docs/FILE-MAP.md`。`Components/Shared/ChartDisplayOptions.razor`：附圖／均線／指標設定（兩個圖表頁共用）。`Components/Shared/ScanSignalSettings.razor`：訊號設定（型態掃描、回測、機器學習 `/ml-lab` 共用）。
 - `Services/`：`*ApiClient`（外部 API：證交所、FinMind、Yahoo、oilpriceapi）、`*SyncService`（同步寫入）、`PatternScanService`／`StockChartService`／`StockPerformanceService`（計算）、`Patterns/`（K 線型態與技術指標）、`PriceAdjuster`（還原股價）、`*State`（Scoped 畫面狀態）。
 - `Repositories/`：所有 SQL 都在這裡（介面 `Interfaces/`、實作 `Implements/`）；Schema 在 `DatabaseInitializer.cs`。
 - `Services/Ml/`：機器學習（`FeatureBuilder` 特徵是**唯一實作**、匯出、ONNX 打分、模型訊號、啟動 Python 介面）。`ml/`：Python 訓練端（`app.py` Streamlit、`stockml/`、`tests/`），**已排除於主專案編譯**。
