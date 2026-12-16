@@ -35,7 +35,7 @@
                     <td class="num">@(s.LastClose?.ToString("N2") ?? "—")</td>
                     <td class="num @PnlClass(s.Realized + s.Unrealized)">@Money(s.Realized + s.Unrealized)</td>
                     <td class="num @PnlClass(s.Dividends)">@Money(s.Dividends)</td>
-                    <td class="num @PnlClass(s.TotalPnl)">@Money(s.TotalPnl)</td>
+                    <td class="num total-pnl @PnlClass(s.TotalPnl)">@Money(s.TotalPnl)</td>
                     <td class="num @PnlClass(s.TotalPnl)">@Pct(s.ReturnPct)</td>
                 </tr>
             }
