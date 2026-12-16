@@ -43,6 +43,17 @@ namespace StockDashboard.Repositories.Implements
                 SELECT last_insert_rowid();", trade);
         }
 
+        public async Task<bool> UpdateAsync(HoldingTradeEntity trade)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.ExecuteAsync(@"
+                UPDATE HoldingTrade SET TradeDate = @TradeDate,
+                    Seq = CASE WHEN @Seq > 0 THEN @Seq
+                               ELSE COALESCE((SELECT MAX(Seq) FROM HoldingTrade WHERE StockId = @StockId AND TradeDate = @TradeDate AND Id <> @Id), 0) + 1 END,
+                    Side = @Side, Shares = @Shares, Price = @Price, Fee = @Fee, Tax = @Tax, Note = @Note
+                WHERE Id = @Id AND StockId = @StockId", trade) > 0;
+        }
+
         public async Task<bool> DeleteAsync(long id)
         {
             using var connection = new SqliteConnection(_connectionString);
