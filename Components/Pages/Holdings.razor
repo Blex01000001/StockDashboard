@@ -17,7 +17,7 @@
     <h3 class="section-title">持股總覽</h3>
     <table class="pnl-table overview-table">
         <thead>
-            <tr><th>代號</th><th>名稱</th><th class="num">股數</th><th class="num">平均成本</th><th class="num">現價</th><th class="num">資本利得</th><th class="num">股利</th><th class="num">總損益</th><th class="num">含息報酬率</th><th class="num">XIRR 年化</th></tr>
+            <tr><th>代號</th><th>名稱</th><th class="num">股數</th><th class="num">平均成本</th><th class="num">現價</th><th class="num">資本利得</th><th class="num">股利</th><th class="num">含息報酬率</th><th class="num">XIRR 年化</th><th class="num">總損益</th></tr>
         </thead>
         <tbody>
             @if (Overview.Count == 0)
@@ -35,12 +35,29 @@
                     <td class="num">@(s.LastClose?.ToString("N2") ?? "—")</td>
                     <td class="num @PnlClass(s.Realized + s.Unrealized)">@Money(s.Realized + s.Unrealized)</td>
                     <td class="num @PnlClass(s.Dividends)">@Money(s.Dividends)</td>
-                    <td class="num total-pnl @PnlClass(s.TotalPnl)">@Money(s.TotalPnl)</td>
                     <td class="num @PnlClass(s.TotalPnl)">@Pct(s.ReturnPct)</td>
                     <td class="num @PnlClass(s.XirrPct ?? 0)">@Pct(s.XirrPct)</td>
+                    <td class="num total-pnl @PnlClass(s.TotalPnl)">@Money(s.TotalPnl)</td>
                 </tr>
             }
         </tbody>
+        @if (Overview.Count > 0)
+        {
+            var capital = Overview.Sum(o => o.Summary.Realized + o.Summary.Unrealized);
+            var dividends = Overview.Sum(o => o.Summary.Dividends);
+            var total = Overview.Sum(o => o.Summary.TotalPnl);
+            var invested = Overview.Sum(o => o.Summary.TotalInvested);
+            <tfoot>
+                <tr class="subtotal">
+                    <td colspan="5">小計（@Overview.Count 檔）</td>
+                    <td class="num @PnlClass(capital)">@Money(capital)</td>
+                    <td class="num @PnlClass(dividends)">@Money(dividends)</td>
+                    <td class="num @PnlClass(total)">@Pct(invested > 0 ? total / invested * 100 : null)</td>
+                    <td class="num"></td>
+                    <td class="num total-pnl @PnlClass(total)">@Money(total)</td>
+                </tr>
+            </tfoot>
+        }
     </table>
 
     <div class="fee-setting">
