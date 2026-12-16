@@ -36,8 +36,8 @@ namespace StockDashboard.Components.Pages
         public string NewNote { get; set; } = string.Empty;
         public long? ActualShares { get; set; }
 
-        // 券商手續費折數 (2 = 2 折；10 = 不打折)，換算成倍率存在 HoldingSetting
-        public double FeeDiscountZhe { get; set; } = 2;
+        // 券商手續費折數 (3.7 = 3.7 折；10 = 不打折)，換算成倍率存在 HoldingSetting
+        public double FeeDiscountZhe { get; set; } = 3.7;
         private double FeeFactor => FeeDiscountZhe / 10;
 
         // 編輯中的交易 (表格該列改成輸入框)
