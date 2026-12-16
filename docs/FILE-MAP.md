@@ -21,6 +21,9 @@
 | `Services/RangeMeasure.cs` | 區間測距（純計算，收盤對收盤）：漲跌點數、百分比、交易日數（含首尾）、最大回撤（高點→低點）、自低點修復幅度 | 公式（**先問使用者**） |
 | `Services/PeriodAggregator.cs` | 日線合併成月線、年線（開首日、收末日、高取最大、低取最小、量加總、日期 = 期間最後交易日）與 `ChartPeriod`；`AggregateInstitutional` 把個股三大法人逐日買賣超合併（期間加總、持股取最後一筆）；純計算 | |
 | `Components/Pages/StockCompare.*` | `/stock-compare` 多檔 N 日滾動報酬率；「更新並比較」先用 `PriceSyncService.SyncManyAsync` 更新輸入代號近三個月日線再比較（更新失敗仍用現有資料比較並提示）；「設為預設」把股票代號存在瀏覽器 localStorage（`stockCompare.defaultIds`，只在這個瀏覽器有效），開頁自動帶入 | 圖表設定改 `.razor.js` |
+| `Components/Pages/Holdings.*` | `/holdings` 持股損益：持股總覽（每檔一列，點進單檔）、單檔摘要卡（總損益＝已實現＋未實現＋股利、含息報酬率、XIRR）、累積損益曲線、交易輸入（手續費／稅空白＝自動）、交易明細、股利紀錄（可手動修正實領金額）、對帳（輸入券商庫存比對）；選中的股票存在 Scoped `HoldingsState`；**尚未畫 K 線買賣點**（使用者暫不要） | 持股損益畫面 |
+| `Services/HoldingPnl.cs`、`HoldingPnlService.cs` | 持股損益計算（純計算、平均成本法，`HoldingPnl.Calculate`）與載入資料的 Service；預設手續費／稅 `DefaultCosts` | 損益公式（**先問使用者**） |
+| `Repositories/Implements/HoldingTradeRepository.cs`、`Models/Entities/HoldingTradeEntity.cs` | `HoldingTrade` 交易紀錄、`HoldingDividendOverride` 股利手動修正的存取 | |
 | `Components/Pages/ChartEvents.*` | `/chart-events` 事件標記管理：新增（日期、標題、說明、股票代號可空白）、**編輯**（按清單的「編輯」把事件帶回上方表單，「儲存修改」／「取消編輯」）與刪除（按兩次確認）；清單顯示全部事件 | |
 | `Repositories/Implements/ChartEventRepository.cs` | `ChartEvent` 讀寫（新增、`UpdateAsync` 修改、刪除、`GetForStocksAsync` = 全部股票的事件 + 指定股票的事件）；`GetForStocksOrEmptyAsync` 失敗回傳空清單（事件只是附加顯示） | |
 | `Services/ChartEventAligner.cs` | 事件日期對齊到圖表的下一個交易日（範圍外不畫）並算當天加權指數漲跌幅（`TwiiChangePct`）與事件日當天美股費半漲跌幅（`SoxChangePct`），純計算；兩個圖表頁在畫圖前呼叫 | 對齊規則（**先問使用者**） |
