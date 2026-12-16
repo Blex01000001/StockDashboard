@@ -17,12 +17,12 @@
     <h3 class="section-title">持股總覽</h3>
     <table class="pnl-table overview-table">
         <thead>
-            <tr><th>代號</th><th>名稱</th><th class="num">股數</th><th class="num">平均成本</th><th class="num">現價</th><th class="num">資本利得</th><th class="num">股利</th><th class="num">總損益</th><th class="num">含息報酬率</th></tr>
+            <tr><th>代號</th><th>名稱</th><th class="num">股數</th><th class="num">平均成本</th><th class="num">現價</th><th class="num">資本利得</th><th class="num">股利</th><th class="num">總損益</th><th class="num">含息報酬率</th><th class="num">XIRR 年化</th></tr>
         </thead>
         <tbody>
             @if (Overview.Count == 0)
             {
-                <tr><td colspan="9" class="empty">尚無交易紀錄，先在下方輸入代號並新增第一筆交易</td></tr>
+                <tr><td colspan="10" class="empty">尚無交易紀錄，先在下方輸入代號並新增第一筆交易</td></tr>
             }
             @foreach (var row in Overview)
             {
@@ -37,6 +37,7 @@
                     <td class="num @PnlClass(s.Dividends)">@Money(s.Dividends)</td>
                     <td class="num total-pnl @PnlClass(s.TotalPnl)">@Money(s.TotalPnl)</td>
                     <td class="num @PnlClass(s.TotalPnl)">@Pct(s.ReturnPct)</td>
+                    <td class="num @PnlClass(s.XirrPct ?? 0)">@Pct(s.XirrPct)</td>
                 </tr>
             }
         </tbody>
