@@ -45,6 +45,25 @@ namespace StockDashboard.Tests
         }
 
         [Fact]
+        public void Announcements_ListedWithinWindow_MostRecentOnly_SubjectTruncated()
+        {
+            var input = Sample(days: 20, count: 80);   // 最後一天 2026-10-21，區間起日 2026-10-02
+            input.Announcements.Add(new StockAnnouncementEntity { StockId = "2330", Date = "2026-09-01", Time = "10:00:00", Subject = "區間之前的公告" });
+            for (int i = 0; i < 12; i++)
+                input.Announcements.Add(new StockAnnouncementEntity { StockId = "2330", Date = "2026-10-" + (5 + i).ToString("00"), Time = "09:00:00", Subject = "公告" + i });
+            input.Announcements.Add(new StockAnnouncementEntity { StockId = "2330", Date = "2026-10-20", Time = "10:00:00", Subject = new string('長', 100) });
+            var text = LlmDataBuilder.Build(input)!;
+            Assert.Contains("重大訊息", text);
+            Assert.DoesNotContain("區間之前的公告", text);
+            Assert.DoesNotContain("公告0\n", text + "\n");       // 超過上限的舊公告被捨棄
+            Assert.Contains("1020," + new string('長', 60) + "…", text);
+            Assert.Equal(LlmDataBuilder.MaxAnnouncements, text.Split('\n').Count(l => l.StartsWith("10") && l.Contains(',') && !l.Contains(",1") && l.Split(',').Length == 2));
+        }
+
+        [Fact]
+        public void NoAnnouncements_NoSection() => Assert.DoesNotContain("重大訊息", LlmDataBuilder.Build(Sample())!);
+
+        [Fact]
         public void NoPrices_ReturnsNull() => Assert.Null(LlmDataBuilder.Build(new LlmExportInput { StockId = "2330" }));
 
         [Fact]
