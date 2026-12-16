@@ -36,7 +36,16 @@ namespace StockDashboard.Components.Pages
         public string NewNote { get; set; } = string.Empty;
         public long? ActualShares { get; set; }
 
-        private long? _confirmDeleteId;
+        // 編輯中的交易 (表格該列改成輸入框)
+        private long? _editId;
+        private int _editSeq;
+        public string EditDate { get; set; } = string.Empty;
+        public string EditSide { get; set; } = "B";
+        public long? EditShares { get; set; }
+        public double? EditPrice { get; set; }
+        public double? EditFee { get; set; }
+        public double? EditTax { get; set; }
+        public string EditNote { get; set; } = string.Empty;
         private string? _editingExDate;
         private double _editingAmount;
         private bool _chartNeedsRender;
@@ -83,7 +92,7 @@ namespace StockDashboard.Components.Pages
             StockId = id;
             StockInput = id;
             ActualShares = null;
-            _confirmDeleteId = null;
+            _editId = null;
             _editingExDate = null;
             await LoadStockAsync();
             IsBusy = false;
@@ -127,24 +136,67 @@ namespace StockDashboard.Components.Pages
             IsBusy = false;
         }
 
-        private async Task DeleteAsync(long id)
+        private async Task DeleteAsync(HoldingTradeEntity t)
         {
             Message = string.Empty;
+            bool ok;
+            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除這筆交易？\n{t.TradeDate} {SideText(t.Side)} {t.Shares:N0} 股 @ {t.Price:N2}\n刪除後無法復原。"); }
+            catch (JSDisconnectedException) { return; }
+            if (!ok) return;
             IsBusy = true;
             try
             {
                 // 防呆：刪掉較早的買進會讓後面的賣出變成超賣，先擋下
-                var problems = await Service.CheckChangeAsync(StockId, null, id);
+                var problems = await Service.CheckChangeAsync(StockId, null, t.Id);
                 if (problems.Count > 0)
                 {
                     Message = "未刪除：刪掉這筆會讓持股不足 — " + string.Join("；", problems) + "。請先刪除後面的賣出。";
-                    _confirmDeleteId = null;
                     IsBusy = false;
                     return;
                 }
-                await Repository.DeleteAsync(id); _confirmDeleteId = null; await RefreshAsync();
+                await Repository.DeleteAsync(t.Id); _editId = null; await RefreshAsync();
             }
             catch (Exception ex) { Message = $"刪除失敗: {ex.Message}"; }
+            IsBusy = false;
+        }
+
+        private void StartEdit(HoldingTradeEntity t)
+        {
+            _editId = t.Id; _editSeq = t.Seq;
+            EditDate = t.TradeDate; EditSide = t.Side; EditShares = t.Shares; EditPrice = t.Price;
+            EditFee = t.Fee; EditTax = t.Tax; EditNote = t.Note ?? string.Empty;
+        }
+
+        private async Task SaveEditAsync(HoldingTradeEntity original)
+        {
+            Message = string.Empty;
+            if (!DateTime.TryParseExact(EditDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) { Message = "請選擇有效的日期。"; return; }
+            if (EditShares is not > 0) { Message = "股數必須大於 0。"; return; }
+            if (EditPrice is not >= 0) { Message = "請輸入價格。"; return; }
+            IsBusy = true;
+            try
+            {
+                var trade = new HoldingTradeEntity
+                {
+                    Id = original.Id, StockId = original.StockId, TradeDate = EditDate,
+                    Seq = EditDate == original.TradeDate ? _editSeq : 0,   // 改日期就排到新日期最後
+                    Side = EditSide, Shares = EditShares.Value, Price = EditPrice.Value,
+                    Fee = EditSide == "O" ? 0 : EditFee ?? 0,
+                    Tax = EditSide == "S" ? EditTax ?? 0 : 0,
+                    Note = string.IsNullOrWhiteSpace(EditNote) ? null : EditNote.Trim()
+                };
+                var problems = await Service.CheckChangeAsync(StockId, trade, original.Id);
+                if (problems.Count > 0)
+                {
+                    Message = "未儲存：" + string.Join("；", problems) + "。請檢查日期與股數。";
+                    IsBusy = false;
+                    return;
+                }
+                await Repository.UpdateAsync(trade);
+                _editId = null;
+                await RefreshAsync();
+            }
+            catch (Exception ex) { Message = $"修改失敗: {ex.Message}"; }
             IsBusy = false;
         }
 
@@ -193,6 +245,8 @@ namespace StockDashboard.Components.Pages
             {
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Holdings.razor.js"));
                 await _jsModule.InvokeVoidAsync("renderCurve", r.Curve.Select(p => p.Date), r.Curve.Select(p => p.Pnl));
+                var sm = r.Summary;
+                await _jsModule.InvokeVoidAsync("renderBreakdown", new[] { sm.Realized, sm.Unrealized, sm.Dividends });
             }
             catch (JSDisconnectedException) { }
             catch (Exception ex) { Message = $"圖表繪製失敗: {ex.Message}"; StateHasChanged(); }

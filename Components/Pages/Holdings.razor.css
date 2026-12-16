@@ -65,41 +65,167 @@
     color: var(--text-muted);
 }
 
-/* 摘要卡 */
-.summary-cards {
+/* 查詢列：圖示＋輸入框＋按鈕合成一體 */
+.query-bar {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 420px;
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+    .query-bar:focus-within {
+        border-color: var(--accent-color);
+        box-shadow: 0 0 0 3px rgba(41, 98, 255, 0.18);
+    }
+
+.query-icon {
+    flex: none;
+    margin: 0 4px 0 12px;
+    color: var(--text-muted);
+}
+
+.query-input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    padding: 0 10px;
+    background: transparent;
+    border: 0;
+    outline: 0;
+    color: var(--text-main);
+    font-size: 0.95rem;
+}
+
+    .query-input::placeholder {
+        color: var(--text-muted);
+    }
+
+.query-btn {
+    flex: none;
+    height: 42px;
+    padding: 0 22px;
+    background: var(--accent-color);
+    border: 0;
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+}
+
+    .query-btn:hover {
+        filter: brightness(1.12);
+    }
+
+    .query-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+/* 摘要看板：左側總損益＋指標，右側損益組成圓餅 */
+.summary-board {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 14px;
     margin-top: 6px;
 }
 
-.summary-cards .card {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px 14px;
+.summary-main,
+.summary-pie {
     background: var(--bg-card);
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: 8px;
 }
 
-.summary-cards .card.total {
-    grid-column: 1 / -1;
+.summary-main {
+    padding: 16px 18px;
 }
 
-.summary-cards .label {
-    font-size: 0.78rem;
+.hero {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.hero-label,
+.m-label {
+    font-size: 0.75rem;
     color: var(--text-muted);
+    letter-spacing: 0.04em;
 }
 
-.summary-cards .value {
-    font-size: 1.35rem;
+.hero-value {
+    font-size: 2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+    .hero-value small,
+    .m-value small {
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: var(--text-muted);
+        margin-left: 4px;
+    }
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.chip {
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
     font-weight: 600;
+    background: rgba(255, 255, 255, 0.06);
 }
 
-.summary-cards .sub {
-    font-size: 0.78rem;
-    color: var(--text-muted);
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px 18px;
+}
+
+.metric {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border-color);
+}
+
+.m-value {
+    font-size: 1.05rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-pie {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px 6px;
+}
+
+.breakdown {
+    flex: 1;
+    min-height: 240px;
+}
+
+@media (max-width: 900px) {
+    .summary-board {
+        grid-template-columns: 1fr;
+    }
 }
 
 .up { color: #ef5350; }
@@ -200,3 +326,40 @@
         border-color: #ff4a5a;
         color: #ff4a5a;
     }
+
+    .del-btn.danger {
+        color: #ff4a5a;
+        border-color: rgba(255, 74, 90, 0.45);
+    }
+
+        .del-btn.danger:hover {
+            background: rgba(255, 74, 90, 0.1);
+            border-color: #ff4a5a;
+        }
+
+.pnl-table .cell-input {
+    padding: 4px 6px;
+    width: 82px;
+    color-scheme: dark;
+}
+
+.pnl-table input[type=date].cell-input {
+    width: 132px;
+}
+
+.pnl-table select.cell-input {
+    width: 92px;
+}
+
+.pnl-table .note-cell {
+    width: 100px;
+}
+
+.pnl-table tr.editing td {
+    background-color: rgba(41, 98, 255, 0.08);
+}
+
+.pnl-table .edit-hint {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}

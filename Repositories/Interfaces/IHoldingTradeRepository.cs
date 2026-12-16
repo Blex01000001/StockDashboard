@@ -17,6 +17,9 @@ namespace StockDashboard.Repositories.Interfaces
         // 刪除，回傳是否有刪到
         Task<bool> DeleteAsync(long id);
 
+        /// <summary>修改一筆交易 (依 Id)；Seq 為 0 時排到該日最後，&gt;0 則沿用</summary>
+        Task<bool> UpdateAsync(HoldingTradeEntity trade);
+
         // 股利手動修正
         Task<IEnumerable<HoldingDividendOverrideEntity>> GetOverridesAsync(string stockId);
         Task SetOverrideAsync(HoldingDividendOverrideEntity row);

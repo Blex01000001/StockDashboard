@@ -184,6 +184,29 @@ public class HoldingTradeRepositoryTests
     }
 }
 
+public class HoldingTradeUpdateTests
+{
+    [Fact]
+    public async Task 修改交易_欄位更新_改日期排到新日期最後_沿用序號()
+    {
+        using var db = new TempSqliteDb();
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var repo = new StockDashboard.Repositories.Implements.HoldingTradeRepository(db.Configuration);
+        long a = await repo.AddAsync(new HoldingTradeEntity { StockId = "2330", TradeDate = "2024-01-02", Side = "B", Shares = 1000, Price = 500 });
+        long b = await repo.AddAsync(new HoldingTradeEntity { StockId = "2330", TradeDate = "2024-01-03", Side = "B", Shares = 100, Price = 510 });
+        // 同日修改：Seq 沿用
+        Assert.True(await repo.UpdateAsync(new HoldingTradeEntity { Id = a, StockId = "2330", TradeDate = "2024-01-02", Seq = 1, Side = "B", Shares = 2000, Price = 495, Fee = 20, Note = "x" }));
+        // 改到有交易的日期：Seq=0 排到最後
+        Assert.True(await repo.UpdateAsync(new HoldingTradeEntity { Id = a, StockId = "2330", TradeDate = "2024-01-03", Seq = 0, Side = "B", Shares = 2000, Price = 495 }));
+        var list = (await repo.GetByStockIdAsync("2330")).ToList();
+        var ra = list.Single(t => t.Id == a);
+        Assert.Equal(2, ra.Seq);
+        Assert.Equal(2000, ra.Shares);
+        Assert.Equal(1, list.Single(t => t.Id == b).Seq);
+        Assert.False(await repo.UpdateAsync(new HoldingTradeEntity { Id = 999, StockId = "2330", TradeDate = "2024-01-03", Side = "B", Shares = 1, Price = 1 }));
+    }
+}
+
 public class HoldingGuardTests
 {
     private static async Task<(StockDashboard.Services.HoldingPnlService Svc, StockDashboard.Repositories.Implements.HoldingTradeRepository Repo, TempSqliteDb Db)> SetupAsync()
