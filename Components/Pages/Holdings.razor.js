@@ -24,11 +24,10 @@ export function renderBreakdown(values) {
         tooltip: {
             formatter: p => `${p.marker}${p.name}<br/>${(p.data.actual > 0 ? '+' : '') + Math.round(p.data.actual).toLocaleString()} 元（占 ${p.percent}%）`
         },
-        legend: { bottom: 0, textStyle: { color: AXIS }, itemWidth: 10, itemHeight: 10 },
         title: data.length ? undefined : { text: '尚無損益', left: 'center', top: 'center', textStyle: { color: AXIS, fontSize: 13 } },
         series: [{
-            type: 'pie', radius: ['48%', '72%'], center: ['50%', '45%'], data,
-            label: { color: '#d1d4dc', formatter: '{d}%' }, labelLine: { lineStyle: { color: AXIS } },
+            type: 'pie', radius: ['40%', '60%'], center: ['50%', '52%'], data,
+            label: { color: '#d1d4dc', formatter: '{b}\n{d}%', lineHeight: 16 }, labelLine: { lineStyle: { color: AXIS } },
             itemStyle: { borderColor: '#1e222d', borderWidth: 2 }
         }]
     }, true);
