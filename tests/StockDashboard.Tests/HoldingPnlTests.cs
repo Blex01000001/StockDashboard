@@ -220,7 +220,7 @@ public class HoldingFeeDiscountTests
             new HoldingTradeEntity { Id = 4, StockId = "2330", TradeDate = "2024-01-04", Side = "B", Shares = 10, Price = 100, Fee = 20 },
         };
         var r = HoldingPnl.ApplyFeeDiscount(trades, 0.2);
-        Assert.Equal(74, r[0].Fee, 0);   // 260,000 × 0.1425% × 0.2
+        Assert.Equal(74, r[0].Fee, 0);   // 260,000 × 0.1425% × 0.2 (傳入的倍率)
         Assert.Equal(100, r[1].Fee);     // 手動填的不變
         Assert.Equal(0, r[2].Fee);
         Assert.Equal(20, r[3].Fee);      // 最低 20 元
@@ -228,7 +228,7 @@ public class HoldingFeeDiscountTests
     }
 
     [Fact]
-    public async Task 折數預設2折_可儲存_舊資料表補欄位並標記手動手續費()
+    public async Task 折數預設37折_可儲存_舊資料表補欄位並標記手動手續費()
     {
         using var db = new TempSqliteDb();
         // 舊版 HoldingTrade (沒有 FeeManual 欄)，一筆預設手續費 371、一筆自填 300
@@ -245,9 +245,32 @@ public class HoldingFeeDiscountTests
         Assert.False(list[0].FeeManual);
         Assert.True(list[1].FeeManual);
 
-        Assert.Equal(0.2, await repo.GetFeeDiscountAsync(), 6);
+        Assert.Equal(0.37, await repo.GetFeeDiscountAsync(), 6);
         await repo.SetFeeDiscountAsync(0.28);
         Assert.Equal(0.28, await repo.GetFeeDiscountAsync(), 6);
+    }
+}
+
+public class HoldingFeeDiscountSeedTests
+{
+    [Fact]
+    public async Task 舊的2折設定只清一次_之後使用者自己改的保留()
+    {
+        using var db = new TempSqliteDb();
+        var log = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        var repo = new StockDashboard.Repositories.Implements.HoldingTradeRepository(db.Configuration);
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, log);
+        await repo.SetFeeDiscountAsync(0.2);   // 模擬舊版存下的 2 折
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection(db.Configuration["ConnectionStrings:DefaultConnection"]))
+        {
+            await c.OpenAsync();
+            await Dapper.SqlMapper.ExecuteAsync(c, "DELETE FROM AppSeedLog WHERE SeedName = 'HoldingFeeDiscount.v37'");
+        }
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, log);
+        Assert.Equal(0.37, await repo.GetFeeDiscountAsync(), 6);
+        await repo.SetFeeDiscountAsync(0.25);
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, log);
+        Assert.Equal(0.25, await repo.GetFeeDiscountAsync(), 6);
     }
 }
 

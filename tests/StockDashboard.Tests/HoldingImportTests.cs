@@ -171,7 +171,7 @@ public class HoldingImportTests : IDisposable
         Assert.Equal(new[] { "O", "B" }, saved.Select(t => t.Side));
         Assert.Equal(13000, saved[0].Shares);
         Assert.Equal(52, saved[1].Price);
-        Assert.Equal(74, saved[1].Fee, 0);                     // 預設手續費：260,000 × 0.1425% × 2 折 = 74.1 取整
+        Assert.Equal(137, saved[1].Fee, 0);                    // 預設手續費：260,000 × 0.1425% × 3.7 折 = 137.1 取整
         Assert.False(saved[1].FeeManual);
 
         // 再匯入同一份：全部略過，不重複記帳

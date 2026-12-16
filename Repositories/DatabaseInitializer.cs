@@ -245,7 +245,7 @@ namespace StockDashboard.Repositories
             );
             CREATE INDEX IF NOT EXISTS IX_HoldingTrade_Stock ON HoldingTrade (StockId, TradeDate);
 
-            -- 持股損益的設定 (目前只有 FeeDiscount：券商手續費折數換算的倍率，0.2 = 2 折)
+            -- 持股損益的設定 (目前只有 FeeDiscount：券商手續費折數換算的倍率，0.37 = 3.7 折)
             CREATE TABLE IF NOT EXISTS HoldingSetting (
                 Key   TEXT PRIMARY KEY,
                 Value TEXT NOT NULL
@@ -378,6 +378,8 @@ namespace StockDashboard.Repositories
                 if (chartEventExisted) await MarkSeedAppliedAsync(connection, "ChartEvent.v1");
                 else await ApplySeedAsync(connection, "ChartEvent.v1", SeedChartEventsV1Sql);
                 await ApplySeedAsync(connection, "ChartEvent.v2", SeedChartEventsV2Sql);
+                // 手續費折數預設由 2 折改為 3.7 折 (依使用者實際成交資料)：清掉先前存的 2 折設定一次，之後使用者自己改的會保留
+                await ApplySeedAsync(connection, "HoldingFeeDiscount.v37", "DELETE FROM HoldingSetting WHERE Key = 'FeeDiscount';");
 
                 // 印出實際使用的資料庫檔案，方便確認連到的是哪一個 stock.db
                 logger.LogInformation("SQLite 資料庫：{DataSource}", connection.DataSource);

@@ -9,8 +9,8 @@ namespace StockDashboard.Repositories.Implements
     public class HoldingTradeRepository : IHoldingTradeRepository
     {
         private const string Columns = "Id, StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note, FeeManual";
-        /// <summary>預設手續費折數倍率：2 折</summary>
-        public const double DefaultFeeDiscount = 0.2;
+        /// <summary>預設手續費折數倍率：3.7 折</summary>
+        public const double DefaultFeeDiscount = 0.37;
         private readonly string _connectionString;
 
         public HoldingTradeRepository(IConfiguration configuration)
