@@ -17,6 +17,10 @@ namespace StockDashboard.Repositories.Interfaces
         // 刪除，回傳是否有刪到
         Task<bool> DeleteAsync(long id);
 
+        /// <summary>券商手續費折數倍率 (0.2 = 2 折，預設 0.2)；只影響「自動計算」的手續費</summary>
+        Task<double> GetFeeDiscountAsync();
+        Task SetFeeDiscountAsync(double factor);
+
         /// <summary>修改一筆交易 (依 Id)；Seq 為 0 時排到該日最後，&gt;0 則沿用</summary>
         Task<bool> UpdateAsync(HoldingTradeEntity trade);
 

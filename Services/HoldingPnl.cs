@@ -194,12 +194,28 @@ namespace StockDashboard.Services
             return Math.Round((lo + hi) / 2 * 100, 2);
         }
 
-        /// <summary>預設手續費：成交金額 × 0.1425% (最低 20 元，未打折)；賣出證交稅：ETF (代號 00 開頭) 0.1%、一般股票 0.3%。使用者可自己填實際金額。</summary>
-        public static (double Fee, double Tax) DefaultCosts(string stockId, string side, long shares, double price)
+        /// <summary>把「自動計算」的交易手續費換成依折數倍率算出的值 (手動填的 FeeManual 與期初庫存不動)；回傳新的清單，不改原物件</summary>
+        public static List<HoldingTradeEntity> ApplyFeeDiscount(IEnumerable<HoldingTradeEntity> trades, double feeFactor)
+        {
+            var list = new List<HoldingTradeEntity>();
+            foreach (var t in trades)
+            {
+                if (t.FeeManual || t.Side == "O") { list.Add(t); continue; }
+                list.Add(new HoldingTradeEntity
+                {
+                    Id = t.Id, StockId = t.StockId, TradeDate = t.TradeDate, Seq = t.Seq, Side = t.Side, Shares = t.Shares, Price = t.Price,
+                    Fee = DefaultCosts(t.StockId, t.Side, t.Shares, t.Price, feeFactor).Fee, Tax = t.Tax, Note = t.Note, FeeManual = false
+                });
+            }
+            return list;
+        }
+
+        /// <summary>預設手續費：成交金額 × 0.1425% × 折數倍率 feeFactor (最低 20 元)；賣出證交稅：ETF (代號 00 開頭) 0.1%、一般股票 0.3%。使用者可自己填實際金額。</summary>
+        public static (double Fee, double Tax) DefaultCosts(string stockId, string side, long shares, double price, double feeFactor = 1.0)
         {
             if (side == "O") return (0, 0);
             double amount = shares * price;
-            double fee = Math.Max(20, Math.Round(amount * 0.001425));
+            double fee = Math.Max(20, Math.Round(amount * 0.001425 * feeFactor));
             double tax = side == "S" ? Math.Round(amount * (stockId.StartsWith("00") ? 0.001 : 0.003)) : 0;
             return (fee, tax);
         }

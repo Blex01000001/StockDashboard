@@ -21,6 +21,9 @@ namespace StockDashboard.Models.Entities
         public double Fee { get; set; }
         public double Tax { get; set; }
         public string? Note { get; set; }
+
+        /// <summary>true = 手續費是手動填的實際金額；false = 依手續費折數自動計算 (顯示時由 Service 換算，Fee 欄不採用)</summary>
+        public bool FeeManual { get; set; }
     }
 
     /// <summary>手動修正的現金股利總額 (例如被扣二代健保)；沒有修正就用 持股 × 每股股利 自動計算</summary>

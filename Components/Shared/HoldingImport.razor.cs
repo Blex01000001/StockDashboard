@@ -13,6 +13,8 @@ namespace StockDashboard.Components.Shared
 
         [Inject] private IHoldingImportService Importer { get; set; } = default!;
         [Inject] private IStockNameRepository NameRepository { get; set; } = default!;
+        [Inject] private IHoldingTradeRepository TradeRepository { get; set; } = default!;
+        private double _feeFactor = 1.0;
 
         /// <summary>匯入成功後通知頁面重新載入持股</summary>
         [Parameter] public EventCallback OnImported { get; set; }
@@ -32,8 +34,8 @@ namespace StockDashboard.Components.Shared
 
         private void ToggleOpen() => _open = !_open;
 
-        private static (double Fee, double Tax) AutoCost(HoldingImportRow r) =>
-            r.Price is >= 0 ? HoldingPnl.DefaultCosts(r.StockId, r.Side, r.Shares, r.Price.Value) : (0, 0);
+        private (double Fee, double Tax) AutoCost(HoldingImportRow r) =>
+            r.Price is >= 0 ? HoldingPnl.DefaultCosts(r.StockId, r.Side, r.Shares, r.Price.Value, _feeFactor) : (0, 0);
 
         private async Task OnFileChosen(InputFileChangeEventArgs e)
         {
@@ -64,6 +66,7 @@ namespace StockDashboard.Components.Shared
                     _showLines = true;
                     return;
                 }
+                _feeFactor = await TradeRepository.GetFeeDiscountAsync();
                 _preview = await Importer.BuildPreviewAsync(parsed.Rows);
                 _names = await NameRepository.GetStockNamesOrEmptyAsync(_preview.Rows.Select(r => r.StockId).Distinct());
                 foreach (var w in parsed.Warnings) _preview.Warnings.Add(w);

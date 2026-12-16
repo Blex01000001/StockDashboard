@@ -36,6 +36,10 @@ namespace StockDashboard.Components.Pages
         public string NewNote { get; set; } = string.Empty;
         public long? ActualShares { get; set; }
 
+        // 券商手續費折數 (2 = 2 折；10 = 不打折)，換算成倍率存在 HoldingSetting
+        public double FeeDiscountZhe { get; set; } = 2;
+        private double FeeFactor => FeeDiscountZhe / 10;
+
         // 編輯中的交易 (表格該列改成輸入框)
         private long? _editId;
         private int _editSeq;
@@ -52,14 +56,40 @@ namespace StockDashboard.Components.Pages
         private IJSObjectReference? _jsModule;
 
         // 輸入欄位下方顯示的預設手續費與稅 (空白時採用的值)
-        public double? AutoFee => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value).Fee : null;
-        public double? AutoTax => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value).Tax : null;
+        public double? AutoFee => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value, FeeFactor).Fee : null;
+        public double? AutoTax => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value, FeeFactor).Tax : null;
 
         protected override async Task OnInitializedAsync()
         {
             StockInput = StockId;
+            await LoadFeeDiscountAsync();
             await ReloadOverviewAsync();
             if (!string.IsNullOrEmpty(StockId)) await LoadStockAsync();
+        }
+
+        private async Task LoadFeeDiscountAsync()
+        {
+            try { FeeDiscountZhe = Math.Round(await Repository.GetFeeDiscountAsync() * 10, 2); }
+            catch (Exception ex) { Message = $"讀取手續費折數失敗: {ex.Message}"; }
+        }
+
+        public async Task SaveFeeDiscountAsync(ChangeEventArgs e)
+        {
+            Message = string.Empty;
+            if (!double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var zhe) || zhe <= 0 || zhe > 10)
+            {
+                Message = "手續費折數請輸入 0～10 之間的數字（2 = 2 折，10 = 不打折）。";
+                return;
+            }
+            IsBusy = true;
+            try
+            {
+                FeeDiscountZhe = zhe;
+                await Repository.SetFeeDiscountAsync(zhe / 10);
+                await RefreshAsync();
+            }
+            catch (Exception ex) { Message = $"儲存折數失敗: {ex.Message}"; }
+            IsBusy = false;
         }
 
         private async Task ReloadOverviewAsync()
@@ -112,11 +142,12 @@ namespace StockDashboard.Components.Pages
             IsBusy = true;
             try
             {
-                var (autoFee, autoTax) = HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value);
+                var (autoFee, autoTax) = HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value, FeeFactor);
                 var trade = new HoldingTradeEntity
                 {
                     StockId = StockId, TradeDate = NewDate, Side = NewSide, Shares = NewShares.Value, Price = NewPrice.Value,
                     Fee = NewSide == "O" ? 0 : NewFee ?? autoFee,
+                    FeeManual = NewSide != "O" && NewFee != null,
                     Tax = NewSide == "S" ? NewTax ?? autoTax : 0,
                     Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
                 };
@@ -176,12 +207,14 @@ namespace StockDashboard.Components.Pages
             IsBusy = true;
             try
             {
+                double autoFee = HoldingPnl.DefaultCosts(StockId, EditSide, EditShares.Value, EditPrice.Value, FeeFactor).Fee;
                 var trade = new HoldingTradeEntity
                 {
                     Id = original.Id, StockId = original.StockId, TradeDate = EditDate,
                     Seq = EditDate == original.TradeDate ? _editSeq : 0,   // 改日期就排到新日期最後
                     Side = EditSide, Shares = EditShares.Value, Price = EditPrice.Value,
-                    Fee = EditSide == "O" ? 0 : EditFee ?? 0,
+                    Fee = EditSide == "O" ? 0 : EditFee ?? autoFee,
+                    FeeManual = EditSide != "O" && EditFee != null && EditFee != autoFee,   // 與自動值相同就仍視為自動 (之後跟著折數走)
                     Tax = EditSide == "S" ? EditTax ?? 0 : 0,
                     Note = string.IsNullOrWhiteSpace(EditNote) ? null : EditNote.Trim()
                 };

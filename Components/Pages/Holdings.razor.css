@@ -367,3 +367,22 @@
 .pnl-table td.total-pnl {
     font-weight: 700;
 }
+
+.fee-setting {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 4px;
+}
+
+    .fee-setting .fee-input {
+        width: 80px;
+        padding: 6px 8px;
+        color-scheme: dark;
+    }
+
+    .fee-setting .field-label {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+    }
