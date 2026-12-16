@@ -104,13 +104,22 @@ namespace StockDashboard.Components.Pages
             try
             {
                 var (autoFee, autoTax) = HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value);
-                await Repository.AddAsync(new HoldingTradeEntity
+                var trade = new HoldingTradeEntity
                 {
                     StockId = StockId, TradeDate = NewDate, Side = NewSide, Shares = NewShares.Value, Price = NewPrice.Value,
                     Fee = NewSide == "O" ? 0 : NewFee ?? autoFee,
                     Tax = NewSide == "S" ? NewTax ?? autoTax : 0,
                     Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
-                });
+                };
+                // 防呆：賣出超過當時持股 (只賣沒買、庫存變負) 不儲存
+                var problems = await Service.CheckChangeAsync(StockId, trade, null);
+                if (problems.Count > 0)
+                {
+                    Message = "未儲存：" + string.Join("；", problems) + "。請先補記買進或期初庫存，或檢查日期與股數。";
+                    IsBusy = false;
+                    return;
+                }
+                await Repository.AddAsync(trade);
                 NewShares = null; NewFee = null; NewTax = null; NewNote = string.Empty;   // 日期與動作保留，方便連續輸入
                 await RefreshAsync();
             }
@@ -120,8 +129,21 @@ namespace StockDashboard.Components.Pages
 
         private async Task DeleteAsync(long id)
         {
+            Message = string.Empty;
             IsBusy = true;
-            try { await Repository.DeleteAsync(id); _confirmDeleteId = null; await RefreshAsync(); }
+            try
+            {
+                // 防呆：刪掉較早的買進會讓後面的賣出變成超賣，先擋下
+                var problems = await Service.CheckChangeAsync(StockId, null, id);
+                if (problems.Count > 0)
+                {
+                    Message = "未刪除：刪掉這筆會讓持股不足 — " + string.Join("；", problems) + "。請先刪除後面的賣出。";
+                    _confirmDeleteId = null;
+                    IsBusy = false;
+                    return;
+                }
+                await Repository.DeleteAsync(id); _confirmDeleteId = null; await RefreshAsync();
+            }
             catch (Exception ex) { Message = $"刪除失敗: {ex.Message}"; }
             IsBusy = false;
         }

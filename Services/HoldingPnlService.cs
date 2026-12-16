@@ -1,3 +1,4 @@
+using StockDashboard.Models.Entities;
 using StockDashboard.Repositories.Interfaces;
 
 namespace StockDashboard.Services
@@ -12,6 +13,12 @@ namespace StockDashboard.Services
 
         /// <summary>所有有交易紀錄的股票 (含已全部賣出的)，各一列</summary>
         Task<List<HoldingOverviewRow>> GetOverviewAsync();
+
+        /// <summary>
+        /// 防呆：新增／刪除交易後，持股會不會出現「賣出超過當時持股」(含只賣沒買、減到負數)。
+        /// 回傳「比目前多出來」的警告 (空清單 = 可以儲存)；原本就有的問題不擋，才能靠補記漏掉的買進來修正。
+        /// </summary>
+        Task<List<string>> CheckChangeAsync(string stockId, HoldingTradeEntity? add, long? deleteId);
     }
 
     /// <summary>把交易、股利政策、股價載入後交給 <see cref="HoldingPnl"/> 計算。</summary>
@@ -41,6 +48,30 @@ namespace StockDashboard.Services
             // 損益用原始 (未還原) 收盤價：交易價格是當時實際成交價，股利另外計入
             var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
             return HoldingPnl.Calculate(trades, policies, overrides, prices);
+        }
+
+        // 檢查持股用：給一筆假股價，避免「查無股價」警告混進結果
+        private static readonly (string, double)[] NoPrice = { ("9999-12-31", 1) };
+
+        public async Task<List<string>> CheckChangeAsync(string stockId, HoldingTradeEntity? add, long? deleteId)
+        {
+            var current = (await _trades.GetByStockIdAsync(stockId)).ToList();
+            var next = current.Where(t => t.Id != deleteId).ToList();
+            if (add != null)
+            {
+                // 同一天排在最後 (與 Repository 新增時的 Seq 規則一致)
+                int seq = add.Seq > 0 ? add.Seq : current.Where(t => t.TradeDate == add.TradeDate).Select(t => t.Seq).DefaultIfEmpty(0).Max() + 1;
+                next.Add(new HoldingTradeEntity
+                {
+                    Id = long.MaxValue, StockId = stockId, TradeDate = add.TradeDate, Seq = seq, Side = add.Side,
+                    Shares = add.Shares, Price = add.Price, Fee = add.Fee, Tax = add.Tax
+                });
+            }
+            var policies = await _dividends.GetByStockIdAsync(stockId);
+            // 不帶股價：只檢查持股數 (配股會增加股數，所以股利政策要帶)
+            var before = HoldingPnl.Calculate(current, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice).Warnings;
+            var after = HoldingPnl.Calculate(next, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice).Warnings;
+            return after.Count > before.Count ? after.Except(before).ToList() : new List<string>();
         }
 
         public async Task<List<HoldingOverviewRow>> GetOverviewAsync()

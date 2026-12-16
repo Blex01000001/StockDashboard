@@ -183,3 +183,59 @@ public class HoldingTradeRepositoryTests
         Assert.Empty(await repo.GetOverridesAsync("2330"));
     }
 }
+
+public class HoldingGuardTests
+{
+    private static async Task<(StockDashboard.Services.HoldingPnlService Svc, StockDashboard.Repositories.Implements.HoldingTradeRepository Repo, TempSqliteDb Db)> SetupAsync()
+    {
+        var db = new TempSqliteDb();
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var repo = new StockDashboard.Repositories.Implements.HoldingTradeRepository(db.Configuration);
+        var price = new StockDashboard.Repositories.Implements.StockPriceRepository(db.Configuration);
+        var svc = new StockDashboard.Services.HoldingPnlService(repo, new StockDashboard.Repositories.Implements.StockDividendRepository(db.Configuration), price, price);
+        return (svc, repo, db);
+    }
+
+    private static HoldingTradeEntity T(string date, string side, long shares) =>
+        new() { StockId = "006208", TradeDate = date, Side = side, Shares = shares, Price = 50 };
+
+    [Fact]
+    public async Task 只賣沒買_或賣超過庫存_擋下()
+    {
+        var (svc, repo, db) = await SetupAsync();
+        using var _ = db;
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", T("2024-01-02", "S", 100), null));   // 完全沒有買進
+        await repo.AddAsync(T("2024-01-02", "B", 1000));
+        Assert.Empty(await svc.CheckChangeAsync("006208", T("2024-02-01", "S", 1000), null));     // 剛好賣完 OK
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", T("2024-02-01", "S", 1001), null));  // 差 1 股
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", T("2023-12-01", "S", 10), null));    // 日期早於買進
+    }
+
+    [Fact]
+    public async Task 期初庫存_可以支撐之後的賣出()
+    {
+        var (svc, _, db) = await SetupAsync();
+        using var __ = db;
+        Assert.Empty(await svc.CheckChangeAsync("006208", T("2024-01-02", "O", 500), null));
+    }
+
+    [Fact]
+    public async Task 刪除較早的買進_會讓後面賣出超賣_擋下_刪賣出則可()
+    {
+        var (svc, repo, db) = await SetupAsync();
+        using var __ = db;
+        long buy = await repo.AddAsync(T("2024-01-02", "B", 1000));
+        long sell = await repo.AddAsync(T("2024-02-01", "S", 600));
+        Assert.NotEmpty(await svc.CheckChangeAsync("006208", null, buy));
+        Assert.Empty(await svc.CheckChangeAsync("006208", null, sell));
+    }
+
+    [Fact]
+    public async Task 原本就有問題的資料_補記買進仍可儲存()
+    {
+        var (svc, repo, db) = await SetupAsync();
+        using var __ = db;
+        await repo.AddAsync(T("2024-02-01", "S", 600));   // 舊資料已超賣
+        Assert.Empty(await svc.CheckChangeAsync("006208", T("2024-01-02", "B", 1000), null));
+    }
+}
