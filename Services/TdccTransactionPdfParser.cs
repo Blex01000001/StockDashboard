@@ -99,7 +99,9 @@ namespace StockDashboard.Services
             {
                 if (current.Count == 0) return;
                 string text = string.Join(" ", current.OrderBy(w => w.X).Select(w => w.Text));
-                result.Add(Regex.Replace(text.Normalize(NormalizationForm.FormKC), @"\s+", " ").Trim());
+                // 全形數字、逗號轉半形；千分位逗號前後若被切成兩個字詞 (「7, 743」) 要接回「7,743」，否則會讀成兩個數字
+                text = Regex.Replace(text.Normalize(NormalizationForm.FormKC), @"\s+", " ").Trim();
+                result.Add(Regex.Replace(text, @"(?<=\d)\s*,\s*(?=\d)", ","));
                 current.Clear();
             }
             foreach (var w in sorted)

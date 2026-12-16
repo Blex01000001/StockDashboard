@@ -53,6 +53,20 @@ public class HoldingImportTests : IDisposable
     }
 
     [Fact]
+    public void 解析_千分位逗號_含被切開與全形()
+    {
+        // 截圖裡的 "7, 743" 逗號後有空格；PDF 抽出時可能是 "7," + "743" 兩個字詞；也可能是全形
+        var page = new List<TdccPdfWord>();
+        page.AddRange(Line(100, "114", "11", "13", "00878", "國泰永續高股息", "賣出", "24,", "000", "24,", "585"));
+        page.AddRange(Line(80, "114", "11", "25", "9924", "福興", "買進", "５，０００", "１８，０００"));
+        page.AddRange(Line(60, "114", "11", "25", "006208", "富邦台50", "買進", "1,000", "7,702"));
+        var r = TdccTransactionPdfParser.ParseWords(new[] { (IReadOnlyList<TdccPdfWord>)page });
+        Assert.Equal((24000L, 24585L), (r.Rows[0].Shares, r.Rows[0].Balance));
+        Assert.Equal((5000L, 18000L), (r.Rows[1].Shares, r.Rows[1].Balance));
+        Assert.Equal((1000L, 7702L), (r.Rows[2].Shares, r.Rows[2].Balance));
+    }
+
+    [Fact]
     public void 解析_看不懂的摘要與西元日期()
     {
         var page = Line(100, "2025/03/05", "2330", "台積電", "無償配股", "10", "1,010");
