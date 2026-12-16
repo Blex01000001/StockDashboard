@@ -40,7 +40,7 @@ namespace StockDashboard.Services
 
         public async Task<HoldingResult> GetStockAsync(string stockId)
         {
-            var trades = (await _trades.GetByStockIdAsync(stockId)).ToList();
+            var trades = HoldingPnl.ApplyFeeDiscount(await _trades.GetByStockIdAsync(stockId), await _trades.GetFeeDiscountAsync());
             if (trades.Count == 0) return new HoldingResult();
             var policies = await _dividends.GetByStockIdAsync(stockId);
             var overrides = await _trades.GetOverridesAsync(stockId);
@@ -76,7 +76,8 @@ namespace StockDashboard.Services
 
         public async Task<List<HoldingOverviewRow>> GetOverviewAsync()
         {
-            var all = (await _trades.GetAllAsync()).GroupBy(t => t.StockId).ToList();
+            double factor = await _trades.GetFeeDiscountAsync();
+            var all = HoldingPnl.ApplyFeeDiscount(await _trades.GetAllAsync(), factor).GroupBy(t => t.StockId).ToList();
             if (all.Count == 0) return new();
             var closes = await _latest.GetLatestClosesAsync(all.Select(g => g.Key));
             var list = new List<HoldingOverviewRow>();

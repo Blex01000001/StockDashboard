@@ -240,9 +240,16 @@ namespace StockDashboard.Repositories
                 Price     REAL NOT NULL,
                 Fee       REAL NOT NULL DEFAULT 0,
                 Tax       REAL NOT NULL DEFAULT 0,
-                Note      TEXT
+                Note      TEXT,
+                FeeManual INTEGER NOT NULL DEFAULT 0   -- 1 = 手續費是手動填的實際金額；0 = 依設定的折數自動計算 (Fee 欄只是當時的值)
             );
             CREATE INDEX IF NOT EXISTS IX_HoldingTrade_Stock ON HoldingTrade (StockId, TradeDate);
+
+            -- 持股損益的設定 (目前只有 FeeDiscount：券商手續費折數換算的倍率，0.2 = 2 折)
+            CREATE TABLE IF NOT EXISTS HoldingSetting (
+                Key   TEXT PRIMARY KEY,
+                Value TEXT NOT NULL
+            );
 
             -- 持股損益的股利手動修正 (現金股利總額，例如被扣二代健保)；沒有修正的除息日用 持股 × 每股股利 自動計算
             CREATE TABLE IF NOT EXISTS HoldingDividendOverride (
@@ -338,6 +345,17 @@ namespace StockDashboard.Repositories
         private static Task MarkSeedAppliedAsync(SqliteConnection connection, string name) =>
             connection.ExecuteAsync("INSERT OR IGNORE INTO AppSeedLog (SeedName, AppliedAt) VALUES (@name, datetime('now', 'localtime'))", new { name });
 
+        // 舊的 HoldingTrade 沒有 FeeManual 欄：補上，並把「手續費不等於預設算法 (0.1425%、最低 20)」的舊紀錄標成手動 (保留原金額)，其餘視為自動 (之後依折數計算)
+        private static async Task MigrateHoldingTradeFeeManualAsync(SqliteConnection connection)
+        {
+            bool has = await connection.ExecuteScalarAsync<long>(
+                "SELECT COUNT(*) FROM pragma_table_info('HoldingTrade') WHERE name = 'FeeManual'") > 0;
+            if (has) return;
+            await connection.ExecuteAsync("ALTER TABLE HoldingTrade ADD COLUMN FeeManual INTEGER NOT NULL DEFAULT 0");
+            await connection.ExecuteAsync(@"UPDATE HoldingTrade SET FeeManual = 1
+                WHERE Side <> 'O' AND ABS(Fee - MAX(20, Shares * Price * 0.001425)) > 0.5   -- 差 0.5 以內視為預設值 (四捨五入方式不同)");
+        }
+
         public static async Task InitializeAsync(IConfiguration configuration, ILogger logger)
         {
             string? connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -356,6 +374,7 @@ namespace StockDashboard.Repositories
                 bool chartEventExisted = await connection.ExecuteScalarAsync<long>(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'ChartEvent'") > 0;
                 await connection.ExecuteAsync(CreateTablesSql);
+                await MigrateHoldingTradeFeeManualAsync(connection);
                 if (chartEventExisted) await MarkSeedAppliedAsync(connection, "ChartEvent.v1");
                 else await ApplySeedAsync(connection, "ChartEvent.v1", SeedChartEventsV1Sql);
                 await ApplySeedAsync(connection, "ChartEvent.v2", SeedChartEventsV2Sql);

@@ -207,6 +207,50 @@ public class HoldingTradeUpdateTests
     }
 }
 
+public class HoldingFeeDiscountTests
+{
+    [Fact]
+    public void 自動手續費依折數換算_手動與期初庫存不動_最低20元()
+    {
+        var trades = new[]
+        {
+            new HoldingTradeEntity { Id = 1, StockId = "2330", TradeDate = "2024-01-02", Side = "B", Shares = 1000, Price = 260, Fee = 371 },
+            new HoldingTradeEntity { Id = 2, StockId = "2330", TradeDate = "2024-01-03", Side = "B", Shares = 1000, Price = 260, Fee = 100, FeeManual = true },
+            new HoldingTradeEntity { Id = 3, StockId = "2330", TradeDate = "2024-01-01", Side = "O", Shares = 1000, Price = 200, Fee = 0 },
+            new HoldingTradeEntity { Id = 4, StockId = "2330", TradeDate = "2024-01-04", Side = "B", Shares = 10, Price = 100, Fee = 20 },
+        };
+        var r = HoldingPnl.ApplyFeeDiscount(trades, 0.2);
+        Assert.Equal(74, r[0].Fee, 0);   // 260,000 × 0.1425% × 0.2
+        Assert.Equal(100, r[1].Fee);     // 手動填的不變
+        Assert.Equal(0, r[2].Fee);
+        Assert.Equal(20, r[3].Fee);      // 最低 20 元
+        Assert.Equal(371, trades[0].Fee); // 不改原物件
+    }
+
+    [Fact]
+    public async Task 折數預設2折_可儲存_舊資料表補欄位並標記手動手續費()
+    {
+        using var db = new TempSqliteDb();
+        // 舊版 HoldingTrade (沒有 FeeManual 欄)，一筆預設手續費 371、一筆自填 300
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection(db.Configuration["ConnectionStrings:DefaultConnection"]))
+        {
+            await c.OpenAsync();
+            await Dapper.SqlMapper.ExecuteAsync(c, @"CREATE TABLE HoldingTrade (Id INTEGER PRIMARY KEY AUTOINCREMENT, StockId TEXT NOT NULL, TradeDate TEXT NOT NULL, Seq INTEGER NOT NULL DEFAULT 1, Side TEXT NOT NULL, Shares INTEGER NOT NULL, Price REAL NOT NULL, Fee REAL NOT NULL DEFAULT 0, Tax REAL NOT NULL DEFAULT 0, Note TEXT);
+                INSERT INTO HoldingTrade (StockId, TradeDate, Side, Shares, Price, Fee) VALUES ('2330','2024-01-02','B',1000,260,371);
+                INSERT INTO HoldingTrade (StockId, TradeDate, Side, Shares, Price, Fee) VALUES ('2330','2024-01-03','B',1000,260,300);");
+        }
+        await StockDashboard.Repositories.DatabaseInitializer.InitializeAsync(db.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var repo = new StockDashboard.Repositories.Implements.HoldingTradeRepository(db.Configuration);
+        var list = (await repo.GetByStockIdAsync("2330")).ToList();
+        Assert.False(list[0].FeeManual);
+        Assert.True(list[1].FeeManual);
+
+        Assert.Equal(0.2, await repo.GetFeeDiscountAsync(), 6);
+        await repo.SetFeeDiscountAsync(0.28);
+        Assert.Equal(0.28, await repo.GetFeeDiscountAsync(), 6);
+    }
+}
+
 public class HoldingGuardTests
 {
     private static async Task<(StockDashboard.Services.HoldingPnlService Svc, StockDashboard.Repositories.Implements.HoldingTradeRepository Repo, TempSqliteDb Db)> SetupAsync()

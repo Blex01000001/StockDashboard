@@ -139,6 +139,7 @@ namespace StockDashboard.Services
         {
             int imported = 0;
             var problems = new List<string>();
+            double factor = await _trades.GetFeeDiscountAsync();
             foreach (var g in rows.Where(r => r.Include && r.CanImport).GroupBy(r => r.StockId).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 // 預覽是新到舊；儲存要舊到新 (期初庫存的日期最早；同日依 Order)
@@ -146,11 +147,12 @@ namespace StockDashboard.Services
                 foreach (var r in ordered)
                 {
                     if (r.Price is not >= 0) { problems.Add($"{r.StockId} {r.Date}：沒有價格，這檔從這列起未匯入。"); break; }
-                    var (autoFee, autoTax) = HoldingPnl.DefaultCosts(r.StockId, r.Side, r.Shares, r.Price.Value);
+                    var (autoFee, autoTax) = HoldingPnl.DefaultCosts(r.StockId, r.Side, r.Shares, r.Price.Value, factor);
                     var trade = new HoldingTradeEntity
                     {
                         StockId = r.StockId, TradeDate = r.Date, Side = r.Side, Shares = r.Shares, Price = r.Price.Value,
                         Fee = r.Side == "O" ? 0 : r.Fee ?? autoFee,
+                        FeeManual = r.Side != "O" && r.Fee != null,
                         Tax = r.Side == "S" ? r.Tax ?? autoTax : 0,
                         Note = ImportNote
                     };
