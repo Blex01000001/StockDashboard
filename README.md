@@ -8,9 +8,11 @@ A personal, local-first dashboard for analysing **Taiwan-listed stocks**. It dow
 
 ### Data sync (`/stock-update`)
 - **Daily prices** from the Taiwan Stock Exchange (TWSE): single stock, several stocks at once, or a whole industry batch. A full-market backfill (listed securities incl. ETFs, from 2004) can be paused and resumed at any time.
-- **One-click update** for daily prices, institutional investors, the TAIEX index and the SOX index.
+- **One-click update** (also available as `--update` on the command line / Windows Task Scheduler): daily prices, institutional investors, TAIEX, SOX, Brent crude, OTC daily prices (FinMind), shareholding distribution (TDCC open data), material announcements and FinMind financials / chip data. The site also runs it automatically once a day on start-up, after the first backfill.
 - **Institutional investor flows** (foreign, investment trust, dealers) from TWSE and FinMind.
-- **Corporate actions** from FinMind: ex-rights/ex-dividend events, cash/stock dividends and quarterly EPS.
+- **Corporate actions** from FinMind: ex-rights/ex-dividend events, cash/stock dividends and quarterly EPS / income.
+- **More FinMind datasets** (resumable "backfill all" with optional member token): monthly revenue, balance sheet, cash-flow statement, P/E & yield, margin trading, shareholding distribution.
+- **Shareholding distribution** also from TDCC (weekly open-data CSV, plus a per-stock history backfill) and **material announcements** from TWSE / MOPS.
 - **Macro series**: Brent crude oil (oilpriceapi and Yahoo Finance), the TAIEX index and the Philadelphia Semiconductor Index (SOX) from Yahoo Finance.
 - Polite by design: request delays are configurable, and if an upstream API blocks or errors the sync stops immediately instead of retrying or treating it as "no data".
 
@@ -23,10 +25,21 @@ A personal, local-first dashboard for analysing **Taiwan-listed stocks**. It dow
   - Dividend-yield and P/E valuation cards (fair / high / low price) that can be drawn as lines on the candles.
   - A dividend-policy tab with an expandable year → quarter history (cash and stock dividends, payout ratio, yield) and ex-dividend markers on the chart.
   - An earnings tab with quarterly EPS, cumulative EPS and year-over-year growth, in full or compact layout.
+  - Monthly revenue, margin (gross / operating / net), balance sheet, cash-flow and shareholding-distribution tabs.
+  - Historical P/E and yield percentile valuation lines.
+- **AI analysis** (Gemini; provider abstraction for others): a streamed report plus a floating follow-up chat, and a "copy for LLM" button that builds a compact data / prompt text. API key stays server-side (`Llm:*`).
 
 ### Candlestick pattern scanner (`/pattern-scan`)
 - Scans the whole market, an industry or a custom list for **bullish engulfing, morning star, three white soldiers and three black crows**, each with a pattern strength score.
 - Filters on volume, trend and technical conditions; shows the following 5 / 10 / 20 (and custom) day returns and win rates, with a mini chart for every hit.
+
+### Value scan (`/value-scan`) and value back-test (`/value-backtest`)
+- Ranks stocks by EPS trend, average cash dividend, price vs. 22× / 30× dividend price and expected return.
+- The back-test enters each year in Q4 using only data published at the time, and exits by price target or before the expected ex-dividend date.
+
+### Holdings P&L (`/holdings`)
+- Enter trades (date, shares, price, buy / sell); fees and tax are filled automatically (average-cost method).
+- Realised / unrealised P&L, dividends from ex-dates, return incl. dividends, XIRR, cumulative curve and reconciliation against broker holdings.
 
 ### Strategy back-test (`/backtest`)
 - Back-tests the scanner signals with configurable entry / exit rules.
@@ -49,7 +62,8 @@ A personal, local-first dashboard for analysing **Taiwan-listed stocks**. It dow
 | Data | SQLite via Dapper (no EF Core); all SQL lives in `Repositories/` |
 | Charts | Apache ECharts (loaded from a CDN) |
 | ML | Python, Streamlit, LightGBM, ONNX |
-| Data sources | TWSE, FinMind, Yahoo Finance, oilpriceapi |
+| Data sources | TWSE, TPEx, FinMind, TDCC, MOPS, Yahoo Finance, oilpriceapi |
+| AI | Google Gemini (optional) |
 | Tests | xUnit (`tests/StockDashboard.Tests`) |
 
 ## Getting started
@@ -76,7 +90,7 @@ On Windows you can use the scripts in `tools/` instead:
 
 ### Configuration
 
-All options are in `appsettings.json` (see `appsettings.Example.json`): API URLs, request delays, the optional `OilPrice:ApiKey` (oilpriceapi), and the `Ml:*` paths and port. `appsettings.json` and `*.db` are git-ignored.
+All options are in `appsettings.json` (see `appsettings.Example.json`): API URLs, request delays, the optional `OilPrice:ApiKey` (oilpriceapi), the optional `Llm:Gemini:ApiKey` (AI analysis), and the `Ml:*` paths and port. `appsettings.json` and `*.db` are git-ignored.
 
 ## Tests
 
@@ -90,7 +104,7 @@ Fixtures under `tests/StockDashboard.Tests/Fixtures/` are real TWSE / FinMind re
 
 ```
 Program.cs                 DI registration and start-up
-Components/Pages/          StockUpdate, StockChart, TaiexChart, PatternScan, Backtest, MlLab, StockCompare, ChartEvents
+Components/Pages/          StockUpdate, StockChart, TaiexChart, PatternScan, Backtest, ValueScan, ValueBacktest, MlLab, StockCompare, Holdings, ChartEvents
 Components/Shared/         Chart terminal, display options, signal settings, stock detail panel
 Services/                  API clients, sync services, calculations, K-line patterns, ML (Services/Ml)
 Repositories/              All SQL (interfaces + implementations, schema in DatabaseInitializer.cs)
