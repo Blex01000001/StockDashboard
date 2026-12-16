@@ -393,3 +393,8 @@
     font-weight: 700;
     background-color: rgba(255, 255, 255, 0.03);
 }
+
+/* 已出清的持股：整列字色淡一點 */
+.pnl-table tr.closed td {
+    opacity: 0.55;
+}
