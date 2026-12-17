@@ -92,7 +92,7 @@ namespace StockDashboard.Services
                         // 券商把減資記成「賣出、價格 0」：股份被註銷，現金減資會退還股款 (預設每股面額 10 元)，沒退錢就把價格改成 0
                         row.IsReduction = true; row.Price = ReductionRefundPerShare; row.Fee = 0; row.Tax = 0;
                     }
-                    else row.SkipReason = "成交價格為 0 的買進 (可能是配股、轉入或資料缺漏)，未匯入";
+                    else row.SkipReason = "成交價格為 0 的買進 (多半是配股；配股股數由除權息資料自動計算，不重複匯入)，未匯入";
                 }
                 if (row.SkipReason == null && side == null) row.SkipReason = $"看不懂的交易別「{r.Kind}」，未匯入";
                 preview.Rows.Add(row);
