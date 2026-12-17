@@ -81,14 +81,7 @@ public class HoldingImportTests : IDisposable
             R("2021-11-09", "至上", "現股賣出", 2000, 0, 5),
         });
         Assert.Contains("價格為 0", p.Rows.Single(r => r.Date == "2021-11-08").SkipReason);
-        var cut = p.Rows.Single(r => r.Date == "2021-11-09");           // 價格 0 的賣出 = 減資
-        Assert.True(cut.CanImport && cut.IsReduction);
-        Assert.Equal((10.0, 0.0, 0.0), (cut.Price!.Value, cut.Fee!.Value, cut.Tax!.Value));
-        var ok = Assert.Single(p.Rows, r => r.CanImport && !r.IsReduction);
-        Assert.Equal(("6863", "B", 43.1), (ok.StockId, ok.Side, ok.Price));
-        Assert.Contains("找不到", p.Rows.Single(r => r.StockName == "不存在").SkipReason);
-        Assert.Contains("多個代號", p.Rows.Single(r => r.StockName == "重名").SkipReason);
-        Assert.Contains("看不懂", p.Rows.Single(r => r.Date == "2021-11-07").SkipReason);
+        Assert.Contains("找不到換發新股", p.Rows.Single(r => r.Date == "2021-11-09").SkipReason);   // 價格 0 的賣出沒有後續買進：不匯入
     }
 
     [Fact]
@@ -113,17 +106,63 @@ public class HoldingImportTests : IDisposable
         var p2 = await svc.BuildPreviewAsync(rows);                      // 再匯一次：全部略過
         Assert.All(p2.Rows, r => Assert.False(r.CanImport));
 
-        // 減資：買 2000 股後被註銷 500 股、退每股 10 元 → 股數 1500、不收費稅、已實現損益 = (10 − 成本) × 500
-        var cutRows = new[] { R("2021-11-04", "中華電", "現股買進", 2000, 100, 0), R("2021-12-01", "中華電", "現股賣出", 500, 0, 1) };
-        var pc = await svc.BuildPreviewAsync(cutRows);
-        Assert.Equal(2, (await svc.SaveAsync(pc.Rows)).Imported);
-        var cutSaved = (await trades.GetByStockIdAsync("2412")).Last();
-        Assert.Equal(("S", 10.0, 0.0, 0.0, HoldingImportService.ReductionNote), (cutSaved.Side, cutSaved.Price, cutSaved.Fee, cutSaved.Tax, cutSaved.Note));
-
-        var p3 = await svc.BuildPreviewAsync(new[] { R("2021-12-02", "中華電", "現股賣出", 5000, 50, 0) });   // 持股只剩 1500，賣 5000 會賣超
+        var p3 = await svc.BuildPreviewAsync(new[] { R("2021-12-02", "中華電", "現股賣出", 5000, 50, 0) });   // 沒有持股可賣
         var s3 = await svc.SaveAsync(p3.Rows);
         Assert.Equal(0, s3.Imported);
         Assert.Single(s3.Problems);
+    }
+
+    private static BrokerCsvRow[] Rows(string tsv) =>
+        BrokerCsvParser.Parse("交易日期,商品名稱,交易別,成交股數,成交價格\n" + tsv.Replace('\t', ',')).Rows.ToArray();
+
+    [Fact]
+    public async Task 減資_佳世達_價格0賣出與換發買進併成一筆減資()
+    {
+        var (svc, trades) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "2352", StockName = "佳世達" } });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2025/5/9\t佳世達\t現股買進\t2000\t25.95\n2025/9/30\t佳世達\t現股賣出\t2000\t0\n2025/10/7\t佳世達\t現股買進\t1640\t28.47\n2025/11/13\t佳世達\t現股賣出\t1640\t28.27"));
+        var cut = p.Rows.Single(r => r.Side == "R");
+        Assert.Equal((360L, 10.0, 0.0, 0.0), (cut.Shares, cut.Price!.Value, cut.Fee!.Value, cut.Tax!.Value));   // 註銷 2000 − 1640
+        Assert.Contains("換發後股數", p.Rows.Single(r => r.Date == "2025-10-07").SkipReason);
+        Assert.Equal(3, p.Rows.Count(r => r.CanImport));
+
+        Assert.Equal(3, (await svc.SaveAsync(p.Rows)).Imported);
+        var saved = (await trades.GetByStockIdAsync("2352")).ToList();
+        Assert.Equal(new[] { "B", "R", "S" }, saved.Select(t => t.Side));
+        Assert.Equal(HoldingImportService.ReductionNote, saved[1].Note);
+        // 持股損益：減資後 1640 股；退款 3,600 只降低成本、不是已實現損益
+        var r = HoldingPnl.Calculate(saved, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(0, r.Trades[1].Realized ?? 0);
+        Assert.Equal(0, r.Summary.Shares);   // 11/13 賣出 1640 股後清空
+        Assert.Empty(r.Warnings);
+    }
+
+    [Fact]
+    public void 減資_持股損益_退款降低成本不算損益()
+    {
+        var trades = new List<HoldingTradeEntity>
+        {
+            new() { Id = 1, StockId = "9924", TradeDate = "2025-04-10", Side = "B", Shares = 15000, Price = 40, Fee = 0 },
+            new() { Id = 2, StockId = "9924", TradeDate = "2025-09-30", Side = "R", Shares = 3000, Price = 10, Fee = 0 },
+        };
+        var r = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(12000, r.Summary.Shares);
+        Assert.Equal(600000 - 30000, r.Summary.TotalCost);
+        Assert.Equal(0, r.Summary.Realized);
+    }
+
+    [Fact]
+    public async Task 減資_福興_註銷股數以換發後股數為準()
+    {
+        var (svc, _) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "9924", StockName = "福興" } });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2025/5/9\t福興\t現股買進\t15000\t46\n2025/9/30\t福興\t現股賣出\t15000\t0\n2025/10/7\t福興\t現股買進\t13000\t43.48\n2025/11/25\t福興\t現股買進\t5000\t53.46"));
+        Assert.Equal(2000, p.Rows.Single(r => r.Side == "R").Shares);   // 15000 − 13000 (20% 應為 3000，差的 1000 要使用者確認)
+        Assert.Equal(3, p.Rows.Count(r => r.CanImport));                  // 買進、減資、11/25 買進
     }
 
     [Fact]

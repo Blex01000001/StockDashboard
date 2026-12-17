@@ -146,8 +146,8 @@ namespace StockDashboard.Components.Pages
                 var trade = new HoldingTradeEntity
                 {
                     StockId = StockId, TradeDate = NewDate, Side = NewSide, Shares = NewShares.Value, Price = NewPrice.Value,
-                    Fee = NewSide == "O" ? 0 : NewFee ?? autoFee,
-                    FeeManual = NewSide != "O" && NewFee != null,
+                    Fee = NewSide is "O" or "R" ? 0 : NewFee ?? autoFee,
+                    FeeManual = NewSide is not ("O" or "R") && NewFee != null,
                     Tax = NewSide == "S" ? NewTax ?? autoTax : 0,
                     Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
                 };
@@ -213,8 +213,8 @@ namespace StockDashboard.Components.Pages
                     Id = original.Id, StockId = original.StockId, TradeDate = EditDate,
                     Seq = EditDate == original.TradeDate ? _editSeq : 0,   // 改日期就排到新日期最後
                     Side = EditSide, Shares = EditShares.Value, Price = EditPrice.Value,
-                    Fee = EditSide == "O" ? 0 : EditFee ?? autoFee,
-                    FeeManual = EditSide != "O" && EditFee != null && EditFee != autoFee,   // 與自動值相同就仍視為自動 (之後跟著折數走)
+                    Fee = EditSide is "O" or "R" ? 0 : EditFee ?? autoFee,
+                    FeeManual = EditSide is not ("O" or "R") && EditFee != null && EditFee != autoFee,   // 與自動值相同就仍視為自動 (之後跟著折數走)
                     Tax = EditSide == "S" ? EditTax ?? 0 : 0,
                     Note = string.IsNullOrWhiteSpace(EditNote) ? null : EditNote.Trim()
                 };
@@ -266,7 +266,7 @@ namespace StockDashboard.Components.Pages
         public static string Money(double v) => v.ToString("+#,0;-#,0;0");
         public static string Pct(double? v) => v == null ? "—" : v.Value.ToString("+0.00;-0.00;0.00") + "%";
         public static string PnlClass(double v) => v > 0 ? "up" : v < 0 ? "down" : "";   // 台股：賺紅賠綠
-        public static string SideText(string side) => side switch { "B" => "買進", "S" => "賣出", _ => "期初庫存" };
+        public static string SideText(string side) => side switch { "B" => "買進", "S" => "賣出", "R" => "減資", _ => "期初庫存" };
 
         // ── 累積損益曲線：<div> 要先由 Blazor 畫出來，ECharts 才能繪圖 ──
         protected override async Task OnAfterRenderAsync(bool firstRender)

@@ -87,11 +87,7 @@ namespace StockDashboard.Services
                 else row.StockId = ids[0];
                 if (row.SkipReason == null && r.Price <= 0)
                 {
-                    if (side == "S")
-                    {
-                        // 券商把減資記成「賣出、價格 0」：股份被註銷，現金減資會退還股款 (預設每股面額 10 元)，沒退錢就把價格改成 0
-                        row.IsReduction = true; row.Price = ReductionRefundPerShare; row.Fee = 0; row.Tax = 0;
-                    }
+                    if (side == "S") row.IsReduction = true;   // 價格 0 的賣出：可能是減資，下面和之後的買進配對
                     else row.SkipReason = "成交價格為 0 的買進 (多半是配股；配股股數由除權息資料自動計算，不重複匯入)，未匯入";
                 }
                 if (row.SkipReason == null && side == null) row.SkipReason = $"看不懂的交易別「{r.Kind}」，未匯入";
@@ -100,6 +96,7 @@ namespace StockDashboard.Services
 
             foreach (var g in preview.Rows.Where(r => r.StockId.Length > 0 && r.CanImport).GroupBy(r => r.StockId))
             {
+                PairReductions(g.OrderBy(r => r.Date, StringComparer.Ordinal).ThenBy(r => r.Order).ToList());
                 var existing = (await _trades.GetByStockIdAsync(g.Key)).ToList();
                 // 已存在的交易 (日期、動作、股數相同) 用數量對消：同一天兩筆相同的買進仍可各自對應
                 var existingCount = existing.Where(t => t.Side != "O").GroupBy(t => (t.TradeDate, t.Side, t.Shares)).ToDictionary(x => x.Key, x => x.Count());
@@ -117,6 +114,31 @@ namespace StockDashboard.Services
             preview.Rows.Clear();
             preview.Rows.AddRange(sorted);
             return preview;
+        }
+
+        /// <summary>
+        /// 券商把減資記成「現股賣出、價格 0」(整批舊股註銷)，換發新股上市日再出現一筆「現股買進」(換發後股數)。
+        /// 兩列配成一個減資事件：註銷股數 = 舊股 − 換發後股數 (交易別 R)，成交價 = 每股退還股款 (預設面額 10 元)；
+        /// 買進那列略過 (換發後股數就是原持股扣掉註銷股數，不另外記一筆買進)。
+        /// </summary>
+        private static void PairReductions(List<HoldingImportRow> chrono)
+        {
+            var used = new HashSet<HoldingImportRow>();
+            foreach (var z in chrono.Where(r => r.IsReduction && r.CanImport))
+            {
+                var zDate = DateTime.ParseExact(z.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var buy = chrono.FirstOrDefault(b => b.Side == "B" && b.CanImport && !b.IsReduction && !used.Contains(b)
+                    && string.CompareOrdinal(b.Date, z.Date) >= 0
+                    && (DateTime.ParseExact(b.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture) - zDate).TotalDays <= 30);
+                if (buy == null) { z.IsReduction = false; z.SkipReason = "價格 0 的賣出，但 30 天內找不到換發新股的買進列，無法判斷註銷股數，未匯入 (可手動新增「減資」)"; continue; }
+                if (buy.Shares >= z.Shares) { z.IsReduction = false; z.SkipReason = "價格 0 的賣出，但之後買進的股數不少於賣出股數，不像減資，未匯入"; continue; }
+                used.Add(buy);
+                long oldShares = z.Shares;
+                z.Side = "R"; z.Shares = oldShares - buy.Shares;
+                z.Price = ReductionRefundPerShare; z.Fee = 0; z.Tax = 0;
+                z.Memo = $"減資 (舊股 {oldShares:N0} → 換發 {buy.Shares:N0} 股)";
+                buy.SkipReason = $"{z.Date} 減資換發的新股，已併入減資列 (換發後股數 {buy.Shares:N0})，不另記買進";
+            }
         }
 
         public async Task<HoldingImportSummary> SaveAsync(IReadOnlyList<HoldingImportRow> rows)

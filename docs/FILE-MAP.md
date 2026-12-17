@@ -22,7 +22,7 @@
 | `Services/PeriodAggregator.cs` | 日線合併成月線、年線（開首日、收末日、高取最大、低取最小、量加總、日期 = 期間最後交易日）與 `ChartPeriod`；`AggregateInstitutional` 把個股三大法人逐日買賣超合併（期間加總、持股取最後一筆）；純計算 | |
 | `Components/Pages/StockCompare.*` | `/stock-compare` 多檔 N 日滾動報酬率；「更新並比較」先用 `PriceSyncService.SyncManyAsync` 更新輸入代號近三個月日線再比較（更新失敗仍用現有資料比較並提示）；「設為預設」把股票代號存在瀏覽器 localStorage（`stockCompare.defaultIds`，只在這個瀏覽器有效），開頁自動帶入 | 圖表設定改 `.razor.js` |
 | `Components/Pages/Holdings.*` | `/holdings` 持股損益：持股總覽（每檔一列，點進單檔）、單檔摘要卡（總損益＝已實現＋未實現＋股利、含息報酬率、XIRR）、累積損益曲線、交易輸入（手續費／稅空白＝自動）、交易明細、股利紀錄（可手動修正實領金額）、對帳（輸入券商庫存比對）；選中的股票存在 Scoped `HoldingsState`；**尚未畫 K 線買賣點**（使用者暫不要） | 持股損益畫面 |
-| `Services/BrokerCsvParser.cs`、`Services/HoldingImportService.cs`、`Components/Shared/HoldingImport.razor(.cs/.css)` | 持股損益頁的「匯入券商交易明細 CSV」：依表頭名稱找欄（UTF-8／Big5）→ 商品名稱（簡稱）對應代號（找不到／重名略過）→ 現股／融資 買進／賣出匯入、其他交易別略過；價格用 CSV 成交價（可改）；同日期／買賣／股數已存在就略過；另有「清除全部交易」按鈕 (含手動輸入的交易與股利修正，整批重來) | CSV 格式、匯入規則 |
+| `Services/BrokerCsvParser.cs`、`Services/HoldingImportService.cs`、`Components/Shared/HoldingImport.razor(.cs/.css)` | 持股損益頁的「匯入券商交易明細 CSV」：依表頭名稱找欄（UTF-8／Big5）→ 商品名稱（簡稱）對應代號（找不到／重名略過）→ 現股／融資 買進／賣出匯入、其他交易別略過；價格 0 的買進略過（配股自動算）、價格 0 的賣出與 30 天內的換發買進合併成一筆減資 R；價格用 CSV 成交價（可改）；同日期／買賣／股數已存在就略過；另有「清除全部交易」按鈕 (含手動輸入的交易與股利修正，整批重來) | CSV 格式、匯入規則 |
 | `Services/HoldingPnl.cs`、`HoldingPnlService.cs` | 持股損益計算（純計算、平均成本法，`HoldingPnl.Calculate`）與載入資料的 Service；預設手續費／稅 `DefaultCosts` | 損益公式（**先問使用者**） |
 | `Repositories/Implements/HoldingTradeRepository.cs`、`Models/Entities/HoldingTradeEntity.cs` | `HoldingTrade` 交易紀錄、`HoldingDividendOverride` 股利手動修正的存取 | |
 | `Components/Pages/ChartEvents.*` | `/chart-events` 事件標記管理：新增（日期、標題、說明、股票代號可空白）、**編輯**（按清單的「編輯」把事件帶回上方表單，「儲存修改」／「取消編輯」）與刪除（按兩次確認）；清單顯示全部事件 | |
