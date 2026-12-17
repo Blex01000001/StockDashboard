@@ -398,3 +398,13 @@
 .pnl-table tr.closed td {
     opacity: 0.55;
 }
+
+.closed-toggle {
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+    .closed-toggle:hover {
+        background: rgba(255, 255, 255, 0.03);
+    }
