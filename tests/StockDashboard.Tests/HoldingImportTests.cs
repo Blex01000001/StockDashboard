@@ -78,9 +78,13 @@ public class HoldingImportTests : IDisposable
             R("2021-11-06", "重名", "現股買進", 1000, 10, 2),
             R("2021-11-07", "中華電", "融券賣出", 1000, 10, 3),
             R("2021-11-08", "中華電", "現股買進", 1000, 0, 4),
+            R("2021-11-09", "至上", "現股賣出", 2000, 0, 5),
         });
         Assert.Contains("價格為 0", p.Rows.Single(r => r.Date == "2021-11-08").SkipReason);
-        var ok = Assert.Single(p.Rows, r => r.CanImport);
+        var cut = p.Rows.Single(r => r.Date == "2021-11-09");           // 價格 0 的賣出 = 減資
+        Assert.True(cut.CanImport && cut.IsReduction);
+        Assert.Equal((10.0, 0.0, 0.0), (cut.Price!.Value, cut.Fee!.Value, cut.Tax!.Value));
+        var ok = Assert.Single(p.Rows, r => r.CanImport && !r.IsReduction);
         Assert.Equal(("6863", "B", 43.1), (ok.StockId, ok.Side, ok.Price));
         Assert.Contains("找不到", p.Rows.Single(r => r.StockName == "不存在").SkipReason);
         Assert.Contains("多個代號", p.Rows.Single(r => r.StockName == "重名").SkipReason);
@@ -109,7 +113,14 @@ public class HoldingImportTests : IDisposable
         var p2 = await svc.BuildPreviewAsync(rows);                      // 再匯一次：全部略過
         Assert.All(p2.Rows, r => Assert.False(r.CanImport));
 
-        var p3 = await svc.BuildPreviewAsync(new[] { R("2021-12-01", "至上", "現股賣出", 5000, 50, 0) });   // 沒有持股可賣
+        // 減資：買 2000 股後被註銷 500 股、退每股 10 元 → 股數 1500、不收費稅、已實現損益 = (10 − 成本) × 500
+        var cutRows = new[] { R("2021-11-04", "中華電", "現股買進", 2000, 100, 0), R("2021-12-01", "中華電", "現股賣出", 500, 0, 1) };
+        var pc = await svc.BuildPreviewAsync(cutRows);
+        Assert.Equal(2, (await svc.SaveAsync(pc.Rows)).Imported);
+        var cutSaved = (await trades.GetByStockIdAsync("2412")).Last();
+        Assert.Equal(("S", 10.0, 0.0, 0.0, HoldingImportService.ReductionNote), (cutSaved.Side, cutSaved.Price, cutSaved.Fee, cutSaved.Tax, cutSaved.Note));
+
+        var p3 = await svc.BuildPreviewAsync(new[] { R("2021-12-02", "中華電", "現股賣出", 5000, 50, 0) });   // 持股只剩 1500，賣 5000 會賣超
         var s3 = await svc.SaveAsync(p3.Rows);
         Assert.Equal(0, s3.Imported);
         Assert.Single(s3.Problems);

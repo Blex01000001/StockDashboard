@@ -21,6 +21,7 @@ namespace StockDashboard.Services
         public double? Fee { get; set; }
         public double? Tax { get; set; }
         public string? SkipReason { get; set; }
+        public bool IsReduction { get; set; }            // 成交價格 0 的賣出 = 減資註銷股份；Price 預設帶退還股款 (每股面額 10 元)，可改
         public bool Include { get; set; } = true;
         public int Order { get; set; }                   // 同一天內的先後 (小的先)，儲存時依此排序
         public bool CanImport => SkipReason == null;
@@ -50,6 +51,8 @@ namespace StockDashboard.Services
     public class HoldingImportService : IHoldingImportService
     {
         public const string ImportNote = "券商CSV匯入";
+        public const string ReductionNote = "券商CSV匯入(減資)";
+        public const double ReductionRefundPerShare = 10;
         private readonly IHoldingTradeRepository _trades;
         private readonly IHoldingPnlService _pnl;
         private readonly IStockNameRepository _names;
@@ -82,7 +85,15 @@ namespace StockDashboard.Services
                 if (!byName.TryGetValue(Norm(r.Name), out var ids)) row.SkipReason = $"找不到名稱「{r.Name}」對應的代號 (股票清單沒有；可能已改名或下市)";
                 else if (ids.Count > 1) row.SkipReason = $"名稱「{r.Name}」對應多個代號 ({string.Join("、", ids)})，無法判斷";
                 else row.StockId = ids[0];
-                if (row.SkipReason == null && r.Price <= 0) row.SkipReason = "成交價格為 0 (可能是配股、轉入或資料缺漏)，未匯入";
+                if (row.SkipReason == null && r.Price <= 0)
+                {
+                    if (side == "S")
+                    {
+                        // 券商把減資記成「賣出、價格 0」：股份被註銷，現金減資會退還股款 (預設每股面額 10 元)，沒退錢就把價格改成 0
+                        row.IsReduction = true; row.Price = ReductionRefundPerShare; row.Fee = 0; row.Tax = 0;
+                    }
+                    else row.SkipReason = "成交價格為 0 的買進 (可能是配股、轉入或資料缺漏)，未匯入";
+                }
                 if (row.SkipReason == null && side == null) row.SkipReason = $"看不懂的交易別「{r.Kind}」，未匯入";
                 preview.Rows.Add(row);
             }
@@ -127,7 +138,7 @@ namespace StockDashboard.Services
                         Fee = r.Fee ?? autoFee,
                         FeeManual = r.Fee != null,
                         Tax = r.Side == "S" ? r.Tax ?? autoTax : 0,
-                        Note = ImportNote
+                        Note = r.IsReduction ? ReductionNote : ImportNote
                     };
                     // 沿用手動新增的防呆：賣超就停下這一檔 (後面的列會連帶算錯)
                     var check = await _pnl.CheckChangeAsync(r.StockId, trade, null);
