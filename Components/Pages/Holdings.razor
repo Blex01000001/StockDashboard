@@ -14,7 +14,25 @@
         <div class="alert-box">⚠️ @Message</div>
     }
 
-    <h3 class="section-title">持股總覽</h3>
+    @{
+        var capital = Overview.Sum(o => o.Summary.Realized + o.Summary.Unrealized);
+        var dividendsAll = Overview.Sum(o => o.Summary.Dividends);
+        var totalAll = Overview.Sum(o => o.Summary.TotalPnl);
+        var investedAll = Overview.Sum(o => o.Summary.TotalInvested);
+        var marketAll = Overview.Sum(o => o.Summary.MarketValue);
+        var realizedAll = Overview.Sum(o => o.Summary.Realized);
+    }
+    <div class="kpi-strip">
+        <div class="kpi"><span class="kpi-label">市值</span><span class="kpi-value">@marketAll.ToString("N0")<small>元</small></span></div>
+        <div class="kpi"><span class="kpi-label">總投入</span><span class="kpi-value">@investedAll.ToString("N0")<small>元</small></span></div>
+        <div class="kpi"><span class="kpi-label">總損益</span><span class="kpi-value @PnlClass(totalAll)">@Money(totalAll)<small>元 @(investedAll > 0 ? "(" + Pct(totalAll / investedAll * 100) + ")" : "")</small></span></div>
+        <div class="kpi"><span class="kpi-label">已實現資本利得</span><span class="kpi-value @PnlClass(realizedAll)">@Money(realizedAll)</span></div>
+        <div class="kpi"><span class="kpi-label">股利</span><span class="kpi-value @PnlClass(dividendsAll)">@Money(dividendsAll)</span></div>
+    </div>
+
+    <section class="card">
+        <div class="card-head"><h3 class="card-title">持股總覽</h3></div>
+        <div class="card-scroll">
     <table class="pnl-table overview-table">
         <thead>
             <tr><th>代號</th><th>名稱</th><th class="num">股數</th><th class="num">平均成本</th><th class="num">現價</th><th class="num">資本利得</th><th class="num">股利</th><th class="num">含息報酬率</th><th class="num">XIRR 年化</th><th class="num">總損益</th></tr>
@@ -62,143 +80,170 @@
         </tbody>
         @if (Overview.Count > 0)
         {
-            var capital = Overview.Sum(o => o.Summary.Realized + o.Summary.Unrealized);
-            var dividends = Overview.Sum(o => o.Summary.Dividends);
-            var total = Overview.Sum(o => o.Summary.TotalPnl);
-            var invested = Overview.Sum(o => o.Summary.TotalInvested);
             <tfoot>
                 <tr class="subtotal">
                     <td colspan="5">小計（@Overview.Count 檔）</td>
                     <td class="num @PnlClass(capital)">@Money(capital)</td>
-                    <td class="num @PnlClass(dividends)">@Money(dividends)</td>
-                    <td class="num @PnlClass(total)">@Pct(invested > 0 ? total / invested * 100 : null)</td>
+                    <td class="num @PnlClass(dividendsAll)">@Money(dividendsAll)</td>
+                    <td class="num @PnlClass(totalAll)">@Pct(investedAll > 0 ? totalAll / investedAll * 100 : null)</td>
                     <td class="num"></td>
-                    <td class="num total-pnl @PnlClass(total)">@Money(total)</td>
+                    <td class="num total-pnl @PnlClass(totalAll)">@Money(totalAll)</td>
                 </tr>
             </tfoot>
         }
     </table>
+        </div>
+        <div class="card-foot">
+            <div class="fee-setting">
+                <span class="field-label">券商手續費折數</span>
+                <input type="number" class="dark-input fee-input" min="0.1" max="10" step="0.1" value="@FeeDiscountZhe" @onchange="SaveFeeDiscountAsync" disabled="@IsBusy" />
+                <span class="field-label">折</span>
+                <HoldingImport OnImported="RefreshAsync" />
+            </div>
+            <p class="hint">3.7 折＝0.1425% × 0.37；10＝不打折。只影響「自動計算」的手續費，手動填過金額的交易不變。</p>
+        </div>
+    </section>
 
-    <div class="fee-setting">
-        <span class="field-label">券商手續費折數</span>
-        <input type="number" class="dark-input fee-input" min="0.1" max="10" step="0.1" value="@FeeDiscountZhe" @onchange="SaveFeeDiscountAsync" disabled="@IsBusy" />
-        <span class="field-label">折（3.7 折＝0.1425% × 0.37；10＝不打折）。只影響「自動計算」的手續費，手動填過金額的交易不變。</span>
+    <div class="two-col @(Result is { Trades.Count: > 0 } ? "" : "single")">
+        <section class="card">
+            <div class="card-head with-action">
+                <div>
+                    <h3 class="card-title">單檔損益剖析</h3>
+                    @if (!string.IsNullOrEmpty(StockId)) { <span class="card-sub">@StockId @StockName</span> }
+                </div>
+                <div class="query-bar">
+                    <svg class="query-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                    <input type="text" class="query-input" placeholder="輸入股票代號，例如 006208" aria-label="股票代號" @bind="StockInput" @bind:event="oninput" @onkeydown="OnStockKeyDown" list="holding-stock-options" />
+                    <StockIdDataList Id="holding-stock-options" />
+                    <button class="query-btn" @onclick="() => SelectAsync(StockInput)" disabled="@IsBusy">查詢</button>
+                </div>
+            </div>
+            @if (Result is { Trades.Count: > 0 })
+            {
+                var s = Result.Summary;
+                <div class="summary-board">
+                    <div class="summary-main">
+                        <div class="hero @PnlClass(s.TotalPnl)">
+                            <span class="hero-label">總損益（含股利）</span>
+                            <span class="hero-value">@Money(s.TotalPnl)<small>元</small></span>
+                            <span class="chips">
+                                <span class="chip @PnlClass(s.TotalPnl)">含息報酬率 @Pct(s.ReturnPct)</span>
+                                <span class="chip @PnlClass(s.XirrPct ?? 0)">XIRR 年化 @Pct(s.XirrPct)</span>
+                            </span>
+                        </div>
+                        <div class="metrics">
+                            <div class="metric"><span class="m-label">已實現資本利得</span><span class="m-value @PnlClass(s.Realized)">@Money(s.Realized)</span></div>
+                            <div class="metric"><span class="m-label">未實現資本利得</span><span class="m-value @PnlClass(s.Unrealized)">@Money(s.Unrealized)</span></div>
+                            <div class="metric"><span class="m-label">股利</span><span class="m-value @PnlClass(s.Dividends)">@Money(s.Dividends)</span></div>
+                            <div class="metric"><span class="m-label">總投入</span><span class="m-value">@s.TotalInvested.ToString("N0")</span></div>
+                            <div class="metric"><span class="m-label">市值</span><span class="m-value">@s.MarketValue.ToString("N0")</span></div>
+                            <div class="metric"><span class="m-label">持有股數</span><span class="m-value">@s.Shares.ToString("N0")<small> 股</small></span></div>
+                            <div class="metric"><span class="m-label">平均成本</span><span class="m-value">@(s.Shares > 0 ? s.AvgCost.ToString("N2") : "—")</span></div>
+                            <div class="metric"><span class="m-label">現價@(s.LastDate is { Length: >= 10 } ld ? $"（{ld[5..]}）" : "")</span><span class="m-value">@(s.LastClose?.ToString("N2") ?? "—")</span></div>
+                        </div>
+                    </div>
+                    <div class="summary-pie">
+                        <span class="m-label">損益組成（依金額絕對值占比）</span>
+                        <div id="holding-breakdown" class="breakdown"></div>
+                    </div>
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(StockId) && !IsBusy)
+            {
+                <p class="hint card-pad">這檔還沒有交易紀錄。</p>
+            }
+            else if (string.IsNullOrEmpty(StockId))
+            {
+                <p class="hint card-pad">輸入股票代號或點上方持股總覽的一列，查看單檔損益。</p>
+            }
+        </section>
+
+        @if (Result is { Trades.Count: > 0 })
+        {
+            <section class="card">
+                <div class="card-head"><h3 class="card-title">累積損益曲線</h3></div>
+                <div id="holding-curve" class="curve"></div>
+            </section>
+        }
     </div>
 
-    <HoldingImport OnImported="RefreshAsync" />
-
-    <h3 class="section-title">單檔損益</h3>
-    <div class="query-bar">
-        <svg class="query-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="text" class="query-input" placeholder="輸入股票代號，例如 006208" aria-label="股票代號" @bind="StockInput" @bind:event="oninput" @onkeydown="OnStockKeyDown" list="holding-stock-options" />
-        <StockIdDataList Id="holding-stock-options" />
-        <button class="query-btn" @onclick="() => SelectAsync(StockInput)" disabled="@IsBusy">查詢</button>
-    </div>
+    @if (Result is { Warnings.Count: > 0 })
+    {
+        @foreach (var w in Result.Warnings)
+        {
+            <div class="alert-box">⚠️ @w</div>
+        }
+    }
 
     @if (!string.IsNullOrEmpty(StockId))
     {
-        <h3 class="section-title">@StockId @StockName</h3>
-
-        @if (Result is { Trades.Count: > 0 })
-        {
-            var s = Result.Summary;
-            <div class="summary-board">
-                <div class="summary-main">
-                    <div class="hero @PnlClass(s.TotalPnl)">
-                        <span class="hero-label">總損益（含股利）</span>
-                        <span class="hero-value">@Money(s.TotalPnl)<small>元</small></span>
-                        <span class="chips">
-                            <span class="chip @PnlClass(s.TotalPnl)">含息報酬率 @Pct(s.ReturnPct)</span>
-                            <span class="chip @PnlClass(s.XirrPct ?? 0)">XIRR 年化 @Pct(s.XirrPct)</span>
-                        </span>
-                    </div>
-                    <div class="metrics">
-                        <div class="metric"><span class="m-label">已實現資本利得</span><span class="m-value @PnlClass(s.Realized)">@Money(s.Realized)</span></div>
-                        <div class="metric"><span class="m-label">未實現資本利得</span><span class="m-value @PnlClass(s.Unrealized)">@Money(s.Unrealized)</span></div>
-                        <div class="metric"><span class="m-label">股利</span><span class="m-value @PnlClass(s.Dividends)">@Money(s.Dividends)</span></div>
-                        <div class="metric"><span class="m-label">總投入</span><span class="m-value">@s.TotalInvested.ToString("N0")</span></div>
-                        <div class="metric"><span class="m-label">市值</span><span class="m-value">@s.MarketValue.ToString("N0")</span></div>
-                        <div class="metric"><span class="m-label">持有股數</span><span class="m-value">@s.Shares.ToString("N0")<small> 股</small></span></div>
-                        <div class="metric"><span class="m-label">平均成本</span><span class="m-value">@(s.Shares > 0 ? s.AvgCost.ToString("N2") : "—")</span></div>
-                        <div class="metric"><span class="m-label">現價@(s.LastDate != null ? $"（{s.LastDate}）" : "")</span><span class="m-value">@(s.LastClose?.ToString("N2") ?? "—")</span></div>
-                    </div>
-                </div>
-                <div class="summary-pie">
-                    <span class="m-label">損益組成（依金額絕對值占比）</span>
-                    <div id="holding-breakdown" class="breakdown"></div>
-                </div>
+        <section class="card">
+            <div class="card-head divided">
+                <h3 class="card-title">✍️ 新增交易</h3>
+                <span class="card-sub">新增買賣交易與配股配息紀錄</span>
             </div>
-
-            @foreach (var w in Result.Warnings)
-            {
-                <div class="alert-box">⚠️ @w</div>
-            }
-
-            <h4 class="sub-title">累積損益曲線（已實現＋未實現＋股利）</h4>
-            <div id="holding-curve" class="curve"></div>
-        }
-        else if (!IsBusy)
-        {
-            <p class="hint">這檔還沒有交易紀錄。</p>
-        }
-
-        <h4 class="sub-title">新增交易</h4>
-        <div class="trade-form">
-            <label class="field">
-                <span class="field-label">日期</span>
-                <input type="date" class="dark-input date-input" value="@NewDate" @onchange="e => NewDate = e.Value?.ToString() ?? string.Empty" />
-            </label>
-            <label class="field">
-                <span class="field-label">動作</span>
-                <select class="dark-input side-select" @bind="NewSide">
-                    <option value="B">買進</option>
-                    <option value="S">賣出</option>
-                    <option value="R">減資 (註銷股數、每股退款)</option>
-                    <option value="D">配股 (實際收到的股數)</option>
-                    <option value="O">期初庫存</option>
-                </select>
-            </label>
-            <label class="field">
-                <span class="field-label">股數</span>
-                <input type="number" class="dark-input num-input" min="1" @bind="NewShares" />
-            </label>
-            <label class="field">
-                <span class="field-label">@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : NewSide == "D" ? "價格 (配股填 0)" : "成交價")</span>
-                <input type="number" class="dark-input num-input" step="0.01" min="0" @bind="NewPrice" />
-            </label>
-            @if (NewSide is not ("O" or "R" or "D"))
-            {
+            <div class="trade-form">
                 <label class="field">
-                    <span class="field-label">手續費（空白＝自動）</span>
-                    <input type="number" class="dark-input num-input" min="0" placeholder="@(AutoFee?.ToString("N0") ?? "自動")" @bind="NewFee" />
+                    <span class="field-label">日期</span>
+                    <input type="date" class="dark-input date-input" value="@NewDate" @onchange="e => NewDate = e.Value?.ToString() ?? string.Empty" />
                 </label>
-                @if (NewSide == "S")
+                <label class="field">
+                    <span class="field-label">動作</span>
+                    <select class="dark-input side-select" @bind="NewSide">
+                        <option value="B">買進</option>
+                        <option value="S">賣出</option>
+                        <option value="R">減資</option>
+                        <option value="D">配股</option>
+                        <option value="O">期初庫存</option>
+                    </select>
+                </label>
+                <label class="field">
+                    <span class="field-label">股數</span>
+                    <input type="number" class="dark-input num-input" min="1" placeholder="股數 (如 18,000)" @bind="NewShares" />
+                </label>
+                <label class="field">
+                    <span class="field-label">@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : NewSide == "D" ? "價格" : "成交價")</span>
+                    <input type="number" class="dark-input num-input" step="0.01" min="0" placeholder="@(NewSide == "D" ? "配股填 0" : "成交價 (如 30.48)")" @bind="NewPrice" />
+                </label>
+                @if (NewSide is not ("O" or "R" or "D"))
                 {
                     <label class="field">
-                        <span class="field-label">證交稅（空白＝自動）</span>
-                        <input type="number" class="dark-input num-input" min="0" placeholder="@(AutoTax?.ToString("N0") ?? "自動")" @bind="NewTax" />
+                        <span class="field-label">手續費</span>
+                        <input type="number" class="dark-input fee-field" min="0" placeholder="@(AutoFee != null ? $"自動計算 ({AutoFee.Value:N0})" : $"自動計算 (折數 {FeeDiscountZhe} 折)")" @bind="NewFee" />
                     </label>
+                    @if (NewSide == "S")
+                    {
+                        <label class="field">
+                            <span class="field-label">證交稅</span>
+                            <input type="number" class="dark-input fee-field" min="0" placeholder="@(AutoTax != null ? $"自動計算 ({AutoTax.Value:N0})" : "自動計算")" @bind="NewTax" />
+                        </label>
+                    }
                 }
-            }
-            <label class="field">
-                <span class="field-label">備註（可空白）</span>
-                <input type="text" class="dark-input note-input" maxlength="100" @bind="NewNote" />
-            </label>
-            <button class="action-btn add-btn" @onclick="AddAsync" disabled="@IsBusy">新增</button>
-        </div>
-        <p class="hint">手續費＝成交金額 × 0.1425% × 上方設定的折數（最低 20 元），證交稅＝賣出金額 × 0.3%（ETF 0.1%）；空白就用這個預設值，與券商實際金額不同時自己填。「期初庫存」用在查不到舊交易時：填起始日的股數與每股成本。同一天多筆依新增順序計算。</p>
+                <label class="field">
+                    <span class="field-label">備註</span>
+                    <input type="text" class="dark-input note-input" maxlength="100" placeholder="備註 (可空白，如：券商CSV匯入)" @bind="NewNote" />
+                </label>
+                <button class="action-btn add-btn" @onclick="AddAsync" disabled="@IsBusy">＋ 新增紀錄</button>
+            </div>
+            <p class="note-line"><svg class="info-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>手續費 = 成交金額 × 0.1425% × 上方設定之折數（最低 20 元），證交稅 = 賣出金額 × 0.3%（ETF 0.1%）；手續費與備註空白時將依系統預設自動帶入。減資＝註銷股數並退款；配股＝實際收到的股數（價格填 0）；期初庫存＝查不到舊交易時，填起始日的股數與每股成本。同一天多筆依新增順序計算。</p>
+        </section>
 
         @if (Result is { Trades.Count: > 0 })
         {
-            <h4 class="sub-title">交易明細</h4>
-            <table class="pnl-table">
-                <thead>
-                    <tr><th>日期</th><th>動作</th><th class="num">股數</th><th class="num">價格</th><th class="num">手續費</th><th class="num">證交稅</th><th class="num">交易後持股</th><th class="num">平均成本</th><th class="num">已實現損益</th><th>備註</th><th></th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in Result.Trades)
-                    {
-                        var t = r.Trade;
+            <section class="card">
+                <div class="card-head divided with-action">
+                    <h3 class="card-title">📋 交易明細 · @StockId @StockName</h3>
+                    <span class="card-sub">共 @Result.Trades.Count 筆交易</span>
+                </div>
+                <div class="card-scroll">
+                <table class="pnl-table detail-table">
+                    <thead>
+                        <tr><th>日期</th><th>動作</th><th class="num">股數 (股)</th><th class="num">成交價 (元)</th><th class="num">手續費</th><th class="num">證交稅</th><th class="num">交易後持股</th><th class="num">平均成本</th><th class="num">已實現損益</th><th>備註</th><th class="col-action">操作</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Result.Trades)
+                        {
+                            var t = r.Trade;
                         @if (_editId == t.Id)
                         {
                             <tr class="editing">
@@ -231,11 +276,11 @@
                                 <td class="@(t.Side is "S" or "R" ? "sell" : "buy")">@SideText(t.Side)</td>
                                 <td class="num">@t.Shares.ToString("N0")</td>
                                 <td class="num">@t.Price.ToString("N2")</td>
-                                <td class="num">@t.Fee.ToString("N0")</td>
-                                <td class="num">@t.Tax.ToString("N0")</td>
+                                <td class="num">$@t.Fee.ToString("N0")</td>
+                                <td class="num">$@t.Tax.ToString("N0")</td>
                                 <td class="num">@r.SharesAfter.ToString("N0")</td>
                                 <td class="num">@(r.SharesAfter > 0 ? r.AvgCostAfter.ToString("N2") : "—")</td>
-                                <td class="num @PnlClass(r.Realized ?? 0)">@(r.Realized != null ? Money(r.Realized.Value) : "")</td>
+                                <td class="num @PnlClass(r.Realized ?? 0)">@(r.Realized != null ? Money(r.Realized.Value) : "–")</td>
                                 <td>@t.Note @(r.Warning != null ? "⚠️" : "")</td>
                                 <td class="col-action">
                                     <button class="del-btn edit" @onclick="() => StartEdit(t)" disabled="@IsBusy">修改</button>
@@ -243,53 +288,63 @@
                                 </td>
                             </tr>
                         }
-                    }
-                </tbody>
-            </table>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            </section>
 
-            <h4 class="sub-title">股利紀錄（除息日前一天收盤的持股 × 每股股利）</h4>
-            <table class="pnl-table">
-                <thead>
-                    <tr><th>除權息日</th><th>所屬期間</th><th class="num">持股</th><th class="num">每股現金</th><th class="num">配股(元/股)</th><th class="num">自動計算現金</th><th class="num">實領現金（可修正）</th><th class="num">配得股數</th><th></th></tr>
-                </thead>
-                <tbody>
-                    @if (Result.Dividends.Count == 0)
-                    {
-                        <tr><td colspan="9" class="empty">持有期間沒有除權息資料（要先到「API 資料更新」同步這檔的除權除息）</td></tr>
-                    }
-                    @foreach (var d in Result.Dividends)
-                    {
-                        <tr>
-                            <td>@d.ExDate</td>
-                            <td>@d.Periods</td>
-                            <td class="num">@d.SharesHeld.ToString("N0")</td>
-                            <td class="num">@d.CashPerShare.ToString("0.####")</td>
-                            <td class="num">@d.StockPerShare.ToString("0.####")</td>
-                            <td class="num">@d.AutoCash.ToString("N0")</td>
-                            <td class="num">
-                                @if (_editingExDate == d.ExDate)
-                                {
-                                    <input type="number" class="dark-input num-input inline-input" step="1" @bind="_editingAmount" />
-                                    <button class="del-btn" @onclick="() => SaveOverrideAsync(d.ExDate)" disabled="@IsBusy">儲存</button>
-                                    <button class="del-btn" @onclick="() => _editingExDate = null">取消</button>
-                                }
-                                else
-                                {
-                                    <span class="@(d.OverrideCash != null ? "overridden" : "")">@d.Cash.ToString("N0")</span>
-                                    <button class="del-btn" @onclick="() => StartOverride(d)" disabled="@IsBusy">修正</button>
-                                    @if (d.OverrideCash != null)
+            <section class="card">
+                <div class="card-head divided with-action">
+                    <h3 class="card-title">💰 股利紀錄 (除息日前一天收盤持股 × 每股股利)</h3>
+                    <span class="pill">累計股利 <b class="@PnlClass(Result.Summary.Dividends)">@Money(Result.Summary.Dividends)</b> 元</span>
+                </div>
+                <div class="card-scroll">
+                <table class="pnl-table detail-table">
+                    <thead>
+                        <tr><th>除權息日</th><th>所屬期間</th><th class="num">持股股數</th><th class="num">每股現金 (元)</th><th class="num">配股 (元/股)</th><th class="num">自動計算現金</th><th class="num">實領現金 (可修正)</th><th class="num">配得股數</th><th class="col-action">操作</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (Result.Dividends.Count == 0)
+                        {
+                            <tr><td colspan="9" class="empty">持有期間沒有除權息資料（要先到「API 資料更新」同步這檔的除權除息）</td></tr>
+                        }
+                        @foreach (var d in Result.Dividends)
+                        {
+                            <tr>
+                                <td>@d.ExDate</td>
+                                <td>@d.Periods</td>
+                                <td class="num">@d.SharesHeld.ToString("N0")</td>
+                                <td class="num">@d.CashPerShare.ToString("0.00##")</td>
+                                <td class="num">@d.StockPerShare.ToString("0.00##")</td>
+                                <td class="num">$@d.AutoCash.ToString("N0")</td>
+                                <td class="num">
+                                    @if (_editingExDate == d.ExDate)
+                                    {
+                                        <input type="number" class="dark-input num-input inline-input" step="1" @bind="_editingAmount" />
+                                        <button class="del-btn" @onclick="() => SaveOverrideAsync(d.ExDate)" disabled="@IsBusy">儲存</button>
+                                        <button class="del-btn" @onclick="() => _editingExDate = null">取消</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="@(d.OverrideCash != null ? "overridden" : "")">$@d.Cash.ToString("N0")</span>
+                                        <button class="del-btn" @onclick="() => StartOverride(d)" disabled="@IsBusy">修正</button>
+                                    }
+                                </td>
+                                <td class="num">@d.StockSharesReceived.ToString("N0") 股</td>
+                                <td class="col-action">
+                                    @if (d.OverrideCash != null && _editingExDate != d.ExDate)
                                     {
                                         <button class="del-btn" @onclick="() => ClearOverrideAsync(d.ExDate)" disabled="@IsBusy">還原</button>
                                     }
-                                }
-                            </td>
-                            <td class="num">@(d.StockSharesReceived > 0 ? d.StockSharesReceived.ToString("N0") : "")</td>
-                            <td></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            <p class="hint">股利在除權息日入帳計算（實際發放日較晚）；現金股利若被扣二代健保等與自動計算不同，按「修正」輸入實領金額。</p>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                <p class="note-line divided"><svg class="info-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>股利在除權息日入帳計算（實際發放日較晚）；現金股利若被扣二代健保等與自動計算不同，按「修正」輸入實領金額。</p>
+            </section>
         }
     }
 </div>

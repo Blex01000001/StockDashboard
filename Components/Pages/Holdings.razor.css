@@ -1,59 +1,64 @@
-.section-title {
-    margin: 22px 0 8px;
-    font-size: 1rem;
-    color: var(--text-main);
-}
-
-.sub-title {
-    margin: 18px 0 8px;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-    font-weight: 500;
-}
-
 .trade-form {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 10px 12px;
+    gap: 10px 16px;
+    padding: 18px 24px 8px;
 }
 
 .trade-form .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
 }
 
 .trade-form .field-label {
-    font-size: 0.75rem;
-    color: var(--text-muted);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-main);
 }
 
 .trade-form .dark-input {
-    padding: 10px;
+    padding: 10px 14px;
     width: 150px;
     color-scheme: dark;
 }
 
-.trade-form .date-input {
-    width: 160px;
-}
+.trade-form .date-input { width: 150px; }
+.trade-form .side-select { width: 90px; padding-left: 10px; padding-right: 6px; }
+.trade-form .num-input { width: 175px; }
+.trade-form .fee-field { width: 200px; }
+.trade-form .note-input { width: 270px; }
 
 .trade-form .date-input::-webkit-calendar-picker-indicator {
     display: block !important;
     cursor: pointer;
 }
 
-.trade-form .num-input {
-    width: 120px;
-}
-
-.trade-form .note-input {
-    width: 200px;
-}
-
 .trade-form .add-btn {
     height: 40px;
+    padding: 0 22px;
+    font-weight: 600;
+}
+
+.note-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 24px 16px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+    .note-line.divided {
+        border-top: 1px solid var(--border-color);
+        padding-top: 14px;
+    }
+
+.info-icon {
+    flex: none;
+    margin-top: 1px;
 }
 
 .hint {
@@ -124,114 +129,10 @@
         cursor: not-allowed;
     }
 
-/* 摘要看板：左側總損益＋指標，右側損益組成圓餅 */
-.summary-board {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 14px;
-    margin-top: 6px;
-}
-
-.summary-main,
-.summary-pie {
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-}
-
-.summary-main {
-    padding: 16px 18px;
-}
-
-.hero {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding-bottom: 14px;
-    margin-bottom: 14px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.hero-label,
-.m-label {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    letter-spacing: 0.04em;
-}
-
-.hero-value {
-    font-size: 2rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-}
-
-    .hero-value small,
-    .m-value small {
-        font-size: 0.8rem;
-        font-weight: 400;
-        color: var(--text-muted);
-        margin-left: 4px;
-    }
-
-.chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.chip {
-    padding: 2px 10px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    background: rgba(255, 255, 255, 0.06);
-}
-
-.metrics {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 14px 18px;
-}
-
-.metric {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding-left: 10px;
-    border-left: 2px solid var(--border-color);
-}
-
-.m-value {
-    font-size: 1.05rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
-.summary-pie {
-    display: flex;
-    flex-direction: column;
-    padding: 14px 16px 6px;
-}
-
-.breakdown {
-    flex: 1;
-    min-height: 240px;
-}
-
-@media (max-width: 900px) {
-    .summary-board {
-        grid-template-columns: 1fr;
-    }
-}
-
 .up { color: #ef5350; }
 .down { color: #26a69a; }
 
-.curve {
-    width: 100%;
-    height: 300px;
-}
+
 
 /* 表格 */
 .pnl-table {
@@ -369,7 +270,6 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    margin: 12px 0 4px;
 }
 
     .fee-setting .fee-input {
@@ -404,3 +304,239 @@
     .closed-toggle:hover {
         background: rgba(255, 255, 255, 0.03);
     }
+
+/* ── 小卡版面 ── */
+.kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 12px 0 14px;
+    background: #171a22;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
+.kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 18px;
+    border-left: 1px solid var(--border-color);
+}
+
+    .kpi:first-child {
+        border-left: 0;
+    }
+
+.kpi-label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.kpi-value {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+    .kpi-value small {
+        margin-left: 4px;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+
+    .kpi-value.up small, .kpi-value.down small { color: inherit; }
+    .kpi-value:not(.up):not(.down) small { color: var(--text-muted); font-weight: 400; }
+
+.card {
+    background: #171a22;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    margin-bottom: 14px;
+    min-width: 0;
+}
+
+.card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 16px 24px 10px;
+}
+
+    .card-head.divided {
+        padding: 20px 24px 16px;
+        border-bottom: 1px solid var(--border-color);
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .card-head.divided.with-action {
+        flex-direction: row;
+        align-items: center;
+    }
+
+.card-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.card-sub {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.card-head.divided:not(.with-action) .card-sub { margin-top: 2px; }
+
+.card-head.divided.with-action .card-sub { font-size: 0.9rem; }
+
+.card-pad { padding: 4px 24px 12px; }
+
+.card-scroll { overflow-x: auto; }
+
+.card-foot {
+    padding: 4px 24px 12px;
+}
+
+    .card-foot .hint { margin: 6px 0 0; }
+
+.pill {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    font-size: 0.88rem;
+    color: var(--text-main);
+}
+
+    .pill b { font-weight: 700; margin: 0 2px; }
+
+.two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+}
+
+    .two-col.single { grid-template-columns: minmax(0, 1fr); }
+
+/* 單檔損益剖析：左側總損益＋指標，右側損益組成圓餅 */
+.card-head.with-action .query-bar { max-width: 300px; }
+
+.summary-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    border-top: 1px solid var(--border-color);
+}
+
+.summary-main { padding: 16px 20px; }
+
+.hero {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.hero-label, .m-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.hero-value {
+    font-size: 2.1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+    .hero-value small, .m-value small {
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: var(--text-muted);
+        margin-left: 4px;
+    }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.chip {
+    padding: 2px 10px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-color);
+}
+
+.metric {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border-color);
+}
+
+.m-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+    .m-value.up { color: #ef5350; }
+    .m-value.down { color: #26a69a; }
+
+.summary-pie {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 12px 8px;
+    border-left: 1px solid var(--border-color);
+}
+
+.breakdown { flex: 1; min-height: 220px; }
+
+.curve { width: 100%; height: 340px; padding: 0 8px 8px; }
+
+@media (max-width: 1100px) {
+    .two-col { grid-template-columns: minmax(0, 1fr); }
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+    .summary-board { grid-template-columns: 1fr; }
+    .summary-pie { border-left: 0; border-top: 1px solid var(--border-color); }
+}
+
+/* 表格放進小卡後：表頭一條淡底色、左右留白 */
+.card .pnl-table { margin-top: 0; }
+
+.card .pnl-table th {
+    background: rgba(255, 255, 255, 0.03);
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-weight: 600;
+}
+
+.card .pnl-table th:first-child, .card .pnl-table td:first-child { padding-left: 24px; }
+.card .pnl-table th:last-child, .card .pnl-table td:last-child { padding-right: 24px; }
+
+.card .pnl-table tbody tr:last-child td { border-bottom: 0; }
+
+.card .detail-table { font-size: 0.92rem; }
+
+.card .detail-table td { padding-top: 12px; padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+
+.card .overview-table tfoot tr.subtotal td { border-bottom: 0; }
+
+.alert-box { margin-bottom: 14px; }
