@@ -149,7 +149,8 @@ public class HoldingImportTests : IDisposable
         var again = await svc.BuildPreviewAsync(Rows(
             "2025/5/9\t佳世達\t現股買進\t2000\t25.95\n2025/9/30\t佳世達\t現股賣出\t2000\t0\n2025/10/7\t佳世達\t現股買進\t1640\t28.47\n2025/11/13\t佳世達\t現股賣出\t1640\t28.27"));
         Assert.Empty(again.Pairs);
-        Assert.Equal(1, again.Rows.Count(r => r.CanImport));   // 10/7 換發買進沒有配對，仍會當一般買進出現 (使用者自己取消勾選)
+        Assert.Equal(0, again.Rows.Count(r => r.CanImport));   // 換發買進也要略過，否則股數會重複
+        Assert.Contains("已併入既有的減資", again.Rows.Single(r => r.Date == "2025-10-07").SkipReason);
     }
 
     [Fact]
