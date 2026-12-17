@@ -46,18 +46,24 @@ namespace StockDashboard.Services
         public long ExchangedShares { get; set; }
         public bool Confirmed { get; set; }
         public long Cancelled => Sell.Shares - ExchangedShares;
+        /// <summary>減資買入那筆裡「不是換發、自己另外買」的股數；這些要使用者填實際成交金額 (CSV 的價格是券商換算的成本，不是這幾股的成交價)</summary>
+        public long OrdinaryShares => Buy == null ? 0 : Math.Max(0, Buy.Shares - ExchangedShares);
+        public double? OrdinaryAmount { get; set; }
+        public double OrdinaryPrice => OrdinaryShares > 0 && OrdinaryAmount is >= 0 ? OrdinaryAmount.Value / OrdinaryShares : 0;
         public bool Active => Sell.CanImport;
 
         public string? Problem =>
             Buy == null ? null
             : ExchangedShares < 0 || ExchangedShares > Buy.Shares ? $"換發股數需在 0 ~ {Buy.Shares:N0} 之間"
             : ExchangedShares >= Sell.Shares ? $"換發股數需少於舊股 {Sell.Shares:N0} 股 (沒有註銷就不是減資)"
+            : OrdinaryShares > 0 && OrdinaryAmount is not >= 0 ? $"請填另外買進的 {OrdinaryShares:N0} 股的成交金額"
             : null;
 
         public void SetBuy(HoldingImportRow? buy)
         {
             Buy = buy;
             Confirmed = false;
+            OrdinaryAmount = null;
             foreach (var c in Candidates) c.Memo = c.OriginalMemo;
             if (buy == null)
             {
@@ -73,11 +79,15 @@ namespace StockDashboard.Services
         }
     }
 
+    public record ShortfallInfo(string StockId, string StockName, long Shares, string Date, string FirstSellDate);
+
     public class HoldingImportPreview
     {
         public List<ReductionPair> Pairs { get; init; } = new();
         /// <summary>股票清單裡找不到代號的商品名稱 (去重)；畫面讓使用者自己填代號後重新解析</summary>
         public List<string> UnknownNames { get; init; } = new();
+        /// <summary>依 CSV 順序算下來會「賣超」的檔 (更早的買進不在檔內)；可補一筆期初庫存</summary>
+        public List<ShortfallInfo> Shortfalls { get; init; } = new();
         /// <summary>還沒確認的減資配對數；大於 0 時不能匯入</summary>
         public int PendingPairs => Pairs.Count(p => p.Active && (!p.Confirmed || p.Problem != null));
         public List<HoldingImportRow> Rows { get; init; } = new();
@@ -92,6 +102,15 @@ namespace StockDashboard.Services
         /// <param name="codeByName">使用者手動指定的 商品名稱 → 代號 (股票清單只有上市股票，上櫃與債券 ETF 查不到名稱時用)</param>
         Task<HoldingImportPreview> BuildPreviewAsync(IReadOnlyList<BrokerCsvRow> rows, IReadOnlyDictionary<string, string>? codeByName = null);
 
+        /// <summary>預覽的持股檢查：把資料庫已有的交易加上這次要匯入的列，找出哪幾檔會賣超、缺幾股，結果寫入 preview.Shortfalls</summary>
+        Task FindShortfallsAsync(HoldingImportPreview preview);
+
+        /// <summary>為缺股的檔補一筆「期初庫存」列 (日期 = 該檔最早交易前一天，成本要使用者自己填)</summary>
+        void AddOpening(HoldingImportPreview preview, ShortfallInfo info);
+
+        /// <summary>把使用者手動填的 商品名稱 → 代號 存進名稱表 (之後比對得到、持股頁也有名稱)</summary>
+        Task SaveManualNamesAsync(IReadOnlyDictionary<string, string> codeByName);
+
         /// <summary>儲存預覽中勾選且可匯入的列 (逐檔、依日期，賣超就停下該檔並回報)</summary>
         Task<HoldingImportSummary> SaveAsync(IReadOnlyList<HoldingImportRow> rows);
 
@@ -104,16 +123,19 @@ namespace StockDashboard.Services
     {
         public const string ImportNote = "券商CSV匯入";
         public const string ReductionNote = "券商CSV匯入(減資)";
+        public const string OpeningNote = "券商CSV匯入(補期初庫存，成本請確認)";
         public const double ReductionRefundPerShare = 10;
         private readonly IHoldingTradeRepository _trades;
         private readonly IHoldingPnlService _pnl;
         private readonly IStockNameRepository _names;
+        private readonly IStockDividendRepository _dividends;
 
-        public HoldingImportService(IHoldingTradeRepository trades, IHoldingPnlService pnl, IStockNameRepository names)
+        public HoldingImportService(IHoldingTradeRepository trades, IHoldingPnlService pnl, IStockNameRepository names, IStockDividendRepository dividends)
         {
             _trades = trades;
             _pnl = pnl;
             _names = names;
+            _dividends = dividends;
         }
 
         // 名稱比對：全形轉半形、去空白、轉大寫
@@ -206,6 +228,86 @@ namespace StockDashboard.Services
             }
         }
 
+        /// <summary>
+        /// 預覽的一列 → 要存進資料庫的交易 (null = 這列不產生交易，例如全部是換發的減資買入)。
+        /// 儲存與「缺股檢查」共用；Price 沒填時以 0 計 (只有儲存前會另外擋掉)。
+        /// </summary>
+        private static HoldingTradeEntity? ToTrade(HoldingImportRow r, double factor)
+        {
+            long shares = r.Shares;
+            bool reduction = r.IsReduction;
+            if (r.IsReductionBuy && r.Pair!.Sell.Include)
+            {
+                shares = r.Shares - r.Pair.ExchangedShares;
+                if (shares <= 0) return null;
+            }
+            string side = reduction ? "R" : r.Side;
+            if (reduction) shares = r.Pair!.Cancelled;
+            double price = r.Price ?? 0;
+            if (r.IsReductionBuy && r.Pair!.Sell.Include) price = r.Pair.OrdinaryPrice;   // 另外買進的股數：用使用者填的成交金額 ÷ 股數
+            var (autoFee, autoTax) = HoldingPnl.DefaultCosts(r.StockId, side, shares, price, factor);
+            return new HoldingTradeEntity
+            {
+                StockId = r.StockId, TradeDate = r.Date, Side = side, Shares = shares, Price = price,
+                Fee = reduction ? 0 : r.Fee ?? autoFee,
+                FeeManual = !reduction && r.Fee != null,
+                Tax = side == "S" ? r.Tax ?? autoTax : 0,
+                Note = reduction ? ReductionNote : side == "O" ? OpeningNote : ImportNote
+            };
+        }
+
+        public async Task FindShortfallsAsync(HoldingImportPreview preview)
+        {
+            preview.Shortfalls.Clear();
+            double factor = await _trades.GetFeeDiscountAsync();
+            var noPrice = new[] { ("9999-12-31", 1.0) };
+            foreach (var g in preview.Rows.Where(r => r.Include && r.CanImport && r.StockId.Length > 0).GroupBy(r => r.StockId).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var ordered = g.OrderBy(r => r.Date, StringComparer.Ordinal).ThenBy(r => r.Order).ToList();
+                var existing = (await _trades.GetByStockIdAsync(g.Key)).ToList();
+                var added = ordered.Select(r => ToTrade(r, factor)).Where(t => t != null).Select(t => t!).ToList();
+                string firstDate = existing.Select(t => t.TradeDate).Concat(added.Select(t => t.TradeDate)).Min(StringComparer.Ordinal)!;
+                var policies = await _dividends.GetByStockIdAsync(g.Key);
+                long opening = 0;
+                string? firstShort = null;
+                for (int i = 0; i < 6; i++)   // 補上缺的股數再算一次，直到不再賣超 (連續幾次賣超會逐次累加)
+                {
+                    var all = existing.Concat(added).ToList();
+                    if (opening > 0) all.Add(new HoldingTradeEntity { StockId = g.Key, TradeDate = DateTime.ParseExact(firstDate, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd"), Side = "O", Shares = opening, Price = 1 });
+                    var res = HoldingPnl.Calculate(all, policies, Array.Empty<HoldingDividendOverrideEntity>(), noPrice);
+                    var bad = res.Trades.FirstOrDefault(t => t.Warning != null && t.Trade.Side is "S" or "R");
+                    if (bad == null) break;
+                    firstShort ??= bad.Trade.TradeDate;
+                    long held = res.Trades.TakeWhile(t => t != bad).LastOrDefault()?.SharesAfter ?? 0;
+                    opening += Math.Max(1, bad.Trade.Shares - held);
+                }
+                if (opening > 0)
+                    preview.Shortfalls.Add(new ShortfallInfo(g.Key, ordered[0].StockName, opening, firstDate, firstShort ?? firstDate));
+            }
+        }
+
+        public void AddOpening(HoldingImportPreview preview, ShortfallInfo info)
+        {
+            string date = DateTime.ParseExact(info.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd");
+            preview.Rows.Add(new HoldingImportRow
+            {
+                StockId = info.StockId, StockName = info.StockName, Date = date, Side = "O", Shares = info.Shares,
+                Memo = "期初庫存 (補)", OriginalMemo = "期初庫存 (補)", Price = null, Order = 0
+            });
+            var sorted = preview.Rows.OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Order).ToList();
+            preview.Rows.Clear();
+            preview.Rows.AddRange(sorted);
+        }
+
+        public async Task SaveManualNamesAsync(IReadOnlyDictionary<string, string> codeByName)
+        {
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            var list = codeByName.Where(kv => !string.IsNullOrWhiteSpace(kv.Value) && !string.IsNullOrWhiteSpace(kv.Key))
+                .Select(kv => new StockNameEntity { StockId = kv.Value.Trim().ToUpperInvariant(), StockName = kv.Key.Trim(), Market = "MANUAL", UpdatedAt = now })
+                .GroupBy(e => e.StockId).Select(g => g.First()).ToList();
+            if (list.Count > 0) await _names.UpsertStocksAsync(list);
+        }
+
         public async Task<HoldingImportSummary> SaveAsync(IReadOnlyList<HoldingImportRow> rows)
         {
             int imported = 0;
@@ -218,33 +320,18 @@ namespace StockDashboard.Services
                 // 還沒確認的減資配對：整檔不匯入 (配對錯了會讓股數與成本都錯)
                 var pending = ordered.Select(r => r.Pair).Where(p => p != null && p.Active && (!p.Confirmed || p.Problem != null)).Distinct().FirstOrDefault();
                 if (pending != null) { problems.Add($"{g.Key} {pending.Sell.Date}：減資配對還沒確認，這檔未匯入。"); continue; }
-                foreach (var r in ordered)
+                int done = 0;
+                for (int i = 0; i < ordered.Count; i++)
                 {
-                    // 減資買入：只記「股數 − 換發股數」的部分 (其餘屬於換發的新股，已併入減資)；全部都是換發就不記買進
-                    long shares = r.Shares;
-                    if (r.IsReductionBuy && r.Pair!.Sell.Include)
-                    {
-                        shares = r.Shares - r.Pair.ExchangedShares;
-                        if (shares <= 0) continue;
-                    }
-                    if (r.Price is not >= 0) { problems.Add($"{r.StockId} {r.Date}：沒有價格，這檔從這列起未匯入。"); break; }
-                    bool reduction = r.IsReduction;
-                    string side = reduction ? "R" : r.Side;
-                    if (reduction) shares = r.Pair!.Cancelled;
-                    var (autoFee, autoTax) = HoldingPnl.DefaultCosts(r.StockId, side, shares, r.Price.Value, factor);
-                    var trade = new HoldingTradeEntity
-                    {
-                        StockId = r.StockId, TradeDate = r.Date, Side = side, Shares = shares, Price = r.Price.Value,
-                        Fee = reduction ? 0 : r.Fee ?? autoFee,
-                        FeeManual = !reduction && r.Fee != null,
-                        Tax = side == "S" ? r.Tax ?? autoTax : 0,
-                        Note = reduction ? ReductionNote : ImportNote
-                    };
+                    var r = ordered[i];
+                    var trade = ToTrade(r, factor);
+                    if (trade == null) { done++; continue; }
+                    if (r.Price is not >= 0) { problems.Add($"{r.StockId} {r.Date}：沒有價格，這檔已匯入前 {done} 列，這列起 (共 {ordered.Count - i} 列) 未匯入。"); break; }
                     // 沿用手動新增的防呆：賣超就停下這一檔 (後面的列會連帶算錯)
                     var check = await _pnl.CheckChangeAsync(r.StockId, trade, null);
-                    if (check.Count > 0) { problems.Add($"{r.StockId} {r.Date}：{string.Join("；", check)}。這檔從這列起未匯入。"); break; }
+                    if (check.Count > 0) { problems.Add($"{r.StockId} {r.StockName} {r.Date}：{string.Join("；", check)}。這檔已匯入前 {done} 列，這列起 (共 {ordered.Count - i} 列) 未匯入；可在預覽上方補期初庫存後重新匯入。"); break; }
                     await _trades.AddAsync(trade);
-                    imported++;
+                    imported++; done++;
                 }
             }
             return new HoldingImportSummary(imported, problems);

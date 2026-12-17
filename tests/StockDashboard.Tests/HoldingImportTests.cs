@@ -62,7 +62,7 @@ public class HoldingImportTests : IDisposable
             new StockNameEntity { StockId = "9001", StockName = "重名" },
             new StockNameEntity { StockId = "9002", StockName = "重名" },
         });
-        return (new HoldingImportService(trades, pnl, names), trades);
+        return (new HoldingImportService(trades, pnl, names, new StockDividendRepository(_db.Configuration)), trades);
     }
 
     private static BrokerCsvRow R(string date, string name, string kind, long shares, double price, int order) => new(date, name, kind, shares, price, order);
@@ -164,12 +164,15 @@ public class HoldingImportTests : IDisposable
         Assert.Equal(13000, pair.Buy!.Shares);                  // 11/25 超過 30 天，不是候選
         Assert.Single(pair.Candidates);
         pair.ExchangedShares = 12000;                            // 使用者拆開：12,000 換發 + 1,000 一般買入
+        Assert.Contains("成交金額", pair.Problem);                // 另外買進的股數必須填成交金額
+        pair.OrdinaryAmount = 54000;
+        Assert.Equal(54, pair.OrdinaryPrice);
         pair.Confirmed = true;
         Assert.Equal(3000, pair.Cancelled);
         Assert.Equal(4, (await svc.SaveAsync(p.Rows)).Imported);
         var saved = (await trades.GetByStockIdAsync("9924")).ToList();
         Assert.Equal(new[] { "B", "R", "B", "B" }, saved.Select(t => t.Side));
-        Assert.Equal((3000L, 1000L), (saved[1].Shares, saved[2].Shares));
+        Assert.Equal((3000L, 1000L, 54.0), (saved[1].Shares, saved[2].Shares, saved[2].Price));
         var r = HoldingPnl.Calculate(saved, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
         Assert.Equal(13000 + 5000, r.Summary.Shares);
         Assert.Equal(0, r.Summary.Realized);                     // 減資不產生已實現損益
@@ -225,6 +228,49 @@ public class HoldingImportTests : IDisposable
         Assert.Equal(0, saved[1].Tax);                                       // 債券 ETF 免證交稅
         Assert.Equal(0, HoldingPnl.DefaultCosts("00751B", "S", 4000, 31).Tax);
         Assert.Equal(124, HoldingPnl.DefaultCosts("00878", "S", 4000, 31).Tax);   // 一般 ETF 仍是 0.1%
+    }
+
+    [Fact]
+    public async Task 缺股_預覽先標出_補期初庫存後可全部匯入()
+    {
+        var (svc, trades) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "6188", StockName = "廣明" } });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2019/2/12\t廣明\t現股賣出\t2000\t30\n2019/3/1\t廣明\t現股買進\t1000\t28\n2019/4/1\t廣明\t現股賣出\t500\t31"));
+        await svc.FindShortfallsAsync(p);
+        var f = Assert.Single(p.Shortfalls);
+        Assert.Equal(("6188", 2000L, "2019-02-12"), (f.StockId, f.Shares, f.FirstSellDate));
+
+        // 不補期初庫存就匯入：停在第一筆賣超，並說明前面已匯入幾列
+        var s0 = await svc.SaveAsync(p.Rows);
+        Assert.Equal(0, s0.Imported);
+        Assert.Contains("已匯入前 0 列", s0.Problems.Single());
+
+        svc.AddOpening(p, f);
+        await svc.FindShortfallsAsync(p);
+        Assert.Empty(p.Shortfalls);
+        var open = p.Rows.Single(r => r.Side == "O");
+        Assert.Equal(("2019-02-11", 2000L, (double?)null), (open.Date, open.Shares, open.Price));
+        Assert.Equal(0, (await svc.SaveAsync(p.Rows)).Imported);   // 期初庫存沒填成本：停在期初庫存那列，整檔未匯入
+        open.Price = 29;
+        Assert.Equal(4, (await svc.SaveAsync(p.Rows)).Imported);
+        var savedRows = (await trades.GetByStockIdAsync("6188")).ToList();
+        Assert.Equal(new[] { "O", "S", "B", "S" }, savedRows.Select(t => t.Side));
+        Assert.Equal(HoldingImportService.OpeningNote, savedRows[0].Note);   // 持股頁的備註欄標示，方便日後修改
+    }
+
+    [Fact]
+    public async Task 手動填的代號存成名稱_下次比對得到()
+    {
+        var (svc, _) = await CreateAsync();
+        await svc.SaveManualNamesAsync(new Dictionary<string, string> { ["崑鼎"] = "6803", ["元大AAA至A公司債"] = "00751b" });
+        var names = new StockNameRepository(_db.Configuration);
+        Assert.Equal("崑鼎", await names.GetStockNameAsync("6803"));
+        Assert.Equal("元大AAA至A公司債", await names.GetStockNameAsync("00751B"));
+        var p = await svc.BuildPreviewAsync(Rows("2024/1/2\t崑鼎\t現股買進\t1000\t100"));
+        Assert.Empty(p.UnknownNames);
+        Assert.Equal("6803", p.Rows.Single().StockId);
     }
 
     [Fact]
