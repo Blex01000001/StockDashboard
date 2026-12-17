@@ -1,11 +1,9 @@
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockDashboard.Models.Entities;
 using StockDashboard.Repositories;
 using StockDashboard.Repositories.Implements;
 using StockDashboard.Services;
-using UglyToad.PdfPig.Writer;
-using UglyToad.PdfPig.Fonts.Standard14Fonts;
-using UglyToad.PdfPig.Core;
 
 namespace StockDashboard.Tests;
 
@@ -14,178 +12,213 @@ public class HoldingImportTests : IDisposable
     private readonly TempSqliteDb _db = new();
     public void Dispose() => _db.Dispose();
 
-    // 一行文字拆成字詞，模擬 PDF 抽出的文字位置 (同一行 Y 相同)
-    private static List<TdccPdfWord> Line(double y, params string[] words) =>
-        words.Select((w, i) => new TdccPdfWord(w, 20 + i * 60, y)).ToList();
+    private const string Sample =
+        "\uFEFF交易日期,商品名稱,交易別,成交股數,成交價格\r\n" +
+        "2021/11/4,至上,融資買進,2000,43.1\r\n" +
+        "2021/11/10,至上,融資買進,15000,44.05\r\n" +
+        "2021/11/30,至上,融資賣出,17000,44.85\r\n" +
+        "2017/12/6,中華電,現股買進,\"1,000\",104\r\n";
 
-    // 集保截圖裡的前幾列 (新到舊)；名稱換行的列，日期那行沒有名稱；全形數字照實樣
-    private static List<TdccPdfWord> SamplePage()
+    [Fact]
+    public void 解析_日期價格交易別()
     {
-        var w = new List<TdccPdfWord>();
-        w.AddRange(Line(700, "交易日期", "證券代號", "證券名稱", "摘要", "提出數額", "存入數額", "餘額"));   // 表頭：不算
-        w.AddRange(Line(680, "114", "12", "08", "006208", "富邦台５０", "買進", "41", "7,743"));
-        w.AddRange(Line(660, "114", "11", "25", "9924", "福興", "買進", "5,000", "18,000"));
-        w.AddRange(Line(640, "114", "11", "25", "006208", "富邦台５０", "買進", "1,000", "7,702"));
-        w.AddRange(Line(620, "114", "11", "14", "2881", "富邦金", "劃撥配發", "7", "7"));
-        w.AddRange(Line(600, "114", "11", "13", "2881", "富邦金", "賣出", "318", "0"));
-        w.AddRange(Line(580, "114", "11", "13", "00878", "國泰永續高股息", "賣出", "24,000", "24,585"));
-        w.AddRange(Line(560, "元大AAA至A公司"));                         // 名稱換行：上一行
-        w.AddRange(Line(550, "114", "11", "13", "00751B", "賣出", "4,000", "0"));   // 置中的日期行
-        w.AddRange(Line(540, "債"));                                      // 名稱換行：下一行
-        w.AddRange(Line(520, "114", "11", "10", "006208", "富邦台５０", "買進", "40", "6,702"));
-        w.AddRange(Line(500, "114", "10", "09", "3028", "增你強", "賣出", "4,000", "0"));
-        return w;
+        var r = BrokerCsvParser.Parse(BrokerCsvParser.Decode(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Sample.TrimStart('\uFEFF'))).ToArray()));
+        Assert.Equal(4, r.Rows.Count);
+        Assert.Empty(r.Warnings);
+        Assert.Equal(new BrokerCsvRow("2021-11-04", "至上", "融資買進", 2000, 43.1, 0), r.Rows[0]);
+        Assert.Equal(1000, r.Rows[3].Shares);                 // 千分位引號
+        Assert.Equal("B", BrokerCsvParser.SideOf("融資買進"));
+        Assert.Equal("S", BrokerCsvParser.SideOf("現股賣出"));
+        Assert.Null(BrokerCsvParser.SideOf("融券賣出"));
     }
 
     [Fact]
-    public void 解析_民國日期轉西元_摘要與數字()
+    public void 解析_Big5編碼與壞資料()
     {
-        var r = TdccTransactionPdfParser.ParseWords(new[] { (IReadOnlyList<TdccPdfWord>)SamplePage() });
-        Assert.Equal(9, r.Rows.Count);
-        var first = r.Rows[0];
-        Assert.Equal(("2025-12-08", "006208", "買進", 41L, 41L, 7743L), (first.Date, first.StockId, first.Memo, first.Shares, first.Delta, first.Balance));
-        var sell = r.Rows.Single(x => x.StockId == "2881" && x.Memo == "賣出");
-        Assert.Equal(-318, sell.Delta);
-        Assert.Equal(0, sell.Balance);
-        Assert.Equal(7, r.Rows.Single(x => x.Memo == "劃撥配發").Delta);
-        Assert.Contains(r.Rows, x => x.StockId == "00751B" && x.Shares == 4000);   // 名稱換行的列也讀得到
-        Assert.Contains(r.MaskedLines, l => l.Contains("999"));                     // 遮蔽版把數字換成 9
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var big5 = Encoding.GetEncoding(950).GetBytes("交易日期,商品名稱,交易別,成交股數,成交價格\n2020/1/2,中華電,現股買進,1000,100\nabc,中華電,現股買進,1000,100\n");
+        var r = BrokerCsvParser.Parse(BrokerCsvParser.Decode(big5));
+        Assert.Single(r.Rows);
+        Assert.Single(r.Warnings);
+        Assert.Throws<InvalidDataException>(() => BrokerCsvParser.Parse("a,b,c\n1,2,3"));
+
+        // 檔內重複的表頭列：靜默略過，不算警告
+        var dup = BrokerCsvParser.Parse("交易日期,商品名稱,交易別,成交股數,成交價格\n2020/1/2,中華電,現股買進,1000,100\n交易日期,商品名稱,交易別,成交股數,成交價格\n2020/1/3,中華電,現股買進,1000,101");
+        Assert.Equal(2, dup.Rows.Count);
+        Assert.Empty(dup.Warnings);
     }
 
-    [Fact]
-    public void 解析_千分位逗號_含被切開與全形()
-    {
-        // 截圖裡的 "7, 743" 逗號後有空格；PDF 抽出時可能是 "7," + "743" 兩個字詞；也可能是全形
-        var page = new List<TdccPdfWord>();
-        page.AddRange(Line(100, "114", "11", "13", "00878", "國泰永續高股息", "賣出", "24,", "000", "24,", "585"));
-        page.AddRange(Line(80, "114", "11", "25", "9924", "福興", "買進", "５，０００", "１８，０００"));
-        page.AddRange(Line(60, "114", "11", "25", "006208", "富邦台50", "買進", "1,000", "7,702"));
-        var r = TdccTransactionPdfParser.ParseWords(new[] { (IReadOnlyList<TdccPdfWord>)page });
-        Assert.Equal((24000L, 24585L), (r.Rows[0].Shares, r.Rows[0].Balance));
-        Assert.Equal((5000L, 18000L), (r.Rows[1].Shares, r.Rows[1].Balance));
-        Assert.Equal((1000L, 7702L), (r.Rows[2].Shares, r.Rows[2].Balance));
-    }
-
-    [Fact]
-    public void 解析_看不懂的摘要與西元日期()
-    {
-        var page = Line(100, "2025/03/05", "2330", "台積電", "無償配股", "10", "1,010");
-        var r = TdccTransactionPdfParser.ParseWords(new[] { (IReadOnlyList<TdccPdfWord>)page });
-        var row = Assert.Single(r.Rows);
-        Assert.Equal(("2025-03-05", "無償配股", null), (row.Date, row.Memo, row.Delta));
-        Assert.Equal(1010, row.Balance);
-    }
-
-    [Fact]
-    public void 讀檔_不是PDF或沒有文字時說明清楚()
-    {
-        var ex = Assert.Throws<InvalidDataException>(() => TdccTransactionPdfParser.ParseFile(new MemoryStream(new byte[] { 1, 2, 3 }), null));
-        Assert.Contains("無法讀取", ex.Message);
-
-        // 真的 PDF (只能用西文字型產生)：文字讀得出來，沒有集保摘要所以沒有交易列
-        var b = new PdfDocumentBuilder();
-        var font = b.AddStandard14Font(Standard14Font.Helvetica);
-        var page = b.AddPage(595, 842);
-        page.AddText("114 12 08 006208 FUBON 41 7743", 10, new PdfPoint(30, 700), font);
-        using var ms = new MemoryStream(b.Build());
-        var r = TdccTransactionPdfParser.ParseFile(ms, null);
-        Assert.Null(Assert.Single(r.Rows).Delta);   // 摘要不是集保用語：讀得到列，但不會匯入
-        Assert.Contains(r.MaskedLines, l => l.Contains("999 99 99 999999"));
-    }
-
-    // ── 預覽與儲存 ──
-
-    private async Task<(HoldingImportService Svc, HoldingTradeRepository Trades, StockPriceRepository Prices)> CreateAsync()
+    private async Task<(HoldingImportService Svc, HoldingTradeRepository Trades)> CreateAsync()
     {
         await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
         var trades = new HoldingTradeRepository(_db.Configuration);
         var prices = new StockPriceRepository(_db.Configuration);
         var pnl = new HoldingPnlService(trades, new StockDividendRepository(_db.Configuration), prices, prices);
-        return (new HoldingImportService(trades, pnl, prices), trades, prices);
-    }
-
-    private static TdccTxnRow R(string date, string id, string memo, long shares, long? balance, int order) =>
-        new(date, id, memo, shares, memo == "賣出" ? -shares : memo == "無償配股" ? null : shares, balance, order, "");
-
-    [Fact]
-    public async Task 預覽_期初庫存由餘額推算_價格帶收盤價_配股不匯入()
-    {
-        var (svc, _, prices) = await CreateAsync();
-        await prices.UpsertPricesAsync(new[]
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[]
         {
-            new StockDailyPriceEntity { StockId = "006208", TradeDate = "2025-11-07", ClosePrice = 100 },
-            new StockDailyPriceEntity { StockId = "006208", TradeDate = "2025-11-10", ClosePrice = 101 },
+            new StockNameEntity { StockId = "6863", StockName = "至上" },
+            new StockNameEntity { StockId = "2412", StockName = "中華電" },
+            new StockNameEntity { StockId = "9001", StockName = "重名" },
+            new StockNameEntity { StockId = "9002", StockName = "重名" },
         });
-        // PDF 新到舊：order 0 最新
-        var rows = new[]
-        {
-            R("2025-11-25", "006208", "買進", 1000, 7702, 0),
-            R("2025-11-14", "2881", "劃撥配發", 7, 7, 1),
-            R("2025-11-13", "2881", "賣出", 318, 0, 2),
-            R("2025-11-10", "006208", "買進", 40, 6702, 3),
-        };
-        var p = await svc.BuildPreviewAsync(rows);
-
-        // 006208：最早一列餘額 6702 − 存入 40 = 期初 6662 股，日期為檔內最早日前一天
-        var open = p.Rows.Single(r => r.StockId == "006208" && r.Side == "O");
-        Assert.Equal((6662L, "2025-11-09"), (open.Shares, open.Date));
-        Assert.Equal(100, open.Price);                      // 11/09 是週日：用 11/07 收盤
-        Assert.Equal("2025-11-07 收盤價", open.PriceNote);
-        Assert.Equal(101, p.Rows.Single(r => r.Date == "2025-11-10").Price);
-        Assert.Null(p.Rows.Single(r => r.Date == "2025-11-25").Price);   // 沒股價：要使用者自己填
-        // 2881：最早一列賣 318、餘額 0 → 期初 318；配股列略過
-        Assert.Equal(318, p.Rows.Single(r => r.StockId == "2881" && r.Side == "O").Shares);
-        Assert.NotNull(p.Rows.Single(r => r.Memo == "劃撥配發").SkipReason);
-        Assert.Empty(p.Warnings);                            // 餘額全部對得上
+        return (new HoldingImportService(trades, pnl, names), trades);
     }
 
+    private static BrokerCsvRow R(string date, string name, string kind, long shares, double price, int order) => new(date, name, kind, shares, price, order);
+
     [Fact]
-    public async Task 預覽_餘額對不上會警告()
+    public async Task 預覽_名稱對應代號_看不懂的列略過()
     {
-        var (svc, _, _) = await CreateAsync();
+        var (svc, _) = await CreateAsync();
         var p = await svc.BuildPreviewAsync(new[]
         {
-            R("2025-11-25", "006208", "買進", 1000, 9999, 0),
-            R("2025-11-10", "006208", "買進", 40, 6702, 1),
+            R("2021-11-04", "至上", "融資買進", 2000, 43.1, 0),
+            R("2021-11-05", "不存在", "現股買進", 1000, 10, 1),
+            R("2021-11-06", "重名", "現股買進", 1000, 10, 2),
+            R("2021-11-07", "中華電", "融券賣出", 1000, 10, 3),
+            R("2021-11-08", "中華電", "現股買進", 1000, 0, 4),
+            R("2021-11-09", "至上", "現股賣出", 2000, 0, 5),
         });
-        Assert.Contains(p.Warnings, w => w.Contains("餘額對不上") && w.Contains("006208"));
+        Assert.Contains("價格為 0", p.Rows.Single(r => r.Date == "2021-11-08").SkipReason);
+        Assert.Contains("找不到換發新股", p.Rows.Single(r => r.Date == "2021-11-09").SkipReason);   // 價格 0 的賣出沒有後續買進：不匯入
     }
 
     [Fact]
-    public async Task 儲存_重複匯入略過_賣超停下該檔()
+    public async Task 儲存_用CSV成交價_重複匯入略過_賣超停下該檔()
     {
-        var (svc, trades, prices) = await CreateAsync();
-        await prices.UpsertPricesAsync(new[]
-        {
-            new StockDailyPriceEntity { StockId = "9924", TradeDate = "2025-11-24", ClosePrice = 50 },
-            new StockDailyPriceEntity { StockId = "9924", TradeDate = "2025-11-25", ClosePrice = 52 },
-        });
+        var (svc, trades) = await CreateAsync();
         var rows = new[]
         {
-            R("2025-11-25", "9924", "買進", 5000, 18000, 0),
+            R("2021-11-04", "至上", "融資買進", 2000, 43.1, 0),
+            R("2021-11-10", "至上", "融資買進", 15000, 44.05, 1),
+            R("2021-11-30", "至上", "融資賣出", 17000, 44.85, 2),
         };
-        var p = await svc.BuildPreviewAsync(rows);
-        var s = await svc.SaveAsync(p.Rows);
-        Assert.Equal(2, s.Imported);                          // 期初 13,000 ＋ 買進 5,000
-        var saved = (await trades.GetByStockIdAsync("9924")).ToList();
-        Assert.Equal(new[] { "O", "B" }, saved.Select(t => t.Side));
-        Assert.Equal(13000, saved[0].Shares);
-        Assert.Equal(52, saved[1].Price);
-        Assert.Equal(137, saved[1].Fee, 0);                    // 預設手續費：260,000 × 0.1425% × 3.7 折 = 137.1 取整
-        Assert.False(saved[1].FeeManual);
+        var s = await svc.SaveAsync((await svc.BuildPreviewAsync(rows)).Rows);
+        Assert.Equal(3, s.Imported);
+        var saved = (await trades.GetByStockIdAsync("6863")).ToList();
+        Assert.Equal(new[] { "B", "B", "S" }, saved.Select(t => t.Side));
+        Assert.Equal(44.05, saved[1].Price);
+        Assert.Equal(HoldingImportService.ImportNote, saved[0].Note);
+        Assert.False(saved[0].FeeManual);
+        Assert.True(saved[2].Tax > 0);
 
-        // 再匯入同一份：全部略過，不重複記帳
-        var p2 = await svc.BuildPreviewAsync(rows);
+        var p2 = await svc.BuildPreviewAsync(rows);                      // 再匯一次：全部略過
         Assert.All(p2.Rows, r => Assert.False(r.CanImport));
-        Assert.Equal(0, (await svc.SaveAsync(p2.Rows)).Imported);
-        Assert.Equal(2, (await trades.GetByStockIdAsync("9924")).Count());
 
-        // 賣超：持股 18,000 卻賣 30,000 → 這檔不匯入並說明
-        var p3 = await svc.BuildPreviewAsync(new[] { R("2025-12-01", "9924", "賣出", 30000, 0, 0), R("2025-11-25", "9924", "買進", 5000, 18000, 1) });
-        foreach (var r in p3.Rows.Where(r => r.CanImport)) r.Price ??= 60;
+        var p3 = await svc.BuildPreviewAsync(new[] { R("2021-12-02", "中華電", "現股賣出", 5000, 50, 0) });   // 沒有持股可賣
         var s3 = await svc.SaveAsync(p3.Rows);
         Assert.Equal(0, s3.Imported);
         Assert.Single(s3.Problems);
-        Assert.Equal(2, (await trades.GetByStockIdAsync("9924")).Count());
+    }
+
+    private static BrokerCsvRow[] Rows(string tsv) =>
+        BrokerCsvParser.Parse("交易日期,商品名稱,交易別,成交股數,成交價格\n" + tsv.Replace('\t', ',')).Rows.ToArray();
+
+    [Fact]
+    public async Task 減資_佳世達_猜配對_未確認不能匯入_確認後記成一筆減資()
+    {
+        var (svc, trades) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "2352", StockName = "佳世達" } });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2025/5/9\t佳世達\t現股買進\t2000\t25.95\n2025/9/30\t佳世達\t現股賣出\t2000\t0\n2025/10/7\t佳世達\t現股買進\t1640\t28.47\n2025/11/13\t佳世達\t現股賣出\t1640\t28.27"));
+        var pair = Assert.Single(p.Pairs);
+        Assert.Equal(1640, pair.Buy!.Shares);                                    // 猜 10/7 的買進
+        Assert.Equal((1640L, 360L), (pair.ExchangedShares, pair.Cancelled));
+        Assert.Equal(("減資賣出", "減資買入"), (pair.Sell.Memo, pair.Buy.Memo));
+        Assert.Equal(1, p.PendingPairs);
+        Assert.Equal(4, p.Rows.Count(r => r.CanImport));                         // 原始四列都保留
+
+        var blocked = await svc.SaveAsync(p.Rows);                               // 沒確認：整檔不匯入
+        Assert.Equal(0, blocked.Imported);
+        Assert.Single(blocked.Problems);
+
+        pair.Confirmed = true;
+        Assert.Equal(0, p.PendingPairs);
+        Assert.Equal(3, (await svc.SaveAsync(p.Rows)).Imported);                 // 買進、減資、賣出；減資買入全是換發所以不另記
+        var saved = (await trades.GetByStockIdAsync("2352")).ToList();
+        Assert.Equal(new[] { "B", "R", "S" }, saved.Select(t => t.Side));
+        Assert.Equal((360L, 10.0, 0.0, HoldingImportService.ReductionNote), (saved[1].Shares, saved[1].Price, saved[1].Fee, saved[1].Note));
+        var r = HoldingPnl.Calculate(saved, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(0, r.Trades[1].Realized ?? 0);
+        Assert.Equal(0, r.Summary.Shares);
+        Assert.Empty(r.Warnings);
+
+        // 再匯一次：已有這天的減資 → 價格 0 的賣出略過，其餘列也已存在
+        var again = await svc.BuildPreviewAsync(Rows(
+            "2025/5/9\t佳世達\t現股買進\t2000\t25.95\n2025/9/30\t佳世達\t現股賣出\t2000\t0\n2025/10/7\t佳世達\t現股買進\t1640\t28.47\n2025/11/13\t佳世達\t現股賣出\t1640\t28.27"));
+        Assert.Empty(again.Pairs);
+        Assert.Equal(1, again.Rows.Count(r => r.CanImport));   // 10/7 換發買進沒有配對，仍會當一般買進出現 (使用者自己取消勾選)
+    }
+
+    [Fact]
+    public async Task 減資_福興_拆開買入_換發12000加一般買入1000()
+    {
+        var (svc, trades) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "9924", StockName = "福興" } });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2025/5/9\t福興\t現股買進\t15000\t46\n2025/9/30\t福興\t現股賣出\t15000\t0\n2025/10/7\t福興\t現股買進\t13000\t43.48\n2025/11/25\t福興\t現股買進\t5000\t53.46"));
+        var pair = Assert.Single(p.Pairs);
+        Assert.Equal(13000, pair.Buy!.Shares);                  // 11/25 超過 30 天，不是候選
+        Assert.Single(pair.Candidates);
+        pair.ExchangedShares = 12000;                            // 使用者拆開：12,000 換發 + 1,000 一般買入
+        pair.Confirmed = true;
+        Assert.Equal(3000, pair.Cancelled);
+        Assert.Equal(4, (await svc.SaveAsync(p.Rows)).Imported);
+        var saved = (await trades.GetByStockIdAsync("9924")).ToList();
+        Assert.Equal(new[] { "B", "R", "B", "B" }, saved.Select(t => t.Side));
+        Assert.Equal((3000L, 1000L), (saved[1].Shares, saved[2].Shares));
+        var r = HoldingPnl.Calculate(saved, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(13000 + 5000, r.Summary.Shares);
+        Assert.Equal(0, r.Summary.Realized);                     // 減資不產生已實現損益
+    }
+
+    [Fact]
+    public async Task 減資_換成別筆買入或標成不是減資()
+    {
+        var (svc, _) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "9924", StockName = "福興" } });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2025/5/9\t福興\t現股買進\t15000\t46\n2025/9/30\t福興\t現股賣出\t15000\t0\n2025/10/1\t福興\t現股買進\t500\t44\n2025/10/7\t福興\t現股買進\t12000\t43.48"));
+        var pair = Assert.Single(p.Pairs);
+        Assert.Equal(2, pair.Candidates.Count);
+        Assert.Equal(12000, pair.Buy!.Shares);                   // 離 7 天後最近的是 10/7
+        pair.SetBuy(pair.Candidates.Single(c => c.Shares == 500));
+        Assert.Equal(("減資買入", "買進"), (pair.Buy!.Memo, pair.Candidates.Single(c => c.Shares == 12000).Memo.Replace("現股", "")));
+        pair.SetBuy(null);                                       // 不是減資：當一般賣出，價格 0
+        Assert.False(pair.Sell.IsReduction);
+        Assert.Equal("現股賣出 (價格 0，非減資)", pair.Sell.Memo);
+        pair.Confirmed = true;
+        Assert.Equal(0, p.PendingPairs);
+    }
+
+    [Fact]
+    public void 減資_持股損益_退款降低成本不算損益()
+    {
+        var trades = new List<HoldingTradeEntity>
+        {
+            new() { Id = 1, StockId = "9924", TradeDate = "2025-04-10", Side = "B", Shares = 15000, Price = 40, Fee = 0 },
+            new() { Id = 2, StockId = "9924", TradeDate = "2025-09-30", Side = "R", Shares = 3000, Price = 10, Fee = 0 },
+        };
+        var r = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(12000, r.Summary.Shares);
+        Assert.Equal(600000 - 30000, r.Summary.TotalCost);
+        Assert.Equal(0, r.Summary.Realized);
+    }
+
+    [Fact]
+    public async Task 清除全部交易_含手動輸入()
+    {
+        var (svc, trades) = await CreateAsync();
+        await trades.AddAsync(new HoldingTradeEntity { StockId = "2412", TradeDate = "2020-01-02", Side = "B", Shares = 1000, Price = 100, Note = "集保PDF匯入" });
+        await trades.AddAsync(new HoldingTradeEntity { StockId = "6863", TradeDate = "2020-01-03", Side = "B", Shares = 1000, Price = 100 });
+        await trades.SetOverrideAsync(new HoldingDividendOverrideEntity { StockId = "2412", ExDate = "2020-07-01", CashAmount = 5 });
+        Assert.Equal(2, await svc.CountAllAsync());
+        Assert.Equal(2, await svc.DeleteAllAsync());
+        Assert.Equal(0, await svc.CountAllAsync());
+        Assert.Empty(await trades.GetOverridesAsync("2412"));
     }
 }

@@ -142,6 +142,24 @@ namespace StockDashboard.Services
                     if (shares == 0) cost = 0;
                     flows.Add((t.TradeDate, net));
                 }
+                else if (t.Side == "R")
+                {
+                    // 減資：註銷 Shares 股，退還股款 Shares × Price 視為資本返還，只降低總成本 (不算已實現損益)；
+                    // 退款超過總成本的部分、或股數全部註銷時的剩餘成本，才認列損益
+                    long cut = t.Shares;
+                    if (cut > shares)
+                    {
+                        warning = $"減資註銷 {t.Shares:N0} 股超過當時持股 {shares:N0} 股 (以持股為上限計算)";
+                        result.Warnings.Add($"{t.TradeDate}：{warning}");
+                        cut = shares;
+                    }
+                    double refund = cut * t.Price;
+                    cost -= refund;
+                    if (cost < 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; }
+                    shares -= cut;
+                    if (shares == 0 && cost > 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; }
+                    if (refund != 0) flows.Add((t.TradeDate, refund));
+                }
                 else
                 {
                     double amount = t.Shares * t.Price + (t.Side == "O" ? 0 : t.Fee);
@@ -200,7 +218,7 @@ namespace StockDashboard.Services
             var list = new List<HoldingTradeEntity>();
             foreach (var t in trades)
             {
-                if (t.FeeManual || t.Side == "O") { list.Add(t); continue; }
+                if (t.FeeManual || t.Side is "O" or "R") { list.Add(t); continue; }
                 list.Add(new HoldingTradeEntity
                 {
                     Id = t.Id, StockId = t.StockId, TradeDate = t.TradeDate, Seq = t.Seq, Side = t.Side, Shares = t.Shares, Price = t.Price,
@@ -213,7 +231,7 @@ namespace StockDashboard.Services
         /// <summary>預設手續費：成交金額 × 0.1425% × 折數倍率 feeFactor (最低 20 元)；賣出證交稅：ETF (代號 00 開頭) 0.1%、一般股票 0.3%。使用者可自己填實際金額。</summary>
         public static (double Fee, double Tax) DefaultCosts(string stockId, string side, long shares, double price, double feeFactor = 1.0)
         {
-            if (side == "O") return (0, 0);
+            if (side is "O" or "R") return (0, 0);
             double amount = shares * price;
             double fee = Math.Max(20, Math.Round(amount * 0.001425 * feeFactor));
             double tax = side == "S" ? Math.Round(amount * (stockId.StartsWith("00") ? 0.001 : 0.003)) : 0;

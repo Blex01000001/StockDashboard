@@ -1,19 +1,20 @@
 <details class="import-box" open="@_open">
-    <summary class="import-summary" @onclick="ToggleOpen" @onclick:preventDefault="true">📥 匯入集保交易明細 PDF（集保 e 手掌握）</summary>
+    <summary class="import-summary" @onclick="ToggleOpen" @onclick:preventDefault="true">📥 匯入券商交易明細 CSV</summary>
     @if (_open)
     {
-        <p class="hint">檔案只在這台電腦上讀取、不會傳到別處，也不會存檔。PDF 沒有成交價與手續費：價格先帶「當日收盤價」，預覽時可逐筆修改；手續費、證交稅空白就用預設算法。</p>
+        <p class="hint">檔案只在這台電腦上讀取、不會傳到別處，也不會存檔。欄位：交易日期、商品名稱、交易別（現股／融資 買進／賣出）、成交股數、成交價格；商品名稱會對應股票清單的簡稱。手續費、證交稅空白就用預設算法，預覽時可逐筆修改。融資與現股不分開記，同一檔合併計算（融資利息不計）。</p>
         <div class="import-form">
             <label class="field">
-                <span class="field-label">PDF 檔</span>
-                <InputFile class="dark-input file-input" accept=".pdf,application/pdf" OnChange="OnFileChosen" />
-            </label>
-            <label class="field">
-                <span class="field-label">PDF 密碼（沒有密碼就空白）</span>
-                <input type="password" class="dark-input pwd-input" autocomplete="off" @bind="_password" @bind:event="oninput" />
+                <span class="field-label">CSV 檔</span>
+                <InputFile class="dark-input file-input" accept=".csv,text/csv" OnChange="OnFileChosen" />
             </label>
             <button class="action-btn" @onclick="ParseAsync" disabled="@(_busy || _fileBytes == null)">解析</button>
         </div>
+        @if (_tradeCount > 0)
+        {
+            <p class="hint">資料庫裡目前有 @_tradeCount 筆交易（含手動輸入的）。要整批重來時：
+                <button class="action-btn" @onclick="DeleteAllAsync" disabled="@_busy">清除全部 @_tradeCount 筆交易</button></p>
+        }
 
         @if (!string.IsNullOrEmpty(_message))
         {
@@ -24,24 +25,50 @@
             <p class="ok-text">✅ @_info</p>
         }
 
-        @if (_maskedLines.Count > 0)
-        {
-            <label class="mask-toggle"><input type="checkbox" @bind="_showLines" /> 顯示讀到的文字（數字已遮蔽成 9，格式讀錯要回報時可貼這段）</label>
-            @if (_showLines)
-            {
-                <pre class="mask-lines">@string.Join("\n", _maskedLines)</pre>
-            }
-        }
-
         @if (_preview != null)
         {
             @foreach (var w in _preview.Warnings)
             {
                 <div class="alert-box">⚠️ @w</div>
             }
+            @if (_preview.Pairs.Any(p => p.Active))
+            {
+                <div class="pair-box">
+                    <div class="pair-title">減資確認：券商把減資記成「賣出、價格 0」，換發新股則出現在之後的一筆買進。程式只能猜是哪一筆，請確認後才能匯入。</div>
+                    @foreach (var p in _preview.Pairs.Where(p => p.Active))
+                    {
+                        <div class="pair-item @(p.Confirmed && p.Problem == null ? "pair-ok" : "")">
+                            <div><b>@p.Sell.StockId @p.Sell.StockName</b>　@p.Sell.Date 賣出 @p.Sell.Shares.ToString("N0") 股 @@ 0（舊股註銷）</div>
+                            <label class="pair-field">換發新股的買入：
+                                <select class="dark-input cell-input" value="@PairIndex(p)" @onchange="e => OnPairBuyChanged(p, e.Value?.ToString())">
+                                    @for (int i = 0; i < p.Candidates.Count; i++)
+                                    {
+                                        var c = p.Candidates[i];
+                                        <option value="@i">@c.Date 買進 @c.Shares.ToString("N0") 股 @@ @c.Price</option>
+                                    }
+                                    <option value="-1">不是減資（當成一般賣出）</option>
+                                </select>
+                            </label>
+                            @if (p.Buy != null)
+                            {
+                                <label class="pair-field">其中屬於換發的股數：
+                                    <input type="number" class="dark-input cell-input" min="0" max="@p.Buy.Shares" value="@p.ExchangedShares" @onchange="e => OnExchangedChanged(p, e.Value?.ToString())" />
+                                </label>
+                                <div class="hint">註銷 @p.Cancelled.ToString("N0") 股；退款 = 下表「減資賣出」列的價格（每股退還股款，預設面額 10 元）× 註銷股數。@(p.Buy.Shares > p.ExchangedShares ? $"這筆買入的另外 {(p.Buy.Shares - p.ExchangedShares):N0} 股會當一般買入（價格在下表改）。" : "")</div>
+                            }
+                            else
+                            {
+                                <div class="hint">這筆會當成一般賣出，價格 0（請在下表改成實際成交價，否則會以 0 元賣出）。</div>
+                            }
+                            @if (p.Problem != null) { <div class="alert-box">⚠️ @p.Problem</div> }
+                            <label class="pair-field"><input type="checkbox" checked="@p.Confirmed" @onchange="e => p.Confirmed = (bool)(e.Value ?? false)" /> 我已確認這組配對正確</label>
+                        </div>
+                    }
+                </div>
+            }
             <table class="pnl-table import-table">
                 <thead>
-                    <tr><th>匯入</th><th>日期</th><th>代號</th><th>名稱</th><th>動作</th><th class="num">股數</th><th class="num">價格</th><th>價格來源</th><th class="num">手續費</th><th class="num">證交稅</th><th>備註</th></tr>
+                    <tr><th>匯入</th><th>日期</th><th>代號</th><th>名稱</th><th>動作</th><th class="num">股數</th><th class="num">成交價</th><th class="num">手續費</th><th class="num">證交稅</th><th>備註</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var r in _preview.Rows)
@@ -50,29 +77,21 @@
                             <td>@if (r.CanImport) { <input type="checkbox" @bind="r.Include" /> }</td>
                             <td>@r.Date</td>
                             <td>@r.StockId</td>
-                            <td>@(_names.TryGetValue(r.StockId, out var n) ? n : "")</td>
-                            <td class="@(r.Side == "S" ? "sell" : "buy")">@(r.Side == "O" ? "期初庫存" : r.Memo)</td>
+                            <td>@r.StockName</td>
+                            <td class="@(r.Side is "S" or "R" ? "sell" : "buy")">@r.Memo</td>
                             <td class="num">@r.Shares.ToString("N0")</td>
                             @if (r.CanImport)
                             {
                                 <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="r.Price" /></td>
-                                <td class="note">@r.PriceNote</td>
-                                @if (r.Side == "O")
-                                {
-                                    <td></td><td></td>
-                                }
-                                else
-                                {
-                                    <td class="num"><input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /></td>
-                                    <td class="num">
-                                        @if (r.Side == "S") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Tax.ToString("N0")" @bind="r.Tax" /> }
-                                    </td>
-                                }
-                                <td class="note">@(r.Side == "O" ? "之前持有的股數，成本預設為當時收盤價，有平均成本請改掉" : "")</td>
+                                <td class="num"><input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /></td>
+                                <td class="num">
+                                    @if (r.Side == "S") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Tax.ToString("N0")" @bind="r.Tax" /> }
+                                </td>
+                                <td class="note">@(r.IsReduction ? "減資賣出：成交價＝每股退還股款（預設面額 10 元，請對照入帳金額；沒退錢改 0）；退款只降低成本、不算損益；不收手續費與稅" : r.IsReductionBuy ? "減資買入：換發的新股，已併入減資，不另記成本" : "")</td>
                             }
                             else
                             {
-                                <td colspan="4"></td>
+                                <td colspan="3"></td>
                                 <td class="note">@r.SkipReason</td>
                             }
                         </tr>
@@ -80,8 +99,9 @@
                 </tbody>
             </table>
             <div class="import-actions">
-                <button class="action-btn" @onclick="SaveAsync" disabled="@(_busy || ImportCount == 0)">匯入 @ImportCount 筆</button>
-                <span class="hint">已存在的交易會自動略過，重複匯入同一份 PDF 不會重複記帳；賣出超過持股的那一檔會停下並說明。</span>
+                <button class="action-btn" @onclick="SaveAsync" disabled="@(_busy || ImportCount == 0 || _preview.PendingPairs > 0)">匯入 @ImportCount 筆</button>
+                @if (_preview.PendingPairs > 0) { <span class="hint">還有 @_preview.PendingPairs 組減資配對未確認</span> }
+                <span class="hint">已存在的交易會自動略過，重複匯入同一份 CSV 不會重複記帳；賣出超過持股的那一檔會停下並說明。</span>
             </div>
         }
     }

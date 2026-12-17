@@ -150,6 +150,7 @@
                 <select class="dark-input side-select" @bind="NewSide">
                     <option value="B">買進</option>
                     <option value="S">賣出</option>
+                    <option value="R">減資 (註銷股數、每股退款)</option>
                     <option value="O">期初庫存</option>
                 </select>
             </label>
@@ -158,10 +159,10 @@
                 <input type="number" class="dark-input num-input" min="1" @bind="NewShares" />
             </label>
             <label class="field">
-                <span class="field-label">@(NewSide == "O" ? "每股成本" : "成交價")</span>
+                <span class="field-label">@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : "成交價")</span>
                 <input type="number" class="dark-input num-input" step="0.01" min="0" @bind="NewPrice" />
             </label>
-            @if (NewSide != "O")
+            @if (NewSide is not ("O" or "R"))
             {
                 <label class="field">
                     <span class="field-label">手續費（空白＝自動）</span>
@@ -202,12 +203,13 @@
                                     <select class="dark-input cell-input" @bind="EditSide">
                                         <option value="B">買進</option>
                                         <option value="S">賣出</option>
+                                        <option value="R">減資 (註銷股數、每股退款)</option>
                                         <option value="O">期初庫存</option>
                                     </select>
                                 </td>
                                 <td class="num"><input type="number" class="dark-input cell-input" min="1" @bind="EditShares" /></td>
                                 <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="EditPrice" /></td>
-                                <td class="num">@if (EditSide != "O") { <input type="number" class="dark-input cell-input" min="0" @bind="EditFee" /> }</td>
+                                <td class="num">@if (EditSide is not ("O" or "R")) { <input type="number" class="dark-input cell-input" min="0" @bind="EditFee" /> }</td>
                                 <td class="num">@if (EditSide == "S") { <input type="number" class="dark-input cell-input" min="0" @bind="EditTax" /> }</td>
                                 <td colspan="3" class="edit-hint">修改後會重算持股與損益</td>
                                 <td><input type="text" class="dark-input cell-input note-cell" maxlength="100" @bind="EditNote" /></td>
@@ -221,7 +223,7 @@
                         {
                             <tr>
                                 <td>@t.TradeDate</td>
-                                <td class="@(t.Side == "S" ? "sell" : "buy")">@SideText(t.Side)</td>
+                                <td class="@(t.Side is "S" or "R" ? "sell" : "buy")">@SideText(t.Side)</td>
                                 <td class="num">@t.Shares.ToString("N0")</td>
                                 <td class="num">@t.Price.ToString("N2")</td>
                                 <td class="num">@t.Fee.ToString("N0")</td>

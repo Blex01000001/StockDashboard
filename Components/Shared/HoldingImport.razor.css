@@ -35,10 +35,6 @@
     color-scheme: dark;
 }
 
-.import-form .pwd-input {
-    width: 200px;
-}
-
 .hint {
     margin: 10px 0;
     font-size: 0.8rem;
@@ -48,23 +44,6 @@
 .ok-text {
     color: #26a69a;
     font-size: 0.85rem;
-}
-
-.mask-toggle {
-    display: block;
-    margin: 8px 0;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-}
-
-.mask-lines {
-    max-height: 260px;
-    overflow: auto;
-    padding: 8px 10px;
-    font-size: 0.75rem;
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    white-space: pre-wrap;
 }
 
 .import-actions {
@@ -105,4 +84,33 @@
     width: 90px;
     padding: 4px 6px !important;
     text-align: right;
+}
+
+.pair-box {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+}
+
+.pair-title {
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+    color: #ffb74d;
+}
+
+.pair-item {
+    padding: 8px 0;
+    border-top: 1px solid var(--border-color);
+    font-size: 0.85rem;
+}
+
+.pair-item.pair-ok {
+    opacity: 0.75;
+}
+
+.pair-field {
+    display: block;
+    margin: 6px 0;
+    color: var(--text-muted);
 }
