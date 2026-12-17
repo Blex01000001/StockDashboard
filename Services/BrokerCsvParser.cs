@@ -45,6 +45,7 @@ namespace StockDashboard.Services
             for (int n = 1; n < lines.Count; n++)
             {
                 var f = SplitLine(lines[n]);
+                if (f.Count > iDate && f[iDate].Trim() == "交易日期") continue;   // 檔內重複出現的表頭 (多頁合併的檔案)
                 if (f.Count <= need) { warnings.Add($"第 {n + 1} 行欄位不足，已略過。"); continue; }
                 string rawDate = f[iDate].Trim();
                 if (!DateTime.TryParseExact(rawDate, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))

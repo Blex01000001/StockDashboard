@@ -41,6 +41,11 @@ public class HoldingImportTests : IDisposable
         Assert.Single(r.Rows);
         Assert.Single(r.Warnings);
         Assert.Throws<InvalidDataException>(() => BrokerCsvParser.Parse("a,b,c\n1,2,3"));
+
+        // 檔內重複的表頭列：靜默略過，不算警告
+        var dup = BrokerCsvParser.Parse("交易日期,商品名稱,交易別,成交股數,成交價格\n2020/1/2,中華電,現股買進,1000,100\n交易日期,商品名稱,交易別,成交股數,成交價格\n2020/1/3,中華電,現股買進,1000,101");
+        Assert.Equal(2, dup.Rows.Count);
+        Assert.Empty(dup.Warnings);
     }
 
     private async Task<(HoldingImportService Svc, HoldingTradeRepository Trades)> CreateAsync()
@@ -72,12 +77,14 @@ public class HoldingImportTests : IDisposable
             R("2021-11-05", "不存在", "現股買進", 1000, 10, 1),
             R("2021-11-06", "重名", "現股買進", 1000, 10, 2),
             R("2021-11-07", "中華電", "融券賣出", 1000, 10, 3),
+            R("2021-11-08", "中華電", "現股買進", 1000, 0, 4),
         });
+        Assert.Contains("價格為 0", p.Rows.Single(r => r.Date == "2021-11-08").SkipReason);
         var ok = Assert.Single(p.Rows, r => r.CanImport);
         Assert.Equal(("6863", "B", 43.1), (ok.StockId, ok.Side, ok.Price));
         Assert.Contains("找不到", p.Rows.Single(r => r.StockName == "不存在").SkipReason);
         Assert.Contains("多個代號", p.Rows.Single(r => r.StockName == "重名").SkipReason);
-        Assert.Contains("看不懂", p.Rows.Single(r => r.StockName == "中華電").SkipReason);
+        Assert.Contains("看不懂", p.Rows.Single(r => r.Date == "2021-11-07").SkipReason);
     }
 
     [Fact]

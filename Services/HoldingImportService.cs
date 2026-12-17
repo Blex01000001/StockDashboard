@@ -82,6 +82,7 @@ namespace StockDashboard.Services
                 if (!byName.TryGetValue(Norm(r.Name), out var ids)) row.SkipReason = $"找不到名稱「{r.Name}」對應的代號 (股票清單沒有；可能已改名或下市)";
                 else if (ids.Count > 1) row.SkipReason = $"名稱「{r.Name}」對應多個代號 ({string.Join("、", ids)})，無法判斷";
                 else row.StockId = ids[0];
+                if (row.SkipReason == null && r.Price <= 0) row.SkipReason = "成交價格為 0 (可能是配股、轉入或資料缺漏)，未匯入";
                 if (row.SkipReason == null && side == null) row.SkipReason = $"看不懂的交易別「{r.Kind}」，未匯入";
                 preview.Rows.Add(row);
             }
