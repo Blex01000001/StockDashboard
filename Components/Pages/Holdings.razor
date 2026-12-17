@@ -27,7 +27,7 @@
             @foreach (var row in Overview)
             {
                 var s = row.Summary;
-                <tr class="clickable @(row.StockId == StockId ? "selected" : "")" @onclick="() => SelectAsync(row.StockId)">
+                <tr class="clickable @(row.StockId == StockId ? "selected" : "") @(s.Shares == 0 ? "closed" : "")" @onclick="() => SelectAsync(row.StockId)">
                     <td>@row.StockId @(row.HasWarning ? "⚠️" : "")</td>
                     <td>@(Names.TryGetValue(row.StockId, out var n) ? n : "")</td>
                     <td class="num">@(s.Shares > 0 ? s.Shares.ToString("N0") : "已出清")</td>
