@@ -31,6 +31,19 @@
             {
                 <div class="alert-box">⚠️ @w</div>
             }
+            @if (_preview.Shortfalls.Count > 0)
+            {
+                <div class="pair-box">
+                    <div class="pair-title">依 CSV 順序算下來，這些檔會賣超（更早的買進不在檔內，例如 2017 年前買的）。可補一筆「期初庫存」，補完要在下表填每股成本（有券商平均成本就填那個）。不補的話，賣超那一列起的交易不會匯入。</div>
+                    @foreach (var f in _preview.Shortfalls)
+                    {
+                        <div class="pair-item">
+                            <b>@f.StockId @f.StockName</b>　@f.FirstSellDate 賣出時缺 @f.Shares.ToString("N0") 股
+                            <button class="action-btn" @onclick="() => AddOpeningAsync(f)" disabled="@_busy">補期初庫存 @f.Shares.ToString("N0") 股</button>
+                        </div>
+                    }
+                </div>
+            }
             @if (_preview.UnknownNames.Count > 0)
             {
                 <div class="pair-box">
@@ -67,7 +80,14 @@
                                 <label class="pair-field">其中屬於換發的股數：
                                     <input type="number" class="dark-input cell-input" min="0" max="@p.Buy.Shares" value="@p.ExchangedShares" @onchange="e => OnExchangedChanged(p, e.Value?.ToString())" />
                                 </label>
-                                <div class="hint">註銷 @p.Cancelled.ToString("N0") 股；退款 = 下表「減資賣出」列的價格（每股退還股款，預設面額 10 元）× 註銷股數。@(p.Buy.Shares > p.ExchangedShares ? $"這筆買入的另外 {(p.Buy.Shares - p.ExchangedShares):N0} 股會當一般買入（價格在下表改）。" : "")</div>
+                                @if (p.OrdinaryShares > 0)
+                                {
+                                    <label class="pair-field">另外買進的 @p.OrdinaryShares.ToString("N0") 股，實際成交金額（元，必填）：
+                                        <input type="number" class="dark-input cell-input amount-input" min="0" placeholder="例如 43480" value="@p.OrdinaryAmount" @onchange="e => OnAmountChanged(p, e.Value?.ToString())" />
+                                    </label>
+                                    @if (p.OrdinaryAmount is >= 0) { <div class="hint">每股 @p.OrdinaryPrice.ToString("N2") 元</div> }
+                                }
+                                <div class="hint">註銷 @p.Cancelled.ToString("N0") 股；退款 = 下表「減資賣出」列的價格（每股退還股款，預設面額 10 元）× 註銷股數。@(p.Buy.Shares > p.ExchangedShares ? $"這筆買入的另外 {p.OrdinaryShares:N0} 股會當一般買入（用上面填的成交金額）。" : "")</div>
                             }
                             else
                             {
@@ -95,8 +115,15 @@
                             <td class="num">@r.Shares.ToString("N0")</td>
                             @if (r.CanImport)
                             {
-                                <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="r.Price" /></td>
-                                <td class="num"><input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /></td>
+                                @if (r.IsReductionBuy)
+                                {
+                                    <td class="num">@(r.Pair!.OrdinaryShares > 0 ? r.Pair.OrdinaryPrice.ToString("N2") : "—")</td>
+                                }
+                                else
+                                {
+                                    <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="r.Price" /></td>
+                                }
+                                <td class="num">@if (r.Side != "O") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /> }</td>
                                 <td class="num">
                                     @if (r.Side == "S") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Tax.ToString("N0")" @bind="r.Tax" /> }
                                 </td>

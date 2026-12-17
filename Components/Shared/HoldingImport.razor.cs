@@ -36,7 +36,12 @@ namespace StockDashboard.Components.Shared
         private async Task ApplyCodesAsync()
         {
             _busy = true; _message = string.Empty;
-            try { _preview = await Importer.BuildPreviewAsync(_parsedRows, _codeByName); }
+            try
+            {
+                await Importer.SaveManualNamesAsync(_codeByName);   // 名稱存進名稱表：下次比對得到，持股頁也有名稱
+                _preview = await Importer.BuildPreviewAsync(_parsedRows, _codeByName);
+                await Importer.FindShortfallsAsync(_preview);
+            }
             catch (Exception ex) { _message = $"重新解析失敗: {ex.Message}"; }
             finally { _busy = false; }
         }
@@ -46,15 +51,36 @@ namespace StockDashboard.Components.Shared
 
         private static int PairIndex(ReductionPair p) => p.Buy == null ? -1 : p.Candidates.IndexOf(p.Buy);
 
-        private static void OnPairBuyChanged(ReductionPair p, string? v)
+        private async Task OnPairBuyChanged(ReductionPair p, string? v)
         {
             if (!int.TryParse(v, out int i) || i < 0 || i >= p.Candidates.Count) p.SetBuy(null);
             else p.SetBuy(p.Candidates[i]);
+            await RefreshShortfallsAsync();
         }
 
-        private static void OnExchangedChanged(ReductionPair p, string? v)
+        private async Task OnExchangedChanged(ReductionPair p, string? v)
         {
             if (long.TryParse(v, out long n)) { p.ExchangedShares = n; p.Confirmed = false; }
+            await RefreshShortfallsAsync();
+        }
+
+        private async Task OnAmountChanged(ReductionPair p, string? v)
+        {
+            p.OrdinaryAmount = double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double a) ? a : null;
+            p.Confirmed = false;
+            await RefreshShortfallsAsync();
+        }
+
+        private async Task RefreshShortfallsAsync()
+        {
+            if (_preview != null) await Importer.FindShortfallsAsync(_preview);
+        }
+
+        private async Task AddOpeningAsync(ShortfallInfo info)
+        {
+            if (_preview == null) return;
+            Importer.AddOpening(_preview, info);
+            await Importer.FindShortfallsAsync(_preview);
         }
 
         private void ToggleOpen() => _open = !_open;
@@ -93,6 +119,7 @@ namespace StockDashboard.Components.Shared
                 _parsedRows = parsed.Rows;
                 _codeByName = new();
                 _preview = await Importer.BuildPreviewAsync(_parsedRows);
+                await Importer.FindShortfallsAsync(_preview);
                 foreach (var w in parsed.Warnings) _preview.Warnings.Add(w);
                 _info = $"讀到 {parsed.Rows.Count} 列交易，可匯入 {_preview.Rows.Count(r => r.CanImport)} 筆。請確認後再按匯入。";
             }
