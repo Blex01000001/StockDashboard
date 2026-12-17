@@ -219,7 +219,7 @@
                                 <td class="num @PnlClass(r.Realized ?? 0)">@(r.Realized != null ? Money(r.Realized.Value) : "")</td>
                                 <td>@t.Note @(r.Warning != null ? "⚠️" : "")</td>
                                 <td class="col-action">
-                                    <button class="del-btn" @onclick="() => StartEdit(t)" disabled="@IsBusy">修改</button>
+                                    <button class="del-btn edit" @onclick="() => StartEdit(t)" disabled="@IsBusy">修改</button>
                                     <button class="del-btn danger" @onclick="() => DeleteAsync(t)" disabled="@IsBusy">刪除</button>
                                 </td>
                             </tr>
