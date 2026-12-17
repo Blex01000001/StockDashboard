@@ -31,6 +31,19 @@
             {
                 <div class="alert-box">⚠️ @w</div>
             }
+            @if (_preview.UnknownNames.Count > 0)
+            {
+                <div class="pair-box">
+                    <div class="pair-title">股票清單裡找不到這些名稱的代號（清單只有上市股票；上櫃股票、債券 ETF 要自己填，例如元大AAA至A公司債是 00751B）。填好後按「套用」，這些列才能匯入。</div>
+                    @foreach (var n in _preview.UnknownNames)
+                    {
+                        <label class="pair-field">@n　代號：
+                            <input type="text" class="dark-input cell-input" maxlength="10" value="@CodeOf(n)" @onchange="e => SetCode(n, e.Value?.ToString())" />
+                        </label>
+                    }
+                    <button class="action-btn" @onclick="ApplyCodesAsync" disabled="@_busy">套用代號並重新解析</button>
+                </div>
+            }
             @if (_preview.Pairs.Any(p => p.Active))
             {
                 <div class="pair-box">

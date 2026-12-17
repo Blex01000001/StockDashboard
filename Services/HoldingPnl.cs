@@ -228,13 +228,14 @@ namespace StockDashboard.Services
             return list;
         }
 
-        /// <summary>預設手續費：成交金額 × 0.1425% × 折數倍率 feeFactor (最低 20 元)；賣出證交稅：ETF (代號 00 開頭) 0.1%、一般股票 0.3%。使用者可自己填實際金額。</summary>
+        /// <summary>預設手續費：成交金額 × 0.1425% × 折數倍率 feeFactor (最低 20 元)；賣出證交稅：ETF (代號 00 開頭) 0.1%、債券 ETF (00 開頭、B 結尾) 免稅、一般股票 0.3%。使用者可自己填實際金額。</summary>
         public static (double Fee, double Tax) DefaultCosts(string stockId, string side, long shares, double price, double feeFactor = 1.0)
         {
             if (side is "O" or "R") return (0, 0);
             double amount = shares * price;
             double fee = Math.Max(20, Math.Round(amount * 0.001425 * feeFactor));
-            double tax = side == "S" ? Math.Round(amount * (stockId.StartsWith("00") ? 0.001 : 0.003)) : 0;
+            bool bondEtf = stockId.StartsWith("00") && stockId.EndsWith("B");   // 債券 ETF 免徵證交稅 (法定免稅期已再延長 10 年)
+            double tax = side == "S" && !bondEtf ? Math.Round(amount * (stockId.StartsWith("00") ? 0.001 : 0.003)) : 0;
             return (fee, tax);
         }
     }

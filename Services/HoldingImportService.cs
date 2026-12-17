@@ -76,6 +76,8 @@ namespace StockDashboard.Services
     public class HoldingImportPreview
     {
         public List<ReductionPair> Pairs { get; init; } = new();
+        /// <summary>股票清單裡找不到代號的商品名稱 (去重)；畫面讓使用者自己填代號後重新解析</summary>
+        public List<string> UnknownNames { get; init; } = new();
         /// <summary>還沒確認的減資配對數；大於 0 時不能匯入</summary>
         public int PendingPairs => Pairs.Count(p => p.Active && (!p.Confirmed || p.Problem != null));
         public List<HoldingImportRow> Rows { get; init; } = new();
@@ -87,7 +89,8 @@ namespace StockDashboard.Services
     public interface IHoldingImportService
     {
         /// <summary>把解析好的券商 CSV 列變成預覽：商品名稱對應代號、標出已存在或看不懂的列；價格用 CSV 的成交價格</summary>
-        Task<HoldingImportPreview> BuildPreviewAsync(IReadOnlyList<BrokerCsvRow> rows);
+        /// <param name="codeByName">使用者手動指定的 商品名稱 → 代號 (股票清單只有上市股票，上櫃與債券 ETF 查不到名稱時用)</param>
+        Task<HoldingImportPreview> BuildPreviewAsync(IReadOnlyList<BrokerCsvRow> rows, IReadOnlyDictionary<string, string>? codeByName = null);
 
         /// <summary>儲存預覽中勾選且可匯入的列 (逐檔、依日期，賣超就停下該檔並回報)</summary>
         Task<HoldingImportSummary> SaveAsync(IReadOnlyList<HoldingImportRow> rows);
@@ -116,7 +119,7 @@ namespace StockDashboard.Services
         // 名稱比對：全形轉半形、去空白、轉大寫
         private static string Norm(string s) => s.Normalize(NormalizationForm.FormKC).Replace(" ", "").Trim().ToUpperInvariant();
 
-        public async Task<HoldingImportPreview> BuildPreviewAsync(IReadOnlyList<BrokerCsvRow> rows)
+        public async Task<HoldingImportPreview> BuildPreviewAsync(IReadOnlyList<BrokerCsvRow> rows, IReadOnlyDictionary<string, string>? codeByName = null)
         {
             var preview = new HoldingImportPreview();
             if (rows.Count == 0) return preview;
@@ -131,7 +134,15 @@ namespace StockDashboard.Services
                 var row = new HoldingImportRow { StockName = r.Name, Date = r.Date, Shares = r.Shares, Memo = r.Kind, OriginalMemo = r.Kind, Price = r.Price, Order = r.Order };
                 string? side = BrokerCsvParser.SideOf(r.Kind);
                 if (side != null) row.Side = side;
-                if (!byName.TryGetValue(Norm(r.Name), out var ids)) row.SkipReason = $"找不到名稱「{r.Name}」對應的代號 (股票清單沒有；可能已改名或下市)";
+                var manual = codeByName != null && codeByName.TryGetValue(r.Name, out var mc) && !string.IsNullOrWhiteSpace(mc) ? mc.Trim().ToUpperInvariant() : null;
+                List<string>? ids = null;
+                if (manual != null) ids = new List<string> { manual };
+                else byName.TryGetValue(Norm(r.Name), out ids);
+                if (ids == null)
+                {
+                    if (!preview.UnknownNames.Contains(r.Name)) preview.UnknownNames.Add(r.Name);
+                    row.SkipReason = $"找不到名稱「{r.Name}」對應的代號 (股票清單沒有，上櫃股票與債券 ETF 常見；請在上方填代號)";
+                }
                 else if (ids.Count > 1) row.SkipReason = $"名稱「{r.Name}」對應多個代號 ({string.Join("、", ids)})，無法判斷";
                 else row.StockId = ids[0];
                 if (row.SkipReason == null && r.Price <= 0)
