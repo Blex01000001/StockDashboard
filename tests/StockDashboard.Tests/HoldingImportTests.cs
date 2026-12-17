@@ -80,7 +80,10 @@ public class HoldingImportTests : IDisposable
             R("2021-11-08", "中華電", "現股買進", 1000, 0, 4),
             R("2021-11-09", "至上", "現股賣出", 2000, 0, 5),
         });
-        Assert.Contains("價格為 0", p.Rows.Single(r => r.Date == "2021-11-08").SkipReason);
+        var drip = p.Rows.Single(r => r.Date == "2021-11-08");              // 價格 0 的買進 = 配股：預設不匯入，但可勾選
+        Assert.True(drip.CanImport);
+        Assert.False(drip.Include);
+        Assert.Equal("D", drip.Side);
         Assert.Contains("找不到換發新股", p.Rows.Single(r => r.Date == "2021-11-09").SkipReason);   // 價格 0 的賣出沒有後續買進：不匯入
     }
 
@@ -276,6 +279,51 @@ public class HoldingImportTests : IDisposable
         var p = await svc.BuildPreviewAsync(Rows("2024/1/2\t崑鼎\t現股買進\t1000\t100"));
         Assert.Empty(p.UnknownNames);
         Assert.Equal("6803", p.Rows.Single().StockId);
+    }
+
+    [Fact]
+    public async Task 配股_中鼎_預設不匯入_勾選後以實際股數為準且缺股消失()
+    {
+        var (svc, trades) = await CreateAsync();
+        var names = new StockNameRepository(_db.Configuration);
+        await names.UpsertStocksAsync(new[] { new StockNameEntity { StockId = "9933", StockName = "中鼎" } });
+        // 中鼎除權息資料自動算出的配股只有 26 股 (比實際少)，用來確認「記錄了實際配股就不再自動加」
+        await new StockDividendRepository(_db.Configuration).UpsertAsync(new[]
+        {
+            new StockDividendEntity { StockId = "9933", Period = "113", CashDividend = 0, StockDividend = 1, CashExDate = "2024-07-01", StockExDate = "2024-07-01" }
+        });
+        var p = await svc.BuildPreviewAsync(Rows(
+            "2022/1/18\t中鼎\t現股買進\t264\t33.2\n2023/2/14\t中鼎\t現股買進\t131\t0\n2025/2/25\t中鼎\t現股買進\t131\t0\n2025/9/17\t中鼎\t現股買進\t52\t0\n2025/11/13\t中鼎\t現股賣出\t578\t31.6"));
+        Assert.Equal(3, p.Rows.Count(r => r.Side == "D"));
+        Assert.All(p.Rows.Where(r => r.Side == "D"), r => Assert.False(r.Include));
+        await svc.FindShortfallsAsync(p);
+        Assert.Single(p.Shortfalls);                                     // 不匯入配股：賣 578 缺股
+
+        foreach (var r in p.Rows.Where(r => r.Side == "D")) r.Include = true;
+        await svc.FindShortfallsAsync(p);
+        Assert.Empty(p.Shortfalls);                                      // 264 + 131 + 131 + 52 = 578
+        Assert.Equal(5, (await svc.SaveAsync(p.Rows)).Imported);
+        var saved = (await trades.GetByStockIdAsync("9933")).ToList();
+        Assert.Equal(3, saved.Count(t => t.Side == "D"));
+        Assert.All(saved.Where(t => t.Side == "D"), t => Assert.Equal((0.0, 0.0, 0.0, HoldingImportService.StockDividendNote), (t.Price, t.Fee, t.Tax, t.Note)));
+        var res = await new HoldingPnlService(trades, new StockDividendRepository(_db.Configuration), new StockPriceRepository(_db.Configuration), new StockPriceRepository(_db.Configuration)).GetStockAsync("9933");
+        Assert.Equal(0, res.Summary.Shares);                             // 賣完；沒有被自動配股多加
+    }
+
+    [Fact]
+    public void 配股交易_有記錄就不再用除權息自動配股()
+    {
+        var trades = new List<HoldingTradeEntity>
+        {
+            new() { Id = 1, StockId = "9933", TradeDate = "2024-01-02", Side = "B", Shares = 1000, Price = 30, Fee = 0 },
+            new() { Id = 2, StockId = "9933", TradeDate = "2024-08-01", Side = "D", Shares = 50, Price = 0, Fee = 0 },
+        };
+        var policies = new[] { new StockDividendEntity { StockId = "9933", Period = "113", StockDividend = 1, CashExDate = "2024-07-01", StockExDate = "2024-07-01" } };
+        var withD = HoldingPnl.Calculate(trades, policies, Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(1050, withD.Summary.Shares);                        // 只算記錄的 50 股，不是 50 + 100
+        Assert.Equal(30000, withD.Summary.TotalCost);                    // 配股不增加成本
+        var auto = HoldingPnl.Calculate(trades.Take(1), policies, Array.Empty<HoldingDividendOverrideEntity>(), new List<(string Date, double Close)>());
+        Assert.Equal(1100, auto.Summary.Shares);                         // 沒記錄時仍用除權息資料自動配股
     }
 
     [Fact]

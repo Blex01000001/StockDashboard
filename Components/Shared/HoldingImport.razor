@@ -107,7 +107,7 @@
                     @foreach (var r in _preview.Rows)
                     {
                         <tr class="@(r.CanImport ? "" : "skipped")">
-                            <td>@if (r.CanImport) { <input type="checkbox" @bind="r.Include" /> }</td>
+                            <td>@if (r.CanImport) { <input type="checkbox" checked="@r.Include" @onchange="e => OnIncludeChanged(r, (bool)(e.Value ?? false))" /> }</td>
                             <td>@r.Date</td>
                             <td>@r.StockId</td>
                             <td>@r.StockName</td>
@@ -115,7 +115,11 @@
                             <td class="num">@r.Shares.ToString("N0")</td>
                             @if (r.CanImport)
                             {
-                                @if (r.IsReductionBuy)
+                                @if (r.Side == "D")
+                                {
+                                    <td class="num">—</td>
+                                }
+                                else if (r.IsReductionBuy)
                                 {
                                     <td class="num">@(r.Pair!.OrdinaryShares > 0 ? r.Pair.OrdinaryPrice.ToString("N2") : "—")</td>
                                 }
@@ -123,7 +127,7 @@
                                 {
                                     <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="r.Price" /></td>
                                 }
-                                <td class="num">@if (r.Side != "O") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /> }</td>
+                                <td class="num">@if (r.Side is not ("O" or "D")) { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /> }</td>
                                 <td class="num">
                                     @if (r.Side == "S") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Tax.ToString("N0")" @bind="r.Tax" /> }
                                 </td>
