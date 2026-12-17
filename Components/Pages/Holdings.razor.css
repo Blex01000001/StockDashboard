@@ -24,14 +24,12 @@
     gap: 4px;
 }
 
-.trade-form .field-label,
-.reconcile .field-label {
+.trade-form .field-label {
     font-size: 0.75rem;
     color: var(--text-muted);
 }
 
-.trade-form .dark-input,
-.reconcile .dark-input {
+.trade-form .dark-input {
     padding: 10px;
     width: 150px;
     color-scheme: dark;
@@ -46,8 +44,7 @@
     cursor: pointer;
 }
 
-.trade-form .num-input,
-.reconcile .num-input {
+.trade-form .num-input {
     width: 120px;
 }
 
@@ -230,17 +227,6 @@
 
 .up { color: #ef5350; }
 .down { color: #26a69a; }
-
-.reconcile {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 12px;
-}
-
-.reconcile .ok { color: #26a69a; font-size: 0.85rem; }
-.reconcile .bad { color: #ffa726; font-size: 0.85rem; }
 
 .curve {
     width: 100%;

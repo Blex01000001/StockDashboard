@@ -115,22 +115,6 @@
                 <div class="alert-box">⚠️ @w</div>
             }
 
-            <div class="reconcile">
-                <span class="field-label">對帳：券商 App 的實際庫存（股）</span>
-                <input type="number" class="dark-input num-input" @bind="ActualShares" @bind:event="oninput" />
-                @if (ActualShares != null)
-                {
-                    if (ActualShares == s.Shares)
-                    {
-                        <span class="ok">✅ 與計算的持股相符</span>
-                    }
-                    else
-                    {
-                        <span class="bad">⚠️ 計算為 @s.Shares.ToString("N0") 股，差 @((ActualShares.Value - s.Shares).ToString("+#,0;-#,0")) 股，請檢查是否漏記交易</span>
-                    }
-                }
-            </div>
-
             <h4 class="sub-title">累積損益曲線（已實現＋未實現＋股利）</h4>
             <div id="holding-curve" class="curve"></div>
         }
