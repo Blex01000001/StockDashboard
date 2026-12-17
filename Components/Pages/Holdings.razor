@@ -24,10 +24,11 @@
             {
                 <tr><td colspan="10" class="empty">尚無交易紀錄，先在下方輸入代號並新增第一筆交易</td></tr>
             }
-            @foreach (var row in Overview)
-            {
-                var s = row.Summary;
-                <tr class="clickable @(row.StockId == StockId ? "selected" : "") @(s.Shares == 0 ? "closed" : "")" @onclick="() => SelectAsync(row.StockId)">
+            @{
+                RenderFragment<HoldingOverviewRow> overviewRow = row =>
+                {
+                    var s = row.Summary;
+                    return @<tr class="clickable @(row.StockId == StockId ? "selected" : "") @(s.Shares == 0 ? "closed" : "")" @onclick="() => SelectAsync(row.StockId)">
                     <td>@row.StockId @(row.HasWarning ? "⚠️" : "")</td>
                     <td>@(Names.TryGetValue(row.StockId, out var n) ? n : "")</td>
                     <td class="num">@(s.Shares > 0 ? s.Shares.ToString("N0") : "已出清")</td>
@@ -38,7 +39,25 @@
                     <td class="num @PnlClass(s.TotalPnl)">@Pct(s.ReturnPct)</td>
                     <td class="num @PnlClass(s.XirrPct ?? 0)">@Pct(s.XirrPct)</td>
                     <td class="num total-pnl @PnlClass(s.TotalPnl)">@Money(s.TotalPnl)</td>
+                    </tr>;
+                };
+            }
+            @foreach (var row in Overview.Where(o => o.Summary.Shares > 0))
+            {
+                @overviewRow(row)
+            }
+            @if (ClosedRows.Count > 0)
+            {
+                <tr class="closed-toggle" @onclick="() => _showClosed = !_showClosed">
+                    <td colspan="10">@(_showClosed ? "▼" : "▶") 已出清 @ClosedRows.Count 檔（@(_showClosed ? "點一下收合" : "點一下展開")）</td>
                 </tr>
+                @if (_showClosed)
+                {
+                    @foreach (var row in ClosedRows)
+                    {
+                        @overviewRow(row)
+                    }
+                }
             }
         </tbody>
         @if (Overview.Count > 0)

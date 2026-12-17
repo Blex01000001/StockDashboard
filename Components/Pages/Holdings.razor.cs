@@ -22,6 +22,9 @@ namespace StockDashboard.Components.Pages
         public Dictionary<string, string> Names { get; private set; } = new();
         public HoldingResult? Result { get; private set; }
         public string StockInput { get; set; } = string.Empty;
+        private bool _showClosed;   // 已出清的股票預設收折
+        private List<HoldingOverviewRow> ClosedRows => Overview.Where(o => o.Summary.Shares == 0).ToList();
+
         public string StockId { get => State.StockId; private set => State.StockId = value; }
         public string StockName { get; private set; } = string.Empty;
         public string Message { get; private set; } = string.Empty;
