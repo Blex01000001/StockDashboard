@@ -123,6 +123,7 @@ namespace StockDashboard.Services
     {
         public const string ImportNote = "券商CSV匯入";
         public const string ReductionNote = "券商CSV匯入(減資)";
+        public const string OpeningNote = "券商CSV匯入(補期初庫存，成本請確認)";
         public const double ReductionRefundPerShare = 10;
         private readonly IHoldingTradeRepository _trades;
         private readonly IHoldingPnlService _pnl;
@@ -251,7 +252,7 @@ namespace StockDashboard.Services
                 Fee = reduction ? 0 : r.Fee ?? autoFee,
                 FeeManual = !reduction && r.Fee != null,
                 Tax = side == "S" ? r.Tax ?? autoTax : 0,
-                Note = reduction ? ReductionNote : ImportNote
+                Note = reduction ? ReductionNote : side == "O" ? OpeningNote : ImportNote
             };
         }
 

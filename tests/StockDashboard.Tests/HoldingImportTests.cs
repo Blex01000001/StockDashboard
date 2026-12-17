@@ -255,7 +255,9 @@ public class HoldingImportTests : IDisposable
         Assert.Equal(0, (await svc.SaveAsync(p.Rows)).Imported);   // 期初庫存沒填成本：停在期初庫存那列，整檔未匯入
         open.Price = 29;
         Assert.Equal(4, (await svc.SaveAsync(p.Rows)).Imported);
-        Assert.Equal(new[] { "O", "S", "B", "S" }, (await trades.GetByStockIdAsync("6188")).Select(t => t.Side));
+        var savedRows = (await trades.GetByStockIdAsync("6188")).ToList();
+        Assert.Equal(new[] { "O", "S", "B", "S" }, savedRows.Select(t => t.Side));
+        Assert.Equal(HoldingImportService.OpeningNote, savedRows[0].Note);   // 持股頁的備註欄標示，方便日後修改
     }
 
     [Fact]
