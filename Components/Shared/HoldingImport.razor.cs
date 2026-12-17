@@ -30,6 +30,19 @@ namespace StockDashboard.Components.Shared
 
         private int ImportCount => _preview?.Rows.Count(r => r.Include && r.CanImport) ?? 0;
 
+        private static int PairIndex(ReductionPair p) => p.Buy == null ? -1 : p.Candidates.IndexOf(p.Buy);
+
+        private static void OnPairBuyChanged(ReductionPair p, string? v)
+        {
+            if (!int.TryParse(v, out int i) || i < 0 || i >= p.Candidates.Count) p.SetBuy(null);
+            else p.SetBuy(p.Candidates[i]);
+        }
+
+        private static void OnExchangedChanged(ReductionPair p, string? v)
+        {
+            if (long.TryParse(v, out long n)) { p.ExchangedShares = n; p.Confirmed = false; }
+        }
+
         private void ToggleOpen() => _open = !_open;
 
         private (double Fee, double Tax) AutoCost(HoldingImportRow r) =>
