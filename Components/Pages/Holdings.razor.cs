@@ -34,7 +34,6 @@ namespace StockDashboard.Components.Pages
         public double? NewFee { get; set; }
         public double? NewTax { get; set; }
         public string NewNote { get; set; } = string.Empty;
-        public long? ActualShares { get; set; }
 
         // 券商手續費折數 (3.7 = 3.7 折；10 = 不打折)，換算成倍率存在 HoldingSetting
         public double FeeDiscountZhe { get; set; } = 3.7;
@@ -121,7 +120,6 @@ namespace StockDashboard.Components.Pages
             IsBusy = true;
             StockId = id;
             StockInput = id;
-            ActualShares = null;
             _editId = null;
             _editingExDate = null;
             await LoadStockAsync();
