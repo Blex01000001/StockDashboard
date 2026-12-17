@@ -10,10 +10,10 @@
             </label>
             <button class="action-btn" @onclick="ParseAsync" disabled="@(_busy || _fileBytes == null)">解析</button>
         </div>
-        @if (_legacyCount > 0)
+        @if (_tradeCount > 0)
         {
-            <p class="hint">資料庫裡還有 @_legacyCount 筆舊版「集保PDF匯入」的交易（沒有真實成交價）。
-                <button class="action-btn" @onclick="DeleteLegacyAsync" disabled="@_busy">清除這 @_legacyCount 筆</button></p>
+            <p class="hint">資料庫裡目前有 @_tradeCount 筆交易（含手動輸入的）。要整批重來時：
+                <button class="action-btn" @onclick="DeleteAllAsync" disabled="@_busy">清除全部 @_tradeCount 筆交易</button></p>
         }
 
         @if (!string.IsNullOrEmpty(_message))

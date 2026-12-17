@@ -42,15 +42,14 @@ namespace StockDashboard.Services
         /// <summary>儲存預覽中勾選且可匯入的列 (逐檔、依日期，賣超就停下該檔並回報)</summary>
         Task<HoldingImportSummary> SaveAsync(IReadOnlyList<HoldingImportRow> rows);
 
-        /// <summary>舊版集保 PDF 匯入留下的交易筆數與清除 (只動備註為 ImportNote 的列)</summary>
-        Task<int> CountLegacyAsync();
-        Task<int> DeleteLegacyAsync();
+        /// <summary>目前全部交易的筆數；清除全部交易 (整張 HoldingTrade 表重來，使用者要求；股利手動修正不動)</summary>
+        Task<int> CountAllAsync();
+        Task<int> DeleteAllAsync();
     }
 
     public class HoldingImportService : IHoldingImportService
     {
         public const string ImportNote = "券商CSV匯入";
-        public const string LegacyNote = "集保PDF匯入";
         private readonly IHoldingTradeRepository _trades;
         private readonly IHoldingPnlService _pnl;
         private readonly IStockNameRepository _names;
@@ -139,12 +138,12 @@ namespace StockDashboard.Services
             return new HoldingImportSummary(imported, problems);
         }
 
-        public async Task<int> CountLegacyAsync() => (await _trades.GetAllAsync()).Count(t => t.Note == LegacyNote);
+        public async Task<int> CountAllAsync() => (await _trades.GetAllAsync()).Count();
 
-        public async Task<int> DeleteLegacyAsync()
+        public async Task<int> DeleteAllAsync()
         {
             int n = 0;
-            foreach (var t in (await _trades.GetAllAsync()).Where(t => t.Note == LegacyNote).ToList())
+            foreach (var t in (await _trades.GetAllAsync()).ToList())
                 if (await _trades.DeleteAsync(t.Id)) n++;
             return n;
         }

@@ -22,7 +22,7 @@ namespace StockDashboard.Components.Shared
 
         private bool _open;
         private bool _busy;
-        private int _legacyCount;
+        private int _tradeCount;
         private string _message = string.Empty;
         private string _info = string.Empty;
         private byte[]? _fileBytes;
@@ -48,7 +48,7 @@ namespace StockDashboard.Components.Shared
             catch (Exception ex) { _message = $"讀取檔案失敗: {ex.Message}"; }
         }
 
-        protected override async Task OnInitializedAsync() => _legacyCount = await Importer.CountLegacyAsync();
+        protected override async Task OnInitializedAsync() => _tradeCount = await Importer.CountAllAsync();
 
         private async Task ParseAsync()
         {
@@ -72,18 +72,18 @@ namespace StockDashboard.Components.Shared
             finally { _busy = false; }
         }
 
-        private async Task DeleteLegacyAsync()
+        private async Task DeleteAllAsync()
         {
             bool ok;
-            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除 {_legacyCount} 筆舊版集保PDF匯入的交易？\n刪除後無法復原。"); }
+            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除全部 {_tradeCount} 筆交易 (包含手動輸入的)？\n持股損益會從空白重新開始，刪除後無法復原。"); }
             catch (Exception) { ok = false; }
             if (!ok) return;
             _busy = true;
             try
             {
-                int n = await Importer.DeleteLegacyAsync();
-                _info = $"已清除 {n} 筆舊版匯入。";
-                _legacyCount = await Importer.CountLegacyAsync();
+                int n = await Importer.DeleteAllAsync();
+                _info = $"已清除全部 {n} 筆交易，可以重新匯入 CSV。";
+                _tradeCount = await Importer.CountAllAsync();
                 await OnImported.InvokeAsync();
             }
             catch (Exception ex) { _message = $"清除失敗: {ex.Message}"; }

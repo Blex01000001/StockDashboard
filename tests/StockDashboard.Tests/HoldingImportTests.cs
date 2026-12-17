@@ -109,14 +109,13 @@ public class HoldingImportTests : IDisposable
     }
 
     [Fact]
-    public async Task 舊版集保匯入_可計數與清除_不動手動交易()
+    public async Task 清除全部交易_含手動輸入()
     {
         var (svc, trades) = await CreateAsync();
-        await trades.AddAsync(new HoldingTradeEntity { StockId = "2412", TradeDate = "2020-01-02", Side = "B", Shares = 1000, Price = 100, Note = HoldingImportService.LegacyNote });
-        await trades.AddAsync(new HoldingTradeEntity { StockId = "2412", TradeDate = "2020-01-03", Side = "B", Shares = 1000, Price = 100, Note = "手動" });
-        Assert.Equal(1, await svc.CountLegacyAsync());
-        Assert.Equal(1, await svc.DeleteLegacyAsync());
-        Assert.Equal(0, await svc.CountLegacyAsync());
-        Assert.Single(await trades.GetByStockIdAsync("2412"));
+        await trades.AddAsync(new HoldingTradeEntity { StockId = "2412", TradeDate = "2020-01-02", Side = "B", Shares = 1000, Price = 100, Note = "集保PDF匯入" });
+        await trades.AddAsync(new HoldingTradeEntity { StockId = "6863", TradeDate = "2020-01-03", Side = "B", Shares = 1000, Price = 100 });
+        Assert.Equal(2, await svc.CountAllAsync());
+        Assert.Equal(2, await svc.DeleteAllAsync());
+        Assert.Equal(0, await svc.CountAllAsync());
     }
 }
