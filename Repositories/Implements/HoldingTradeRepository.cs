@@ -77,6 +77,17 @@ namespace StockDashboard.Repositories.Implements
             return await connection.ExecuteAsync("DELETE FROM HoldingTrade WHERE Id = @Id", new { Id = id }) > 0;
         }
 
+        public async Task<int> ClearAllAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            using var tx = connection.BeginTransaction();
+            int n = await connection.ExecuteAsync("DELETE FROM HoldingTrade", transaction: tx);
+            await connection.ExecuteAsync("DELETE FROM HoldingDividendOverride", transaction: tx);
+            tx.Commit();
+            return n;
+        }
+
         public async Task<IEnumerable<HoldingDividendOverrideEntity>> GetOverridesAsync(string stockId)
         {
             using var connection = new SqliteConnection(_connectionString);

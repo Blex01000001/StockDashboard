@@ -42,7 +42,7 @@ namespace StockDashboard.Services
         /// <summary>儲存預覽中勾選且可匯入的列 (逐檔、依日期，賣超就停下該檔並回報)</summary>
         Task<HoldingImportSummary> SaveAsync(IReadOnlyList<HoldingImportRow> rows);
 
-        /// <summary>目前全部交易的筆數；清除全部交易 (整張 HoldingTrade 表重來，使用者要求；股利手動修正不動)</summary>
+        /// <summary>目前全部交易的筆數；清除全部交易 (整張 HoldingTrade 表與股利手動修正都清空，使用者要求)</summary>
         Task<int> CountAllAsync();
         Task<int> DeleteAllAsync();
     }
@@ -140,12 +140,6 @@ namespace StockDashboard.Services
 
         public async Task<int> CountAllAsync() => (await _trades.GetAllAsync()).Count();
 
-        public async Task<int> DeleteAllAsync()
-        {
-            int n = 0;
-            foreach (var t in (await _trades.GetAllAsync()).ToList())
-                if (await _trades.DeleteAsync(t.Id)) n++;
-            return n;
-        }
+        public Task<int> DeleteAllAsync() => _trades.ClearAllAsync();
     }
 }

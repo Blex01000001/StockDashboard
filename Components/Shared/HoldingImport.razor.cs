@@ -75,7 +75,7 @@ namespace StockDashboard.Components.Shared
         private async Task DeleteAllAsync()
         {
             bool ok;
-            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除全部 {_tradeCount} 筆交易 (包含手動輸入的)？\n持股損益會從空白重新開始，刪除後無法復原。"); }
+            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除全部 {_tradeCount} 筆交易 (包含手動輸入的)？\n股利手動修正也會一併清除，持股損益會從空白重新開始，刪除後無法復原。"); }
             catch (Exception) { ok = false; }
             if (!ok) return;
             _busy = true;

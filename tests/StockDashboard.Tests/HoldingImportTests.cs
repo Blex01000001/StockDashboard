@@ -114,8 +114,10 @@ public class HoldingImportTests : IDisposable
         var (svc, trades) = await CreateAsync();
         await trades.AddAsync(new HoldingTradeEntity { StockId = "2412", TradeDate = "2020-01-02", Side = "B", Shares = 1000, Price = 100, Note = "集保PDF匯入" });
         await trades.AddAsync(new HoldingTradeEntity { StockId = "6863", TradeDate = "2020-01-03", Side = "B", Shares = 1000, Price = 100 });
+        await trades.SetOverrideAsync(new HoldingDividendOverrideEntity { StockId = "2412", ExDate = "2020-07-01", CashAmount = 5 });
         Assert.Equal(2, await svc.CountAllAsync());
         Assert.Equal(2, await svc.DeleteAllAsync());
         Assert.Equal(0, await svc.CountAllAsync());
+        Assert.Empty(await trades.GetOverridesAsync("2412"));
     }
 }
