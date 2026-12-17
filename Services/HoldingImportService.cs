@@ -89,6 +89,8 @@ namespace StockDashboard.Services
         /// <summary>依 CSV 順序算下來會「賣超」的檔 (更早的買進不在檔內)；可補一筆期初庫存</summary>
         public List<ShortfallInfo> Shortfalls { get; init; } = new();
         /// <summary>還沒確認的減資配對數；大於 0 時不能匯入</summary>
+        /// <summary>要匯入、但還沒填價格的列數 (補的期初庫存要自己填每股成本)；大於 0 時不能匯入</summary>
+        public int MissingPrices => Rows.Count(r => r.Include && r.CanImport && r.Price is not >= 0 && !r.IsReductionBuy);
         public int PendingPairs => Pairs.Count(p => p.Active && (!p.Confirmed || p.Problem != null));
         public List<HoldingImportRow> Rows { get; init; } = new();
         public List<string> Warnings { get; init; } = new();
@@ -326,7 +328,7 @@ namespace StockDashboard.Services
                     var r = ordered[i];
                     var trade = ToTrade(r, factor);
                     if (trade == null) { done++; continue; }
-                    if (r.Price is not >= 0) { problems.Add($"{r.StockId} {r.Date}：沒有價格，這檔已匯入前 {done} 列，這列起 (共 {ordered.Count - i} 列) 未匯入。"); break; }
+                    if (r.Price is not >= 0) { problems.Add($"{r.StockId} {r.Date}：{(r.Side == "O" ? "補的期初庫存還沒填每股成本" : "沒有價格")}，這檔已匯入前 {done} 列，這列起 (共 {ordered.Count - i} 列) 未匯入。請在下表填好再匯入。"); break; }
                     // 沿用手動新增的防呆：賣超就停下這一檔 (後面的列會連帶算錯)
                     var check = await _pnl.CheckChangeAsync(r.StockId, trade, null);
                     if (check.Count > 0) { problems.Add($"{r.StockId} {r.StockName} {r.Date}：{string.Join("；", check)}。這檔已匯入前 {done} 列，這列起 (共 {ordered.Count - i} 列) 未匯入；可在預覽上方補期初庫存後重新匯入。"); break; }

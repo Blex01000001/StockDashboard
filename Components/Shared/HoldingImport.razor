@@ -139,7 +139,8 @@
                 </tbody>
             </table>
             <div class="import-actions">
-                <button class="action-btn" @onclick="SaveAsync" disabled="@(_busy || ImportCount == 0 || _preview.PendingPairs > 0)">匯入 @ImportCount 筆</button>
+                <button class="action-btn" @onclick="SaveAsync" disabled="@(_busy || ImportCount == 0 || _preview.PendingPairs > 0 || _preview.MissingPrices > 0)">匯入 @ImportCount 筆</button>
+                @if (_preview.MissingPrices > 0) { <span class="hint">還有 @_preview.MissingPrices 列沒填價格 (補的期初庫存請填每股成本)</span> }
                 @if (_preview.PendingPairs > 0) { <span class="hint">還有 @_preview.PendingPairs 組減資配對未確認</span> }
                 <span class="hint">已存在的交易會自動略過，重複匯入同一份 CSV 不會重複記帳；賣出超過持股的那一檔會停下並說明。</span>
             </div>
