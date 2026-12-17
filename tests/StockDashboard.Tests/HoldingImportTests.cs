@@ -252,8 +252,12 @@ public class HoldingImportTests : IDisposable
         Assert.Empty(p.Shortfalls);
         var open = p.Rows.Single(r => r.Side == "O");
         Assert.Equal(("2019-02-11", 2000L, (double?)null), (open.Date, open.Shares, open.Price));
-        Assert.Equal(0, (await svc.SaveAsync(p.Rows)).Imported);   // 期初庫存沒填成本：停在期初庫存那列，整檔未匯入
+        Assert.Equal(1, p.MissingPrices);                           // 畫面上匯入鈕會停用，直到填好成本
+        var noCost = await svc.SaveAsync(p.Rows);
+        Assert.Equal(0, noCost.Imported);                           // 期初庫存沒填成本：整檔未匯入，訊息說明原因
+        Assert.Contains("每股成本", noCost.Problems.Single());
         open.Price = 29;
+        Assert.Equal(0, p.MissingPrices);
         Assert.Equal(4, (await svc.SaveAsync(p.Rows)).Imported);
         var savedRows = (await trades.GetByStockIdAsync("6188")).ToList();
         Assert.Equal(new[] { "O", "S", "B", "S" }, savedRows.Select(t => t.Side));
