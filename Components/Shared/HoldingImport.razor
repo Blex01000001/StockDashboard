@@ -1,19 +1,20 @@
 <details class="import-box" open="@_open">
-    <summary class="import-summary" @onclick="ToggleOpen" @onclick:preventDefault="true">📥 匯入集保交易明細 PDF（集保 e 手掌握）</summary>
+    <summary class="import-summary" @onclick="ToggleOpen" @onclick:preventDefault="true">📥 匯入券商交易明細 CSV</summary>
     @if (_open)
     {
-        <p class="hint">檔案只在這台電腦上讀取、不會傳到別處，也不會存檔。PDF 沒有成交價與手續費：價格先帶「當日收盤價」，預覽時可逐筆修改；手續費、證交稅空白就用預設算法。</p>
+        <p class="hint">檔案只在這台電腦上讀取、不會傳到別處，也不會存檔。欄位：交易日期、商品名稱、交易別（現股／融資 買進／賣出）、成交股數、成交價格；商品名稱會對應股票清單的簡稱。手續費、證交稅空白就用預設算法，預覽時可逐筆修改。融資與現股不分開記，同一檔合併計算（融資利息不計）。</p>
         <div class="import-form">
             <label class="field">
-                <span class="field-label">PDF 檔</span>
-                <InputFile class="dark-input file-input" accept=".pdf,application/pdf" OnChange="OnFileChosen" />
-            </label>
-            <label class="field">
-                <span class="field-label">PDF 密碼（沒有密碼就空白）</span>
-                <input type="password" class="dark-input pwd-input" autocomplete="off" @bind="_password" @bind:event="oninput" />
+                <span class="field-label">CSV 檔</span>
+                <InputFile class="dark-input file-input" accept=".csv,text/csv" OnChange="OnFileChosen" />
             </label>
             <button class="action-btn" @onclick="ParseAsync" disabled="@(_busy || _fileBytes == null)">解析</button>
         </div>
+        @if (_legacyCount > 0)
+        {
+            <p class="hint">資料庫裡還有 @_legacyCount 筆舊版「集保PDF匯入」的交易（沒有真實成交價）。
+                <button class="action-btn" @onclick="DeleteLegacyAsync" disabled="@_busy">清除這 @_legacyCount 筆</button></p>
+        }
 
         @if (!string.IsNullOrEmpty(_message))
         {
@@ -24,15 +25,6 @@
             <p class="ok-text">✅ @_info</p>
         }
 
-        @if (_maskedLines.Count > 0)
-        {
-            <label class="mask-toggle"><input type="checkbox" @bind="_showLines" /> 顯示讀到的文字（數字已遮蔽成 9，格式讀錯要回報時可貼這段）</label>
-            @if (_showLines)
-            {
-                <pre class="mask-lines">@string.Join("\n", _maskedLines)</pre>
-            }
-        }
-
         @if (_preview != null)
         {
             @foreach (var w in _preview.Warnings)
@@ -41,7 +33,7 @@
             }
             <table class="pnl-table import-table">
                 <thead>
-                    <tr><th>匯入</th><th>日期</th><th>代號</th><th>名稱</th><th>動作</th><th class="num">股數</th><th class="num">價格</th><th>價格來源</th><th class="num">手續費</th><th class="num">證交稅</th><th>備註</th></tr>
+                    <tr><th>匯入</th><th>日期</th><th>代號</th><th>名稱</th><th>動作</th><th class="num">股數</th><th class="num">成交價</th><th class="num">手續費</th><th class="num">證交稅</th><th>備註</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var r in _preview.Rows)
@@ -50,29 +42,21 @@
                             <td>@if (r.CanImport) { <input type="checkbox" @bind="r.Include" /> }</td>
                             <td>@r.Date</td>
                             <td>@r.StockId</td>
-                            <td>@(_names.TryGetValue(r.StockId, out var n) ? n : "")</td>
-                            <td class="@(r.Side == "S" ? "sell" : "buy")">@(r.Side == "O" ? "期初庫存" : r.Memo)</td>
+                            <td>@r.StockName</td>
+                            <td class="@(r.Side == "S" ? "sell" : "buy")">@r.Memo</td>
                             <td class="num">@r.Shares.ToString("N0")</td>
                             @if (r.CanImport)
                             {
                                 <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="r.Price" /></td>
-                                <td class="note">@r.PriceNote</td>
-                                @if (r.Side == "O")
-                                {
-                                    <td></td><td></td>
-                                }
-                                else
-                                {
-                                    <td class="num"><input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /></td>
-                                    <td class="num">
-                                        @if (r.Side == "S") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Tax.ToString("N0")" @bind="r.Tax" /> }
-                                    </td>
-                                }
-                                <td class="note">@(r.Side == "O" ? "之前持有的股數，成本預設為當時收盤價，有平均成本請改掉" : "")</td>
+                                <td class="num"><input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Fee.ToString("N0")" @bind="r.Fee" /></td>
+                                <td class="num">
+                                    @if (r.Side == "S") { <input type="number" class="dark-input cell-input" min="0" placeholder="@AutoCost(r).Tax.ToString("N0")" @bind="r.Tax" /> }
+                                </td>
+                                <td></td>
                             }
                             else
                             {
-                                <td colspan="4"></td>
+                                <td colspan="3"></td>
                                 <td class="note">@r.SkipReason</td>
                             }
                         </tr>
@@ -81,7 +65,7 @@
             </table>
             <div class="import-actions">
                 <button class="action-btn" @onclick="SaveAsync" disabled="@(_busy || ImportCount == 0)">匯入 @ImportCount 筆</button>
-                <span class="hint">已存在的交易會自動略過，重複匯入同一份 PDF 不會重複記帳；賣出超過持股的那一檔會停下並說明。</span>
+                <span class="hint">已存在的交易會自動略過，重複匯入同一份 CSV 不會重複記帳；賣出超過持股的那一檔會停下並說明。</span>
             </div>
         }
     }

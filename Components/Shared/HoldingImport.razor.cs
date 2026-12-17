@@ -1,18 +1,19 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 using StockDashboard.Repositories;
 using StockDashboard.Repositories.Interfaces;
 using StockDashboard.Services;
 
 namespace StockDashboard.Components.Shared
 {
-    /// <summary>持股損益頁的「匯入集保交易明細 PDF」：選檔 → 解析 → 預覽 (可改價格) → 匯入</summary>
+    /// <summary>持股損益頁的「匯入券商交易明細 CSV」：選檔 → 解析 → 預覽 (可改價格) → 匯入</summary>
     public partial class HoldingImport : ComponentBase
     {
-        private const long MaxFileBytes = 30L * 1024 * 1024;
+        private const long MaxFileBytes = 5L * 1024 * 1024;
 
         [Inject] private IHoldingImportService Importer { get; set; } = default!;
-        [Inject] private IStockNameRepository NameRepository { get; set; } = default!;
+        [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] private IHoldingTradeRepository TradeRepository { get; set; } = default!;
         private double _feeFactor = 1.0;
 
@@ -21,14 +22,11 @@ namespace StockDashboard.Components.Shared
 
         private bool _open;
         private bool _busy;
-        private bool _showLines;
-        private string _password = string.Empty;
+        private int _legacyCount;
         private string _message = string.Empty;
         private string _info = string.Empty;
         private byte[]? _fileBytes;
-        private List<string> _maskedLines = new();
         private HoldingImportPreview? _preview;
-        private Dictionary<string, string> _names = new();
 
         private int ImportCount => _preview?.Rows.Count(r => r.Include && r.CanImport) ?? 0;
 
@@ -39,7 +37,7 @@ namespace StockDashboard.Components.Shared
 
         private async Task OnFileChosen(InputFileChangeEventArgs e)
         {
-            _message = string.Empty; _info = string.Empty; _preview = null; _maskedLines = new(); _fileBytes = null;
+            _message = string.Empty; _info = string.Empty; _preview = null; _fileBytes = null;
             try
             {
                 using var ms = new MemoryStream();
@@ -50,30 +48,45 @@ namespace StockDashboard.Components.Shared
             catch (Exception ex) { _message = $"讀取檔案失敗: {ex.Message}"; }
         }
 
+        protected override async Task OnInitializedAsync() => _legacyCount = await Importer.CountLegacyAsync();
+
         private async Task ParseAsync()
         {
             if (_fileBytes == null) return;
-            _busy = true; _message = string.Empty; _info = string.Empty; _preview = null; _showLines = false;
+            _busy = true; _message = string.Empty; _info = string.Empty; _preview = null;
             try
             {
-                TdccParseResult parsed;
-                using (var ms = new MemoryStream(_fileBytes))
-                    parsed = await Task.Run(() => TdccTransactionPdfParser.ParseFile(ms, _password));
-                _maskedLines = parsed.MaskedLines;
+                var parsed = BrokerCsvParser.Parse(BrokerCsvParser.Decode(_fileBytes));
                 if (parsed.Rows.Count == 0)
                 {
-                    _message = "這份 PDF 裡沒有讀到任何交易列 (需要「日期 ＋ 證券代號 ＋ 摘要 ＋ 數量」在同一行)。可能是掃描圖片、不是交易明細，或版面與預期不同；請展開下方「讀到的文字」確認。";
-                    _showLines = true;
+                    _message = "沒有讀到任何交易列。" + string.Join("　", parsed.Warnings);
                     return;
                 }
                 _feeFactor = await TradeRepository.GetFeeDiscountAsync();
                 _preview = await Importer.BuildPreviewAsync(parsed.Rows);
-                _names = await NameRepository.GetStockNamesOrEmptyAsync(_preview.Rows.Select(r => r.StockId).Distinct());
                 foreach (var w in parsed.Warnings) _preview.Warnings.Add(w);
-                _info = $"讀到 {parsed.Rows.Count} 列交易，可匯入 {_preview.Rows.Count(r => r.CanImport)} 筆。請確認價格後再按匯入。";
+                _info = $"讀到 {parsed.Rows.Count} 列交易，可匯入 {_preview.Rows.Count(r => r.CanImport)} 筆。請確認後再按匯入。";
             }
             catch (InvalidDataException ex) { _message = ex.Message; }
             catch (Exception ex) { _message = $"解析失敗: {ex.Message}"; }
+            finally { _busy = false; }
+        }
+
+        private async Task DeleteLegacyAsync()
+        {
+            bool ok;
+            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除 {_legacyCount} 筆舊版集保PDF匯入的交易？\n刪除後無法復原。"); }
+            catch (Exception) { ok = false; }
+            if (!ok) return;
+            _busy = true;
+            try
+            {
+                int n = await Importer.DeleteLegacyAsync();
+                _info = $"已清除 {n} 筆舊版匯入。";
+                _legacyCount = await Importer.CountLegacyAsync();
+                await OnImported.InvokeAsync();
+            }
+            catch (Exception ex) { _message = $"清除失敗: {ex.Message}"; }
             finally { _busy = false; }
         }
 
@@ -86,7 +99,7 @@ namespace StockDashboard.Components.Shared
                 var result = await Importer.SaveAsync(_preview.Rows);
                 _info = $"已匯入 {result.Imported} 筆。";
                 if (result.Problems.Count > 0) _message = string.Join("　", result.Problems);
-                _preview = null; _fileBytes = null; _maskedLines = new();
+                _preview = null; _fileBytes = null;
                 await OnImported.InvokeAsync();
             }
             catch (Exception ex) { _message = $"匯入失敗: {ex.Message}"; }
