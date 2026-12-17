@@ -125,6 +125,7 @@ namespace StockDashboard.Services
     {
         public const string ImportNote = "券商CSV匯入";
         public const string ReductionNote = "券商CSV匯入(減資)";
+        public const string StockDividendNote = "券商CSV匯入(配股)";
         public const string OpeningNote = "券商CSV匯入(補期初庫存，成本請確認)";
         public const double ReductionRefundPerShare = 10;
         private readonly IHoldingTradeRepository _trades;
@@ -172,7 +173,11 @@ namespace StockDashboard.Services
                 if (row.SkipReason == null && r.Price <= 0)
                 {
                     if (side == "S") { /* 價格 0 的賣出：可能是減資，下面和之後的買進配對 (保留原始列，由使用者確認) */ }
-                    else row.SkipReason = "成交價格為 0 的買進 (多半是配股；配股股數由除權息資料自動計算，不重複匯入)，未匯入";
+                    else
+                    {
+                        // 價格 0 的買進 = 公司配發的股票：預設不匯入 (配股由除權息資料自動計算)；使用者可勾選改成以這筆實際股數為準
+                        row.Side = "D"; row.Memo = "配股 (價格 0)"; row.Include = false; row.Price = 0;
+                    }
                 }
                 if (row.SkipReason == null && side == null) row.SkipReason = $"看不懂的交易別「{r.Kind}」，未匯入";
                 preview.Rows.Add(row);
@@ -264,7 +269,7 @@ namespace StockDashboard.Services
                 Fee = reduction ? 0 : r.Fee ?? autoFee,
                 FeeManual = !reduction && r.Fee != null,
                 Tax = side == "S" ? r.Tax ?? autoTax : 0,
-                Note = reduction ? ReductionNote : side == "O" ? OpeningNote : ImportNote
+                Note = reduction ? ReductionNote : side == "O" ? OpeningNote : side == "D" ? StockDividendNote : ImportNote
             };
         }
 

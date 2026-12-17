@@ -87,6 +87,7 @@ namespace StockDashboard.Services
             }
             events = events.OrderBy(e => e.Date, StringComparer.Ordinal).ThenBy(e => e.Kind).ThenBy(e => e.Seq).ThenBy(e => e.Id).ToList();
 
+            bool hasStockDividendTrades = tradeList.Any(t => t.Side == "D");
             long shares = 0;
             double cost = 0, realized = 0, dividends = 0, invested = 0;
             var flows = new List<(string Date, double Amount)>();
@@ -110,7 +111,8 @@ namespace StockDashboard.Services
                     if (shares <= 0) continue;
                     double auto = Math.Round(shares * dv.Cash, 2);
                     double? ov = overrideMap.TryGetValue(dv.ExDate, out var o) ? o : null;
-                    long received = dv.Stock > 0 ? (long)Math.Floor(shares * dv.Stock / 10.0) : 0;
+                    // 有記錄實際配股 (交易別 D) 的股票，以記錄為準，不再用除權息資料自動加配股 (否則會重複)
+                    long received = dv.Stock > 0 && !hasStockDividendTrades ? (long)Math.Floor(shares * dv.Stock / 10.0) : 0;
                     var row = new HoldingDividendRow(dv.ExDate, shares, dv.Cash, dv.Stock, auto, ov, received, dv.Periods);
                     result.Dividends.Add(row);
                     dividends += row.Cash;
@@ -141,6 +143,11 @@ namespace StockDashboard.Services
                     shares -= sell;
                     if (shares == 0) cost = 0;
                     flows.Add((t.TradeDate, net));
+                }
+                else if (t.Side == "D")
+                {
+                    // 配股 (使用者記錄的實際收到股數)：股數增加、總成本不變、不是現金流
+                    shares += t.Shares;
                 }
                 else if (t.Side == "R")
                 {
@@ -218,7 +225,7 @@ namespace StockDashboard.Services
             var list = new List<HoldingTradeEntity>();
             foreach (var t in trades)
             {
-                if (t.FeeManual || t.Side is "O" or "R") { list.Add(t); continue; }
+                if (t.FeeManual || t.Side is "O" or "R" or "D") { list.Add(t); continue; }
                 list.Add(new HoldingTradeEntity
                 {
                     Id = t.Id, StockId = t.StockId, TradeDate = t.TradeDate, Seq = t.Seq, Side = t.Side, Shares = t.Shares, Price = t.Price,
@@ -231,7 +238,7 @@ namespace StockDashboard.Services
         /// <summary>預設手續費：成交金額 × 0.1425% × 折數倍率 feeFactor (最低 20 元)；賣出證交稅：ETF (代號 00 開頭) 0.1%、債券 ETF (00 開頭、B 結尾) 免稅、一般股票 0.3%。使用者可自己填實際金額。</summary>
         public static (double Fee, double Tax) DefaultCosts(string stockId, string side, long shares, double price, double feeFactor = 1.0)
         {
-            if (side is "O" or "R") return (0, 0);
+            if (side is "O" or "R" or "D") return (0, 0);
             double amount = shares * price;
             double fee = Math.Max(20, Math.Round(amount * 0.001425 * feeFactor));
             bool bondEtf = stockId.StartsWith("00") && stockId.EndsWith("B");   // 債券 ETF 免徵證交稅 (法定免稅期已再延長 10 年)

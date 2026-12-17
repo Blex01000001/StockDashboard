@@ -71,6 +71,12 @@ namespace StockDashboard.Components.Shared
             await RefreshShortfallsAsync();
         }
 
+        private async Task OnIncludeChanged(HoldingImportRow r, bool value)
+        {
+            r.Include = value;
+            await RefreshShortfallsAsync();
+        }
+
         private async Task RefreshShortfallsAsync()
         {
             if (_preview != null) await Importer.FindShortfallsAsync(_preview);
