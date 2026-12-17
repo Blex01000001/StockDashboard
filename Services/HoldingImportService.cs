@@ -215,9 +215,19 @@ namespace StockDashboard.Services
                     z.SkipReason = "價格 0 的賣出，但 30 天內找不到換發新股的買進列，無法判斷註銷股數，未匯入 (可手動新增「減資」)";
                     continue;
                 }
-                if (existing.Any(t => t.Side == "R" && t.TradeDate == z.Date))
+                var existingCut = existing.FirstOrDefault(t => t.Side == "R" && t.TradeDate == z.Date);
+                if (existingCut != null)
                 {
+                    // 這天的減資已經匯入過：賣出列略過，換發新股的買進列也要略過 (它已併入減資，再匯入會讓股數重複)
                     z.SkipReason = "已存在 (這天已有減資紀錄)";
+                    long exchanged = z.Shares - existingCut.Shares;
+                    var dup = cands.FirstOrDefault(b => b.Shares == exchanged)
+                        ?? cands.Where(b => b.Shares < z.Shares).OrderBy(b => Math.Abs(Days(b) - 7)).ThenBy(b => b.Order).FirstOrDefault();
+                    if (dup != null)
+                    {
+                        dup.SkipReason = $"{z.Date} 減資換發的新股，已併入既有的減資紀錄，不再匯入";
+                        used.Add(dup);
+                    }
                     continue;
                 }
                 var pair = new ReductionPair { Sell = z, Candidates = cands };
