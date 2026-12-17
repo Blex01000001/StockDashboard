@@ -126,3 +126,9 @@
     width: 140px;
     text-align: left;
 }
+
+/* 全域 .action-btn 的上下 padding 是 0 (靠表單列撐高)；這個元件裡的按鈕沒有被撐高，自己給高度 */
+.action-btn {
+    min-height: 40px;
+    padding: 8px 24px;
+}
