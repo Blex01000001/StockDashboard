@@ -210,6 +210,24 @@ public class HoldingImportTests : IDisposable
     }
 
     [Fact]
+    public async Task 找不到名稱_使用者填代號後可匯入_債券ETF賣出免稅()
+    {
+        var (svc, trades) = await CreateAsync();
+        var csv = Rows("2025/5/9\t元大AAA至A公司債\t現股買進\t4000\t30\n2025/11/14\t元大AAA至A公司債\t現股賣出\t4000\t31");
+        var p = await svc.BuildPreviewAsync(csv);
+        Assert.Equal(new[] { "元大AAA至A公司債" }, p.UnknownNames);
+        Assert.All(p.Rows, r => Assert.False(r.CanImport));
+
+        var p2 = await svc.BuildPreviewAsync(csv, new Dictionary<string, string> { ["元大AAA至A公司債"] = "00751b" });
+        Assert.Empty(p2.UnknownNames);
+        Assert.Equal(2, (await svc.SaveAsync(p2.Rows)).Imported);
+        var saved = (await trades.GetByStockIdAsync("00751B")).ToList();
+        Assert.Equal(0, saved[1].Tax);                                       // 債券 ETF 免證交稅
+        Assert.Equal(0, HoldingPnl.DefaultCosts("00751B", "S", 4000, 31).Tax);
+        Assert.Equal(124, HoldingPnl.DefaultCosts("00878", "S", 4000, 31).Tax);   // 一般 ETF 仍是 0.1%
+    }
+
+    [Fact]
     public async Task 清除全部交易_含手動輸入()
     {
         var (svc, trades) = await CreateAsync();

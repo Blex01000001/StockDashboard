@@ -27,8 +27,22 @@ namespace StockDashboard.Components.Shared
         private string _info = string.Empty;
         private byte[]? _fileBytes;
         private HoldingImportPreview? _preview;
+        private List<BrokerCsvRow> _parsedRows = new();
+        private Dictionary<string, string> _codeByName = new();
 
         private int ImportCount => _preview?.Rows.Count(r => r.Include && r.CanImport) ?? 0;
+
+        /// <summary>使用者填好找不到的名稱的代號後，用新的對應重新解析預覽 (預覽裡已改的價格會重置)</summary>
+        private async Task ApplyCodesAsync()
+        {
+            _busy = true; _message = string.Empty;
+            try { _preview = await Importer.BuildPreviewAsync(_parsedRows, _codeByName); }
+            catch (Exception ex) { _message = $"重新解析失敗: {ex.Message}"; }
+            finally { _busy = false; }
+        }
+
+        private string CodeOf(string name) => _codeByName.TryGetValue(name, out var c) ? c : string.Empty;
+        private void SetCode(string name, string? code) => _codeByName[name] = code ?? string.Empty;
 
         private static int PairIndex(ReductionPair p) => p.Buy == null ? -1 : p.Candidates.IndexOf(p.Buy);
 
@@ -76,7 +90,9 @@ namespace StockDashboard.Components.Shared
                     return;
                 }
                 _feeFactor = await TradeRepository.GetFeeDiscountAsync();
-                _preview = await Importer.BuildPreviewAsync(parsed.Rows);
+                _parsedRows = parsed.Rows;
+                _codeByName = new();
+                _preview = await Importer.BuildPreviewAsync(_parsedRows);
                 foreach (var w in parsed.Warnings) _preview.Warnings.Add(w);
                 _info = $"讀到 {parsed.Rows.Count} 列交易，可匯入 {_preview.Rows.Count(r => r.CanImport)} 筆。請確認後再按匯入。";
             }
