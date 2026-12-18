@@ -156,6 +156,31 @@ public class HoldingPnlTests
         var (f, t) = HoldingPnl.DefaultCosts(id, side, shares, price);
         Assert.Equal((fee, tax), (f, t));
     }
+    [Fact]
+    public void 資產快照_最後一天的總損益等於摘要的總損益()
+    {
+        var r = Example();
+        var last = r.Assets[^1];
+        Assert.Equal(r.Summary.MarketValue, last.MarketValue, 2);
+        Assert.Equal(r.Summary.TotalInvested, last.Invested, 2);
+        Assert.Equal(r.Summary.TotalPnl, last.MarketValue + last.Proceeds + last.Dividends - last.Invested, 1);
+        // 賣出當天：回收現金入帳、市值只剩 1000 股
+        var sellDay = r.Assets.Single(a => a.Date == "2024-06-12");
+        Assert.Equal(99758, sellDay.Proceeds, 2);
+        Assert.Equal(100000, sellDay.MarketValue, 2);
+    }
+
+    [Fact]
+    public void 資產快照_多檔對齊日期並加總_缺的日子沿用前值()
+    {
+        var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 90, 0, 0), new("2024-01-04", 110, 90, 0, 0) };
+        var b = new List<HoldingAssetPoint> { new("2024-01-03", 50, 50, 0, 0), new("2024-01-04", 60, 50, 0, 5) };
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a, ["B"] = b });
+        Assert.Equal(new[] { "2024-01-02", "2024-01-03", "2024-01-04" }, h.Dates);
+        Assert.Equal(new double[] { 100, 150, 170 }, h.Total.MarketValue);   // B 尚未持有時為 0，A 缺 01-03 沿用 100
+        Assert.Equal(new double[] { 90, 140, 140 }, h.Total.Invested);
+        Assert.Equal(35, h.Total.Pnl(2));   // 市值 170 + 股利 5 − 投入 140
+    }
 }
 
 public class HoldingTradeRepositoryTests

@@ -21,6 +21,26 @@ namespace StockDashboard.Components.Pages
         public List<HoldingOverviewRow> Overview { get; private set; } = new();
         public Dictionary<string, string> Names { get; private set; } = new();
         public HoldingResult? Result { get; private set; }
+
+        // ── 資產變化圖 (整個投資組合，逐日重建) ──
+        public HoldingAssetHistory? AssetHistory { get; private set; }
+        public string AssetMode { get; private set; } = "assets";   // assets 總資產／market 持股市值／pnl 總損益
+        public string AssetRange { get; private set; } = "all";     // 1m／3m／1y／all
+        public string AssetScope { get; private set; } = string.Empty;   // 空白＝全部持股，否則單檔代號
+        public bool AssetStack { get; private set; }
+        private static readonly (string, string)[] AssetModes = { ("assets", "總資產"), ("market", "持股市值"), ("pnl", "總損益") };
+        private static readonly (string, string)[] AssetRanges = { ("1m", "1M"), ("3m", "3M"), ("1y", "1Y"), ("all", "全部") };
+        private string AssetModeHint => AssetMode switch
+        {
+            "market" => "當天手上股票的收盤市值；賣股或出清時會往下掉",
+            "pnl" => "總損益 = 總資產 − 累積投入（含已實現、未實現與股利）",
+            _ => "總資產 = 持股市值 + 累積賣出回收現金 + 累積已領股利；虛線為累積投入成本",
+        };
+        private void RequestAssetRender() => _assetsNeedRender = true;
+        private void SetAssetMode(string m) { AssetMode = m; RequestAssetRender(); }
+        private void SetAssetRange(string r) { AssetRange = r; RequestAssetRender(); }
+        private void SetAssetScope(ChangeEventArgs e) { AssetScope = e.Value?.ToString() ?? string.Empty; RequestAssetRender(); }
+        private void ToggleAssetStack(ChangeEventArgs e) { AssetStack = e.Value is true; RequestAssetRender(); }
         public string StockInput { get; set; } = string.Empty;
         private bool _showClosed;   // 已出清的股票預設收折
         private List<HoldingOverviewRow> ClosedRows => Overview.Where(o => o.Summary.Shares == 0).ToList();
@@ -55,6 +75,7 @@ namespace StockDashboard.Components.Pages
         private string? _editingExDate;
         private double _editingAmount;
         private bool _chartNeedsRender;
+        private bool _assetsNeedRender;
         private IJSObjectReference? _jsModule;
 
         // 輸入欄位下方顯示的預設手續費與稅 (空白時採用的值)
@@ -102,6 +123,13 @@ namespace StockDashboard.Components.Pages
                 Names = await NameRepository.GetStockNamesOrEmptyAsync(Overview.Select(o => o.StockId));
             }
             catch (Exception ex) { Message = $"讀取持股總覽失敗: {ex.Message}"; }
+            try
+            {
+                AssetHistory = await Service.GetAssetHistoryAsync();
+                if (AssetScope != "" && AssetHistory.Stocks.All(x => x.Key != AssetScope)) AssetScope = string.Empty;
+                RequestAssetRender();
+            }
+            catch (Exception ex) { Message = $"讀取資產變化失敗: {ex.Message}"; }
         }
 
         private async Task LoadStockAsync()
@@ -272,6 +300,11 @@ namespace StockDashboard.Components.Pages
         // ── 累積損益曲線：<div> 要先由 Blazor 畫出來，ECharts 才能繪圖 ──
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
+            if (_assetsNeedRender)
+            {
+                _assetsNeedRender = false;
+                await RenderAssetsAsync();
+            }
             if (!_chartNeedsRender) return;
             _chartNeedsRender = false;
             if (Result is not { Curve.Count: > 0 } r) return;
@@ -284,6 +317,47 @@ namespace StockDashboard.Components.Pages
             }
             catch (JSDisconnectedException) { }
             catch (Exception ex) { Message = $"圖表繪製失敗: {ex.Message}"; StateHasChanged(); }
+        }
+
+        /// <summary>依目前的口徑、期間、範圍切出要畫的資料交給 JS</summary>
+        private async Task RenderAssetsAsync()
+        {
+            if (AssetHistory is not { Dates.Count: > 1 } h) return;
+            try
+            {
+                var ser = AssetScope == "" ? h.Total : h.Stocks.FirstOrDefault(x => x.Key == AssetScope) ?? h.Total;
+                // 期間：從最後一天往前推；單檔時還沒開始持有的日子 (投入與市值皆 0) 不畫
+                int start = 0;
+                var lastDay = DateTime.ParseExact(h.Dates[^1], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                DateTime? from = AssetRange switch { "1m" => lastDay.AddMonths(-1), "3m" => lastDay.AddMonths(-3), "1y" => lastDay.AddYears(-1), _ => null };
+                if (from != null) start = Math.Max(0, h.Dates.FindIndex(d => string.CompareOrdinal(d, from.Value.ToString("yyyy-MM-dd")) >= 0));
+                if (AssetScope != "")
+                {
+                    int firstHeld = Array.FindIndex(ser.Invested, v => v > 0);
+                    if (firstHeld > start) start = firstHeld;
+                }
+                int n = h.Dates.Count - start;
+                if (n < 1) return;
+                double[] Cut(double[] a) => a.Skip(start).ToArray();
+                var ta = Enumerable.Range(start, n).Select(i => Math.Round(ser.TotalAssets(i))).ToArray();
+                var pnl = Enumerable.Range(start, n).Select(i => Math.Round(ser.Pnl(i))).ToArray();
+                bool stack = AssetMode == "market" && AssetScope == "" && AssetStack;
+                var stacks = h.Stocks.Where(_ => stack)
+                    .Select(x => new { name = x.Key + (Names.TryGetValue(x.Key, out var nm) ? " " + nm : ""), data = Cut(x.MarketValue) }).ToArray();
+                _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Holdings.razor.js"));
+                await _jsModule.InvokeVoidAsync("renderAssets", new
+                {
+                    mode = AssetMode,
+                    dates = h.Dates.Skip(start).ToArray(),
+                    market = Cut(ser.MarketValue).Select(v => Math.Round(v)).ToArray(),
+                    invested = Cut(ser.Invested).Select(v => Math.Round(v)).ToArray(),
+                    assets = ta,
+                    pnl,
+                    stacks
+                });
+            }
+            catch (JSDisconnectedException) { }
+            catch (Exception ex) { Message = $"資產圖表繪製失敗: {ex.Message}"; StateHasChanged(); }
         }
 
         public async ValueTask DisposeAsync()

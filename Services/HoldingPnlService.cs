@@ -14,6 +14,9 @@ namespace StockDashboard.Services
         /// <summary>所有有交易紀錄的股票 (含已全部賣出的)，各一列</summary>
         Task<List<HoldingOverviewRow>> GetOverviewAsync();
 
+        /// <summary>所有交易過的股票，逐日重建的資產變化 (市值、累積投入、回收現金、股利)</summary>
+        Task<HoldingAssetHistory> GetAssetHistoryAsync();
+
         /// <summary>
         /// 防呆：新增／刪除交易後，持股會不會出現「賣出超過當時持股」(含只賣沒買、減到負數)。
         /// 回傳「比目前多出來」的警告 (空清單 = 可以儲存)；原本就有的問題不擋，才能靠補記漏掉的買進來修正。
@@ -72,6 +75,23 @@ namespace StockDashboard.Services
             var before = HoldingPnl.Calculate(current, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice).Warnings;
             var after = HoldingPnl.Calculate(next, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice).Warnings;
             return after.Count > before.Count ? after.Except(before).ToList() : new List<string>();
+        }
+
+        public async Task<HoldingAssetHistory> GetAssetHistoryAsync()
+        {
+            double factor = await _trades.GetFeeDiscountAsync();
+            var all = HoldingPnl.ApplyFeeDiscount(await _trades.GetAllAsync(), factor).GroupBy(t => t.StockId).ToList();
+            var perStock = new Dictionary<string, List<HoldingAssetPoint>>();
+            foreach (var g in all)
+            {
+                var trades = g.ToList();
+                var policies = await _dividends.GetByStockIdAsync(g.Key);
+                var overrides = await _trades.GetOverridesAsync(g.Key);
+                var rows = await _prices.GetHistoricalPricesAsync(g.Key, trades.Select(t => t.TradeDate).Min(StringComparer.Ordinal)!, "9999-12-31");
+                var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
+                perStock[g.Key] = HoldingPnl.Calculate(trades, policies, overrides, prices).Assets;
+            }
+            return HoldingPnl.AlignAssets(perStock);
         }
 
         public async Task<List<HoldingOverviewRow>> GetOverviewAsync()
