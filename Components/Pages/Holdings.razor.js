@@ -26,7 +26,7 @@ export function renderBreakdown(values) {
         },
         title: data.length ? undefined : { text: '尚無損益', left: 'center', top: 'center', textStyle: { color: AXIS, fontSize: 13 } },
         series: [{
-            type: 'pie', radius: ['28%', '46%'], center: ['50%', '50%'], data,
+            type: 'pie', radius: ['26%', '40%'], center: ['50%', '50%'], data,
             label: { color: '#d1d4dc', formatter: '{b}\n{d}%', lineHeight: 16 }, labelLine: { lineStyle: { color: AXIS } },
             itemStyle: { borderColor: '#1e222d', borderWidth: 2 }
         }]

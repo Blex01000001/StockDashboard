@@ -1,5 +1,5 @@
 <details class="import-box" open="@_open">
-    <summary class="import-summary" @onclick="ToggleOpen" @onclick:preventDefault="true">📥 匯入券商交易明細 CSV</summary>
+    <summary class="import-summary" @onclick="ToggleOpen" @onclick:preventDefault="true">⭳ 匯入券商交易明細 CSV</summary>
     @if (_open)
     {
         <p class="hint">檔案只在這台電腦上讀取、不會傳到別處，也不會存檔。欄位：交易日期、商品名稱、交易別（現股／融資 買進／賣出）、成交股數、成交價格；商品名稱會對應股票清單的簡稱。手續費、證交稅空白就用預設算法，預覽時可逐筆修改。融資與現股不分開記，同一檔合併計算（融資利息不計）。</p>
