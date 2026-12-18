@@ -25,11 +25,8 @@ namespace StockDashboard.Models.Entities
         /// <summary>true = 手續費是手動填的實際金額；false = 依手續費折數自動計算 (顯示時由 Service 換算，Fee 欄不採用)</summary>
         public bool FeeManual { get; set; }
 
-        /// <summary>true = 融資交易 (Side 仍是 B／S：融資買進、融資賣出)；融資買進的 <see cref="Loan"/> 是借款，融資賣出會依比例還款</summary>
+        /// <summary>true = 融資交易 (Side 仍是 B／S：融資買進、融資賣出)；融資買進的借款 = 成交金額 × 融資成數 (頁面設定，自動計算)，融資賣出依比例還款</summary>
         public bool Margin { get; set; }
-
-        /// <summary>融資買進的借款金額 (元)；其他交易為 0</summary>
-        public double Loan { get; set; }
     }
 
     /// <summary>手動修正的現金股利總額 (例如被扣二代健保)；沒有修正就用 持股 × 每股股利 自動計算</summary>

@@ -8,9 +8,11 @@ namespace StockDashboard.Repositories.Implements
     /// <summary>HoldingTrade (持股交易)、HoldingDividendOverride (股利手動修正) 的存取入口。</summary>
     public class HoldingTradeRepository : IHoldingTradeRepository
     {
-        private const string Columns = "Id, StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note, FeeManual, Margin, Loan";
+        private const string Columns = "Id, StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note, FeeManual, Margin";
         /// <summary>預設手續費折數倍率：3.7 折</summary>
         public const double DefaultFeeDiscount = 0.37;
+        /// <summary>預設融資成數：6 成 (借款 = 成交金額 × 成數)</summary>
+        public const double DefaultMarginRatio = 0.6;
         /// <summary>預設融資年利率：4.5%</summary>
         public const double DefaultMarginRate = 0.045;
         private readonly string _connectionString;
@@ -39,11 +41,11 @@ namespace StockDashboard.Repositories.Implements
         {
             using var connection = new SqliteConnection(_connectionString);
             return await connection.ExecuteScalarAsync<long>(@"
-                INSERT INTO HoldingTrade (StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note, FeeManual, Margin, Loan)
+                INSERT INTO HoldingTrade (StockId, TradeDate, Seq, Side, Shares, Price, Fee, Tax, Note, FeeManual, Margin)
                 VALUES (@StockId, @TradeDate,
                         CASE WHEN @Seq > 0 THEN @Seq
                              ELSE COALESCE((SELECT MAX(Seq) FROM HoldingTrade WHERE StockId = @StockId AND TradeDate = @TradeDate), 0) + 1 END,
-                        @Side, @Shares, @Price, @Fee, @Tax, @Note, @FeeManual, @Margin, @Loan);
+                        @Side, @Shares, @Price, @Fee, @Tax, @Note, @FeeManual, @Margin);
                 SELECT last_insert_rowid();", trade);
         }
 
@@ -54,7 +56,7 @@ namespace StockDashboard.Repositories.Implements
                 UPDATE HoldingTrade SET TradeDate = @TradeDate,
                     Seq = CASE WHEN @Seq > 0 THEN @Seq
                                ELSE COALESCE((SELECT MAX(Seq) FROM HoldingTrade WHERE StockId = @StockId AND TradeDate = @TradeDate AND Id <> @Id), 0) + 1 END,
-                    Side = @Side, Shares = @Shares, Price = @Price, Fee = @Fee, Tax = @Tax, Note = @Note, FeeManual = @FeeManual, Margin = @Margin, Loan = @Loan
+                    Side = @Side, Shares = @Shares, Price = @Price, Fee = @Fee, Tax = @Tax, Note = @Note, FeeManual = @FeeManual, Margin = @Margin
                 WHERE Id = @Id AND StockId = @StockId", trade) > 0;
         }
 
@@ -86,6 +88,21 @@ namespace StockDashboard.Repositories.Implements
             using var connection = new SqliteConnection(_connectionString);
             await connection.ExecuteAsync("INSERT OR REPLACE INTO HoldingSetting (Key, Value) VALUES ('MarginRate', @V)",
                 new { V = rate.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+
+        public async Task<double> GetMarginRatioAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            string? v = await connection.ExecuteScalarAsync<string?>("SELECT Value FROM HoldingSetting WHERE Key = 'MarginRatio'");
+            return double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0 && d <= 1
+                ? d : DefaultMarginRatio;
+        }
+
+        public async Task SetMarginRatioAsync(double ratio)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.ExecuteAsync("INSERT OR REPLACE INTO HoldingSetting (Key, Value) VALUES ('MarginRatio', @V)",
+                new { V = ratio.ToString(System.Globalization.CultureInfo.InvariantCulture) });
         }
 
         public async Task<bool> DeleteAsync(long id)

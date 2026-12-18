@@ -79,8 +79,6 @@ namespace StockDashboard.Components.Pages
         public double? NewFee { get; set; }
         public double? NewTax { get; set; }
         public string NewNote { get; set; } = string.Empty;
-        public double? NewLoan { get; set; }   // 融資買進的借款金額，空白 = 依成交金額 6 成
-        public const double DefaultLoanRatio = 0.6;
         /// <summary>動作下拉選單的值：MB 融資買進、MS 融資賣出，其餘與 Side 相同 → 轉回 Side (B／S…)</summary>
         public static string BaseSide(string v) => v switch { "MB" => "B", "MS" => "S", _ => v };
         public static bool IsMargin(string v) => v is "MB" or "MS";
@@ -89,6 +87,8 @@ namespace StockDashboard.Components.Pages
         public double FeeDiscountZhe { get; set; } = 3.7;
         // 融資年利率 (%，4.5 = 4.5%)，算借款利息用
         public double MarginRatePct { get; set; } = 4.5;
+        // 融資成數 (%，60 = 6 成)：融資買進的借款 = 成交金額 × 成數，自動計算
+        public double MarginRatioPct { get; set; } = 60;
         private double FeeFactor => FeeDiscountZhe / 10;
 
         // 編輯中的交易 (表格該列改成輸入框)
@@ -101,7 +101,6 @@ namespace StockDashboard.Components.Pages
         public double? EditFee { get; set; }
         public double? EditTax { get; set; }
         public string EditNote { get; set; } = string.Empty;
-        public double? EditLoan { get; set; }
         private string? _editingExDate;
         private double _editingAmount;
         private bool _chartNeedsRender;
@@ -126,8 +125,28 @@ namespace StockDashboard.Components.Pages
             {
                 FeeDiscountZhe = Math.Round(await Repository.GetFeeDiscountAsync() * 10, 2);
                 MarginRatePct = Math.Round(await Repository.GetMarginRateAsync() * 100, 3);
+                MarginRatioPct = Math.Round(await Repository.GetMarginRatioAsync() * 100, 2);
             }
             catch (Exception ex) { Message = $"讀取手續費折數失敗: {ex.Message}"; }
+        }
+
+        public async Task SaveMarginRatioAsync(ChangeEventArgs e)
+        {
+            Message = string.Empty;
+            if (!double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) || pct < 0 || pct > 100)
+            {
+                Message = "融資成數請輸入 0～100 之間的數字（60 = 6 成）。";
+                return;
+            }
+            IsBusy = true;
+            try
+            {
+                MarginRatioPct = pct;
+                await Repository.SetMarginRatioAsync(pct / 100);
+                await RefreshAsync();
+            }
+            catch (Exception ex) { Message = $"儲存融資成數失敗: {ex.Message}"; }
+            IsBusy = false;
         }
 
         public async Task SaveMarginRateAsync(ChangeEventArgs e)
@@ -233,7 +252,6 @@ namespace StockDashboard.Components.Pages
                     FeeManual = side is not ("O" or "R" or "D") && NewFee != null,
                     Tax = side == "S" ? NewTax ?? autoTax : 0,
                     Margin = IsMargin(NewSide),
-                    Loan = NewSide == "MB" ? Math.Round(NewLoan ?? NewShares.Value * NewPrice.Value * DefaultLoanRatio) : 0,
                     Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
                 };
                 // 防呆：賣出超過當時持股 (只賣沒買、庫存變負) 不儲存
@@ -245,7 +263,7 @@ namespace StockDashboard.Components.Pages
                     return;
                 }
                 await Repository.AddAsync(trade);
-                NewShares = null; NewFee = null; NewTax = null; NewLoan = null; NewNote = string.Empty;   // 日期與動作保留，方便連續輸入
+                NewShares = null; NewFee = null; NewTax = null; NewNote = string.Empty;   // 日期與動作保留，方便連續輸入
                 await RefreshAsync();
             }
             catch (Exception ex) { Message = $"新增失敗: {ex.Message}"; }
@@ -279,7 +297,7 @@ namespace StockDashboard.Components.Pages
         private void StartEdit(HoldingTradeEntity t)
         {
             _editId = t.Id; _editSeq = t.Seq;
-            EditDate = t.TradeDate; EditSide = t.Margin ? "M" + t.Side : t.Side; EditLoan = t.Loan > 0 ? t.Loan : null; EditShares = t.Shares; EditPrice = t.Price;
+            EditDate = t.TradeDate; EditSide = t.Margin ? "M" + t.Side : t.Side; EditShares = t.Shares; EditPrice = t.Price;
             EditFee = t.Fee; EditTax = t.Tax; EditNote = t.Note ?? string.Empty;
         }
 
@@ -301,7 +319,6 @@ namespace StockDashboard.Components.Pages
                     Side = side, Shares = EditShares.Value, Price = side == "D" ? 0 : EditPrice.Value,
                     Fee = side is "O" or "R" or "D" ? 0 : EditFee ?? autoFee,
                     Margin = IsMargin(EditSide),
-                    Loan = EditSide == "MB" ? Math.Round(EditLoan ?? EditShares.Value * EditPrice.Value * DefaultLoanRatio) : 0,
                     FeeManual = side is not ("O" or "R" or "D") && EditFee != null && EditFee != autoFee,   // 與自動值相同就仍視為自動 (之後跟著折數走)
                     Tax = side == "S" ? EditTax ?? 0 : 0,
                     Note = string.IsNullOrWhiteSpace(EditNote) ? null : EditNote.Trim()

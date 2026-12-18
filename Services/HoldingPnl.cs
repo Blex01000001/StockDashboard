@@ -77,7 +77,8 @@ namespace StockDashboard.Services
             IEnumerable<StockDividendEntity> policies,
             IEnumerable<HoldingDividendOverrideEntity> overrides,
             IEnumerable<(string Date, double Close)> prices,
-            double marginRate = 0.045)
+            double marginRate = 0.045,
+            double marginRatio = 0.6)
         {
             var tradeList = trades.ToList();
             var result = new HoldingResult();
@@ -247,7 +248,7 @@ namespace StockDashboard.Services
                     cost += amount;
                     shares += t.Shares;
                     // 融資買進：借款不算投入本金，只有自備款算 (成本與持股仍是全額)
-                    double borrowed = t.Margin ? Math.Min(Math.Max(t.Loan, 0), t.Shares * t.Price) : 0;
+                    double borrowed = t.Margin ? Math.Round(t.Shares * t.Price * Math.Clamp(marginRatio, 0, 1)) : 0;   // 借款依融資成數自動算
                     if (borrowed > 0) { loan += borrowed; marginShares += t.Shares; }
                     invested += amount - borrowed;
                     flows.Add((t.TradeDate, -(amount - borrowed)));
@@ -362,7 +363,7 @@ namespace StockDashboard.Services
                 list.Add(new HoldingTradeEntity
                 {
                     Id = t.Id, StockId = t.StockId, TradeDate = t.TradeDate, Seq = t.Seq, Side = t.Side, Shares = t.Shares, Price = t.Price,
-                    Fee = DefaultCosts(t.StockId, t.Side, t.Shares, t.Price, feeFactor).Fee, Tax = t.Tax, Note = t.Note, FeeManual = false, Margin = t.Margin, Loan = t.Loan
+                    Fee = DefaultCosts(t.StockId, t.Side, t.Shares, t.Price, feeFactor).Fee, Tax = t.Tax, Note = t.Note, FeeManual = false, Margin = t.Margin
                 });
             }
             return list;

@@ -242,8 +242,7 @@ namespace StockDashboard.Repositories
                 Tax       REAL NOT NULL DEFAULT 0,
                 Note      TEXT,
                 FeeManual INTEGER NOT NULL DEFAULT 0,  -- 1 = 手續費是手動填的實際金額；0 = 依設定的折數自動計算 (Fee 欄只是當時的值)
-                Margin    INTEGER NOT NULL DEFAULT 0,  -- 1 = 融資交易 (Side 仍是 B／S)
-                Loan      REAL NOT NULL DEFAULT 0      -- 融資買進的借款金額
+                Margin    INTEGER NOT NULL DEFAULT 0   -- 1 = 融資交易 (Side 仍是 B／S)；借款 = 成交金額 × 融資成數 (HoldingSetting.MarginRatio)
             );
             CREATE INDEX IF NOT EXISTS IX_HoldingTrade_Stock ON HoldingTrade (StockId, TradeDate);
 
@@ -347,15 +346,12 @@ namespace StockDashboard.Repositories
         private static Task MarkSeedAppliedAsync(SqliteConnection connection, string name) =>
             connection.ExecuteAsync("INSERT OR IGNORE INTO AppSeedLog (SeedName, AppliedAt) VALUES (@name, datetime('now', 'localtime'))", new { name });
 
-        // 舊的 HoldingTrade 沒有 Margin／Loan 欄 (融資交易)：補上
+        // 舊的 HoldingTrade 沒有 Margin 欄 (融資交易)：補上 (已存在的 Loan 欄不再使用，保留不動)
         private static async Task MigrateHoldingTradeMarginAsync(SqliteConnection connection)
         {
-            foreach (var (col, def) in new[] { ("Margin", "INTEGER NOT NULL DEFAULT 0"), ("Loan", "REAL NOT NULL DEFAULT 0") })
-            {
-                bool has = await connection.ExecuteScalarAsync<int>(
-                    "SELECT COUNT(*) FROM pragma_table_info('HoldingTrade') WHERE name = @C", new { C = col }) > 0;
-                if (!has) await connection.ExecuteAsync($"ALTER TABLE HoldingTrade ADD COLUMN {col} {def}");
-            }
+            bool has = await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM pragma_table_info('HoldingTrade') WHERE name = 'Margin'") > 0;
+            if (!has) await connection.ExecuteAsync("ALTER TABLE HoldingTrade ADD COLUMN Margin INTEGER NOT NULL DEFAULT 0");
         }
 
         // 舊的 HoldingTrade 沒有 FeeManual 欄：補上，並把「手續費不等於預設算法 (0.1425%、最低 20)」的舊紀錄標成手動 (保留原金額)，其餘視為自動 (之後依折數計算)
