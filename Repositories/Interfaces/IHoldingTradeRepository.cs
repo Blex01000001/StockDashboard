@@ -25,6 +25,10 @@ namespace StockDashboard.Repositories.Interfaces
         Task<double> GetMarginRateAsync();
         Task SetMarginRateAsync(double rate);
 
+        /// <summary>融資成數 (0.6 = 6 成)：融資買進的借款 = 成交金額 × 成數，自動計算；沒設定時 6 成</summary>
+        Task<double> GetMarginRatioAsync();
+        Task SetMarginRatioAsync(double ratio);
+
         /// <summary>修改一筆交易 (依 Id)；Seq 為 0 時排到該日最後，&gt;0 則沿用</summary>
         Task<bool> UpdateAsync(HoldingTradeEntity trade);
 

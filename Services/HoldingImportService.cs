@@ -129,8 +129,6 @@ namespace StockDashboard.Services
         public const string StockDividendNote = "券商CSV匯入(配股)";
         public const string OpeningNote = "券商CSV匯入(補期初庫存，成本請確認)";
         public const double ReductionRefundPerShare = 10;
-        /// <summary>CSV 沒有借款金額：融資買進先依 6 成估算 (上市櫃一般股票的融資成數)，實際金額可在交易明細修改</summary>
-        public const double MarginLoanRatio = 0.6;
         private readonly IHoldingTradeRepository _trades;
         private readonly IHoldingPnlService _pnl;
         private readonly IStockNameRepository _names;
@@ -274,7 +272,6 @@ namespace StockDashboard.Services
                 FeeManual = !reduction && r.Fee != null,
                 Tax = side == "S" ? r.Tax ?? autoTax : 0,
                 Margin = r.Margin && !reduction && side is "B" or "S",
-                Loan = r.Margin && !reduction && side == "B" ? Math.Round(shares * price * MarginLoanRatio) : 0,
                 Note = reduction ? ReductionNote : side == "O" ? OpeningNote : side == "D" ? StockDividendNote : ImportNote
             };
         }

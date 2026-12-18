@@ -208,14 +208,14 @@ public class HoldingPnlTests
         Assert.Equal(35, h.Total.Pnl(2));   // 市值 170 + 股利 5 − 投入 140
     }
 
-    private static HoldingTradeEntity M(string date, string side, long shares, double price, double loan = 0) =>
-        new() { StockId = "006208", TradeDate = date, Side = side, Shares = shares, Price = price, Margin = true, Loan = loan };
+    private static HoldingTradeEntity M(string date, string side, long shares, double price) =>
+        new() { StockId = "006208", TradeDate = date, Side = side, Shares = shares, Price = price, Margin = true };
 
     [Fact]
     public void 融資_只有自備款算投入_利息從總損益扣掉()
     {
         // 2024-01-01 融資買 1000 股 @100，借 60,000，年利率 6%；2025-01-01 (366 天) 股價 120
-        var r = HoldingPnl.Calculate(new[] { M("2024-01-01", "B", 1000, 100, 60000) }, Array.Empty<StockDividendEntity>(),
+        var r = HoldingPnl.Calculate(new[] { M("2024-01-01", "B", 1000, 100) }, Array.Empty<StockDividendEntity>(),
             Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-01-01", 100), ("2025-01-01", 120)), 0.06);
         var s = r.Summary;
         double interest = 60000 * 0.06 * 366 / 365.0;
@@ -229,9 +229,22 @@ public class HoldingPnlTests
     }
 
     [Fact]
+    public void 融資成數_自動算借款_改成數就跟著變()
+    {
+        var trades = new[] { M("2024-01-01", "B", 1000, 100) };
+        var none = Array.Empty<HoldingDividendOverrideEntity>();
+        var p = Prices(("2024-01-01", 100));
+        var s60 = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), none, p, 0.045, 0.6).Summary;
+        var s40 = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), none, p, 0.045, 0.4).Summary;
+        Assert.Equal(40000, s60.TotalInvested, 2);
+        Assert.Equal(60000, s40.TotalInvested, 2);
+        Assert.Equal(60000, s60.MarginDebt, 2);
+    }
+
+    [Fact]
     public void 融資賣出_依比例還款與利息_拿回的是剩下的錢()
     {
-        var r = HoldingPnl.Calculate(new[] { M("2024-01-01", "B", 1000, 100, 60000), M("2024-07-01", "S", 1000, 110) },
+        var r = HoldingPnl.Calculate(new[] { M("2024-01-01", "B", 1000, 100), M("2024-07-01", "S", 1000, 110) },
             Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(),
             Prices(("2024-01-01", 100), ("2024-07-01", 110), ("2024-12-31", 110)), 0.06);
         double interest = 60000 * 0.06 * 182 / 365.0;
