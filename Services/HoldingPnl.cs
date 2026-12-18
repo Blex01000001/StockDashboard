@@ -15,17 +15,21 @@ namespace StockDashboard.Services
 
     public record HoldingCurvePoint(string Date, double Pnl);
 
-    /// <summary>某一天的資產快照 (單檔)：收盤市值、累積買進投入、累積賣出／減資回收現金、累積現金股利</summary>
-    public record HoldingAssetPoint(string Date, double MarketValue, double Invested, double Proceeds, double Dividends);
+    /// <summary>某一天的資產快照 (單檔)：收盤市值、累積買進投入、累積賣出／減資回收現金、累積現金股利；
+    /// 融資時 Invested 只算自備款、Proceeds 是賣出扣掉還款與利息後的現金 (可能為負)，Liability 是還沒還的融資借款加應付利息</summary>
+    public record HoldingAssetPoint(string Date, double MarketValue, double Invested, double Proceeds, double Dividends, double Liability = 0);
 
     /// <summary>
     /// 資產變化的一條序列 (各陣列與 <see cref="HoldingAssetHistory.Dates"/> 等長)。
     /// 這裡的 Invested 是「淨投入本金」(賣股拿回的錢先抵掉之後的買進，不夠才算新投入)，Proceeds 是「已拿回口袋、沒再投入的現金」，
-    /// 所以同一筆錢換股不會重複計算。總資產 = 市值 + 拿回的現金 + 累積股利；總損益 = 總資產 − 淨投入本金 (和重複計算的算法結果相同)。
+    /// 所以同一筆錢換股不會重複計算。總資產 = 市值 + 拿回的現金 + 累積股利 − 融資借款 (含應付利息)；總損益 = 總資產 − 淨投入本金 (和重複計算的算法結果相同)。
     /// </summary>
     public record HoldingAssetSeries(string Key, double[] MarketValue, double[] Invested, double[] Proceeds, double[] Dividends)
     {
-        public double TotalAssets(int i) => MarketValue[i] + Proceeds[i] + Dividends[i];
+        /// <summary>未還的融資借款加應付利息 (與日期軸等長；沒有融資時為空陣列)</summary>
+        public double[] Liability { get; init; } = Array.Empty<double>();
+        public double LiabilityAt(int i) => i < Liability.Length ? Liability[i] : 0;
+        public double TotalAssets(int i) => MarketValue[i] + Proceeds[i] + Dividends[i] - LiabilityAt(i);
         public double Pnl(int i) => TotalAssets(i) - Invested[i];
     }
 
@@ -35,9 +39,11 @@ namespace StockDashboard.Services
     public record HoldingAssetHistory(List<string> Dates, HoldingAssetSeries Total, List<HoldingAssetSeries> Stocks, DcaUnitResult? Dca = null, string DcaStartDate = "", BenchmarkSeries? Mirror = null);
 
     public record HoldingSummary(long Shares, double AvgCost, double TotalCost, double? LastClose, string? LastDate, double MarketValue,
-        double Realized, double Unrealized, double Dividends, double TotalInvested, double? XirrPct)
+        double Realized, double Unrealized, double Dividends, double TotalInvested, double? XirrPct,
+        double MarginInterest = 0, double MarginDebt = 0)
     {
-        public double TotalPnl => Realized + Unrealized + Dividends;
+        /// <summary>總損益 (已扣融資利息)。TotalInvested 融資時只算自備款，所以報酬率是自有資金的槓桿報酬</summary>
+        public double TotalPnl => Realized + Unrealized + Dividends - MarginInterest;
         public double? ReturnPct => TotalInvested > 0 ? TotalPnl / TotalInvested * 100 : null;
     }
 
@@ -48,6 +54,8 @@ namespace StockDashboard.Services
         public List<HoldingDividendRow> Dividends { get; init; } = new();
         public List<HoldingCurvePoint> Curve { get; init; } = new();
         public List<HoldingAssetPoint> Assets { get; init; } = new();
+        /// <summary>每筆交易的真實現金流 (正 = 付出、負 = 拿回；融資買進只算自備款，融資賣出已扣還款與利息；配股為 0)，給 0050 對照組用</summary>
+        public List<CashFlow> CashFlows { get; init; } = new();
         public List<string> Warnings { get; init; } = new();
     }
 
@@ -68,7 +76,8 @@ namespace StockDashboard.Services
             IEnumerable<HoldingTradeEntity> trades,
             IEnumerable<StockDividendEntity> policies,
             IEnumerable<HoldingDividendOverrideEntity> overrides,
-            IEnumerable<(string Date, double Close)> prices)
+            IEnumerable<(string Date, double Close)> prices,
+            double marginRate = 0.045)
         {
             var tradeList = trades.ToList();
             var result = new HoldingResult();
@@ -110,6 +119,30 @@ namespace StockDashboard.Services
             bool hasStockDividendTrades = tradeList.Any(t => t.Side == "D");
             long shares = 0;
             double cost = 0, realized = 0, dividends = 0, invested = 0, proceeds = 0;
+            // 融資：marginShares = 融資買進尚未賣出的股數；loan = 未還借款；accrued = 應付未付利息；interestTotal = 累計利息 (已付 + 應付)
+            long marginShares = 0;
+            double loan = 0, accrued = 0, interestTotal = 0;
+            DateTime? accrueFrom = null;
+            void AccrueTo(string date)
+            {
+                var d = DateTime.ParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                if (accrueFrom != null && loan > 0 && d > accrueFrom)
+                {
+                    double interest = loan * marginRate * (d - accrueFrom.Value).TotalDays / 365.0;
+                    accrued += interest; interestTotal += interest;
+                }
+                if (accrueFrom == null || d > accrueFrom) accrueFrom = d;
+            }
+            // 還款：依賣出股數占融資股數的比例還本金與利息，回傳 (本金, 利息)
+            (double Principal, double Interest) Repay(long sold)
+            {
+                if (marginShares <= 0 || loan <= 0) return (0, 0);
+                double frac = Math.Min(1.0, (double)sold / marginShares);
+                double p = loan * frac, i = accrued * frac;
+                loan -= p; accrued -= i; marginShares -= Math.Min(sold, marginShares);
+                if (marginShares == 0) { loan = 0; accrued = 0; }
+                return (p, i);
+            }
             var flows = new List<(string Date, double Amount)>();
             int priceIdx = 0;
 
@@ -119,15 +152,18 @@ namespace StockDashboard.Services
                 {
                     var (d, c) = priceList[priceIdx++];
                     if (string.CompareOrdinal(d, firstDate) >= 0)
-                        result.Assets.Add(new HoldingAssetPoint(d, Math.Round(shares * c, 2), Math.Round(invested, 2), Math.Round(proceeds, 2), Math.Round(dividends, 2)));
-                    if (string.CompareOrdinal(d, firstDate) >= 0)
-                        result.Curve.Add(new HoldingCurvePoint(d, Math.Round(realized + dividends + shares * c - cost, 2)));
+                    {
+                        AccrueTo(d);
+                        result.Assets.Add(new HoldingAssetPoint(d, Math.Round(shares * c, 2), Math.Round(invested, 2), Math.Round(proceeds, 2), Math.Round(dividends, 2), Math.Round(loan + accrued, 2)));
+                        result.Curve.Add(new HoldingCurvePoint(d, Math.Round(realized + dividends + shares * c - cost - interestTotal, 2)));
+                    }
                 }
             }
 
             foreach (var ev in events)
             {
                 FlushPricesBefore(ev.Date);
+                AccrueTo(ev.Date);
                 if (ev.Div is { } dv)
                 {
                     if (shares <= 0) continue;
@@ -164,8 +200,21 @@ namespace StockDashboard.Services
                     cost -= avg * sell;
                     shares -= sell;
                     if (shares == 0) cost = 0;
-                    flows.Add((t.TradeDate, net));
-                    proceeds += net;
+                    // 融資賣出：先還借款與利息，剩下的才是拿回口袋的錢 (可能為負：賣得不夠還，要自己補)
+                    double repaid = 0;
+                    if (t.Margin) { var (rp, ri) = Repay(sell); repaid = rp + ri; }
+                    double cash = net - repaid;
+                    flows.Add((t.TradeDate, cash));
+                    proceeds += cash;
+                    result.CashFlows.Add(new CashFlow(t.TradeDate, -cash));
+                    // 全部賣光就視為還清融資 (用現股賣掉融資買進的股票時，券商會要求現償)
+                    if (shares == 0 && loan > 0)
+                    {
+                        double rest = loan + accrued;
+                        flows.Add((t.TradeDate, -rest)); proceeds -= rest;
+                        result.CashFlows.Add(new CashFlow(t.TradeDate, rest));
+                        loan = 0; accrued = 0; marginShares = 0;
+                    }
                 }
                 else if (t.Side == "D")
                 {
@@ -190,14 +239,19 @@ namespace StockDashboard.Services
                     if (shares == 0 && cost > 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; }
                     if (refund != 0) flows.Add((t.TradeDate, refund));
                     proceeds += refund;
+                    result.CashFlows.Add(new CashFlow(t.TradeDate, -refund));
                 }
                 else
                 {
                     double amount = t.Shares * t.Price + (t.Side == "O" ? 0 : t.Fee);
                     cost += amount;
                     shares += t.Shares;
-                    invested += amount;
-                    flows.Add((t.TradeDate, -amount));
+                    // 融資買進：借款不算投入本金，只有自備款算 (成本與持股仍是全額)
+                    double borrowed = t.Margin ? Math.Min(Math.Max(t.Loan, 0), t.Shares * t.Price) : 0;
+                    if (borrowed > 0) { loan += borrowed; marginShares += t.Shares; }
+                    invested += amount - borrowed;
+                    flows.Add((t.TradeDate, -(amount - borrowed)));
+                    result.CashFlows.Add(new CashFlow(t.TradeDate, amount - borrowed));
                 }
                 result.Trades.Add(new HoldingTradeRow(t, shares, shares > 0 ? Math.Round(cost / shares, 4) : 0, rowRealized, warning));
             }
@@ -205,17 +259,19 @@ namespace StockDashboard.Services
 
             double? close = lastClose;
             if (close == null && shares > 0) result.Warnings.Add("查無股價資料，未實現損益以 0 計算。");
+            if (lastDate != null) AccrueTo(lastDate);   // 利息累計到最後一個股價日
             double marketValue = close != null ? shares * close.Value : cost;
             double unrealized = marketValue - cost;
             double? xirr = null;
-            if (shares > 0 && close != null && lastDate != null) flows.Add((lastDate, marketValue));
+            // 期末：市值扣掉還沒還的借款與利息，才是自有資金的價值
+            if (shares > 0 && close != null && lastDate != null) flows.Add((lastDate, marketValue - loan - accrued));
             if (lastDate != null) xirr = Xirr(flows);
 
             return new HoldingResult
             {
                 Summary = new HoldingSummary(shares, shares > 0 ? cost / shares : 0, cost, lastClose, lastDate,
-                    marketValue, realized, unrealized, dividends, invested, xirr),
-                Trades = result.Trades, Dividends = result.Dividends, Curve = result.Curve, Assets = result.Assets, Warnings = result.Warnings
+                    marketValue, realized, unrealized, dividends, invested, xirr, Math.Round(interestTotal, 2), Math.Round(loan + accrued, 2)),
+                Trades = result.Trades, Dividends = result.Dividends, Curve = result.Curve, Assets = result.Assets, CashFlows = result.CashFlows, Warnings = result.Warnings
             };
         }
 
@@ -228,10 +284,10 @@ namespace StockDashboard.Services
             var dates = perStock.Values.SelectMany(l => l.Select(p => p.Date)).Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList();
             int n = dates.Count;
             var stocks = new List<HoldingAssetSeries>();
-            var tot = new HoldingAssetSeries("ALL", new double[n], new double[n], new double[n], new double[n]);
+            var tot = new HoldingAssetSeries("ALL", new double[n], new double[n], new double[n], new double[n]) { Liability = new double[n] };
             foreach (var (id, points) in perStock.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
-                var ser = new HoldingAssetSeries(id, new double[n], new double[n], new double[n], new double[n]);
+                var ser = new HoldingAssetSeries(id, new double[n], new double[n], new double[n], new double[n]) { Liability = new double[n] };
                 int j = 0;
                 HoldingAssetPoint? cur = null;
                 for (int i = 0; i < n; i++)
@@ -242,6 +298,7 @@ namespace StockDashboard.Services
                     ser.Proceeds[i] = cur.Proceeds; ser.Dividends[i] = cur.Dividends;
                     tot.MarketValue[i] += cur.MarketValue; tot.Invested[i] += cur.Invested;
                     tot.Proceeds[i] += cur.Proceeds; tot.Dividends[i] += cur.Dividends;
+                    ser.Liability[i] = cur.Liability; tot.Liability[i] += cur.Liability;
                 }
                 stocks.Add(ser);
             }
@@ -261,6 +318,7 @@ namespace StockDashboard.Services
             {
                 double buy = s.Invested[i] - prevBuy, sell = s.Proceeds[i] - prevSell;
                 prevBuy = s.Invested[i]; prevSell = s.Proceeds[i];
+                if (sell < 0) { buy -= sell; sell = 0; }   // 融資賣出不夠還款：差額要自己補，算新投入
                 cash += sell;
                 double used = Math.Min(cash, Math.Max(buy, 0));
                 cash -= used;
@@ -304,7 +362,7 @@ namespace StockDashboard.Services
                 list.Add(new HoldingTradeEntity
                 {
                     Id = t.Id, StockId = t.StockId, TradeDate = t.TradeDate, Seq = t.Seq, Side = t.Side, Shares = t.Shares, Price = t.Price,
-                    Fee = DefaultCosts(t.StockId, t.Side, t.Shares, t.Price, feeFactor).Fee, Tax = t.Tax, Note = t.Note, FeeManual = false
+                    Fee = DefaultCosts(t.StockId, t.Side, t.Shares, t.Price, feeFactor).Fee, Tax = t.Tax, Note = t.Note, FeeManual = false, Margin = t.Margin, Loan = t.Loan
                 });
             }
             return list;

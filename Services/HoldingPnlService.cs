@@ -55,7 +55,7 @@ namespace StockDashboard.Services
             var rows = await _prices.GetHistoricalPricesAsync(stockId, trades.Select(t => t.TradeDate).Min(StringComparer.Ordinal)!, "9999-12-31");
             // 損益用原始 (未還原) 收盤價：交易價格是當時實際成交價，股利另外計入
             var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
-            return HoldingPnl.Calculate(trades, policies, overrides, prices);
+            return HoldingPnl.Calculate(trades, policies, overrides, prices, await _trades.GetMarginRateAsync());
         }
 
         // 檢查持股用：給一筆假股價，避免「查無股價」警告混進結果
@@ -72,7 +72,7 @@ namespace StockDashboard.Services
                 next.Add(new HoldingTradeEntity
                 {
                     Id = long.MaxValue, StockId = stockId, TradeDate = add.TradeDate, Seq = seq, Side = add.Side,
-                    Shares = add.Shares, Price = add.Price, Fee = add.Fee, Tax = add.Tax
+                    Shares = add.Shares, Price = add.Price, Fee = add.Fee, Tax = add.Tax, Margin = add.Margin, Loan = add.Loan
                 });
             }
             var policies = await _dividends.GetByStockIdAsync(stockId);
@@ -86,7 +86,9 @@ namespace StockDashboard.Services
         {
             double factor = await _trades.GetFeeDiscountAsync();
             var all = HoldingPnl.ApplyFeeDiscount(await _trades.GetAllAsync(), factor).GroupBy(t => t.StockId).ToList();
+            double marginRate = await _trades.GetMarginRateAsync();
             var perStock = new Dictionary<string, List<HoldingAssetPoint>>();
+            var cashFlows = new List<CashFlow>();
             foreach (var g in all)
             {
                 var trades = g.ToList();
@@ -94,7 +96,9 @@ namespace StockDashboard.Services
                 var overrides = await _trades.GetOverridesAsync(g.Key);
                 var rows = await _prices.GetHistoricalPricesAsync(g.Key, trades.Select(t => t.TradeDate).Min(StringComparer.Ordinal)!, "9999-12-31");
                 var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
-                perStock[g.Key] = HoldingPnl.Calculate(trades, policies, overrides, prices).Assets;
+                var res = HoldingPnl.Calculate(trades, policies, overrides, prices, marginRate);
+                perStock[g.Key] = res.Assets;
+                cashFlows.AddRange(res.CashFlows);
             }
             var history = HoldingPnl.AlignAssets(perStock);
             if (history.Dates.Count == 0 || _actions == null) return history;
@@ -106,15 +110,8 @@ namespace StockDashboard.Services
             // 還原係數要看完整歷史的除權息，但只套用到起始日之後的價格列
             var adjusted = PriceAdjuster.Apply(etfRows, await _actions.GetByStockIdAsync(BenchmarkStockId));
                         var adjPrices = DcaBenchmark.FixUnadjustedSplits(adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)));
-            // 真實現金流：買進／期初庫存付出的錢、賣出／減資實收的錢 (配股沒有現金流)
-            var flows = all.SelectMany(g => g).Select(t => t.Side switch
-            {
-                "B" => new CashFlow(t.TradeDate, t.Shares * t.Price + t.Fee),
-                "O" => new CashFlow(t.TradeDate, t.Shares * t.Price),
-                "S" => new CashFlow(t.TradeDate, -(t.Shares * t.Price - t.Fee - t.Tax)),
-                "R" => new CashFlow(t.TradeDate, -(t.Shares * t.Price)),
-                _ => new CashFlow(t.TradeDate, 0)
-            });
+            // 真實現金流：買進／期初庫存付出的錢、賣出／減資實收的錢 (配股沒有現金流；融資只算自備款與還款後的錢)
+            var flows = cashFlows;
             var unit = DcaBenchmark.SimulateUnit(adjPrices, start, history.Dates, factor);
             var mirror = DcaBenchmark.SimulateMirror(adjPrices, flows, history.Dates, factor);
             return history with { Dca = unit, DcaStartDate = start, Mirror = mirror };
@@ -127,12 +124,13 @@ namespace StockDashboard.Services
             if (all.Count == 0) return new();
             var closes = await _latest.GetLatestClosesAsync(all.Select(g => g.Key));
             var list = new List<HoldingOverviewRow>();
+            double marginRate = await _trades.GetMarginRateAsync();
             foreach (var g in all)
             {
                 var policies = await _dividends.GetByStockIdAsync(g.Key);
                 var overrides = await _trades.GetOverridesAsync(g.Key);
                 var prices = closes.TryGetValue(g.Key, out var c) ? new[] { (c.Date, c.Close) } : Array.Empty<(string, double)>();
-                var r = HoldingPnl.Calculate(g, policies, overrides, prices);
+                var r = HoldingPnl.Calculate(g, policies, overrides, prices, marginRate);
                 list.Add(new HoldingOverviewRow(g.Key, r.Summary, r.Warnings.Count > 0));
             }
             // 持有中的在前 (依代號)，已全部賣出的在後
