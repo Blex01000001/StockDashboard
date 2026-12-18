@@ -34,7 +34,14 @@ export function renderBreakdown(values) {
     }, true);
 }
 
+const PALETTE = ['#5c8dff', '#ffd54f', '#b07cff', '#4dd0b0', '#ff8a65', '#7ed957', '#f06292', '#4fc3f7'];
 const UP = '#ef5350', DOWN = '#26a69a';   // 台股：漲紅跌綠
+let measureCtx;
+const textWidth = (text, bold) => {
+    measureCtx ??= document.createElement('canvas').getContext('2d');
+    measureCtx.font = (bold ? 'bold ' : '') + '13px sans-serif';
+    return measureCtx.measureText(text).width;
+};
 const fmt = v => Math.round(v).toLocaleString();
 const fmtSigned = v => (v > 0 ? '+' : '') + fmt(v);
 const axisMoney = v => Math.abs(v) >= 10000 ? (v / 10000).toFixed(v % 10000 === 0 ? 0 : 1) + ' 萬' : v;
@@ -57,8 +64,8 @@ export function renderAssets(p) {
     const FAINT = 'rgba(131, 146, 165, 0.55)', FAINTER = 'rgba(131, 146, 165, 0.35)';   // 對照組：淡色細線
     const series = [];
     if (stacked) {
-        for (const s of p.stacks)
-            series.push({ name: s.name, type: 'line', stack: 'mv', areaStyle: { opacity: 0.55 }, showSymbol: false, lineStyle: { width: 1 }, data: [...s.data] });
+        p.stacks.forEach((s, k) =>
+            series.push({ name: s.name, type: 'line', stack: 'mv', areaStyle: { opacity: 0.55 }, showSymbol: false, lineStyle: { width: 1 }, itemStyle: { color: PALETTE[k % PALETTE.length] }, data: [...s.data] }));
     } else if (p.mode === 'pnl') {
         series.push({
             name: '總損益', type: 'line', data: pnl, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.6 }, itemStyle: { color: '#ffd54f' },
@@ -78,37 +85,63 @@ export function renderAssets(p) {
         series.push({ name: p.dca.name, type: 'line', data: dca.value, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
         series.push({ name: p.dca.name + '投入', type: 'line', data: dca.invested, showSymbol: false, lineStyle: { color: FAINTER, width: 1, type: 'dashed' }, itemStyle: { color: FAINTER } });
     }
+    // 當天數值顯示在圖上方 (和 K 線頁一樣：不用提示框，只留十字線)；預設最新一天，滑鼠移動時跟著，移開後回到最新一天
+    const fieldsOf = i => {
+        const cost = invested[i], gain = pnl[i];
+        const pct = cost > 0 ? (gain / cost * 100) : null;
+        const color = gain > 0 ? UP : gain < 0 ? DOWN : '#d1d4dc';
+        const row1 = [
+            { key: 'date', text: dates[i], color: '#fff', bold: true },
+            { key: 'mv', text: `持股市值 ${fmt(market[i])}`, color: '#5c8dff' },
+            { key: 'ta', text: `總資產 ${fmt(total[i])}`, color: '#ffd54f' },
+            { key: 'inv', text: `淨投入本金 ${fmt(cost)}`, color: '#a9b4c2' },
+            { key: 'pnl', text: `總損益 ${fmtSigned(gain)}${pct == null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%）'}`, color }
+        ];
+        const row2 = [];
+        if (dca) {
+            const dc = dca.invested[i], dp = dca.pnl[i];
+            const dpct = dc > 0 ? dp / dc * 100 : null;
+            row2.push({ key: 'dn', text: p.dca.name, color: FAINT },
+                { key: 'dv', text: `資產 ${fmt(dca.value[i])}`, color: FAINT },
+                { key: 'di', text: `投入 ${fmt(dc)}`, color: FAINT },
+                { key: 'dr', text: dpct == null ? '報酬 -' : `報酬 ${dpct > 0 ? '+' : ''}${dpct.toFixed(2)}%`, color: FAINT });
+        }
+        const row3 = stacked ? p.stacks.map((st, k) => ({ key: 'st' + k, text: `${st.name} ${fmt(st.data[i])}`, color: PALETTE[k % PALETTE.length] })) : [];
+        return [row1, row2, row3];
+    };
+    // 每個欄位固定寬度 (取所有日子最長的文字)，滑鼠移動時後面的欄位不會左右跳動
+    const widths = {};
+    for (let i = 0; i < dates.length; i++)
+        for (const f of fieldsOf(i).flat()) widths[f.key] = Math.max(widths[f.key] ?? 0, textWidth(f.text, f.bold));
+    const rich = {};
+    const render = i => fieldsOf(i).filter(r => r.length).map(row => row.map(f => {
+        const st = `r${f.color.replace(/[^0-9a-z]/gi, '')}${f.bold ? 'b' : ''}${f.key}`;
+        rich[st] = { fill: f.color, width: Math.ceil(widths[f.key]) + 14, align: 'left', ...(f.bold ? { fontWeight: 'bold' } : {}) };
+        return `{${st}|${f.text}}`;
+    }).join('')).join('\n');
+    const infoLines = 1 + (dca ? 1 : 0) + (stacked ? 1 : 0);
+    const infoH = infoLines * 20 + 6;
+    const showInfo = i => assets.chart.setOption({ graphic: [{ id: 'asset-info', type: 'text', style: { text: render(i), rich } }] });
+    const last = dates.length - 1;
     assets.chart.setOption({
         animation: false,
-        grid: { left: 70, right: 16, top: stacked ? 44 : 28, bottom: 28 },
-        legend: { top: 0, textStyle: { color: '#d1d4dc' }, type: 'scroll' },
-        tooltip: {
-            trigger: 'axis',
-            formatter: params => {
-                const i = params[0].dataIndex;
-                const cost = invested[i], gain = pnl[i];
-                const pct = cost > 0 ? (gain / cost * 100) : null;
-                const cls = gain > 0 ? UP : gain < 0 ? DOWN : '#d1d4dc';
-                let html = `${dates[i]}<br/>持股市值：${fmt(market[i])}<br/>總資產：${fmt(total[i])}<br/>淨投入本金：${fmt(cost)}<br/>`
-                    + `<span style="color:${cls}">總損益：${fmtSigned(gain)}${pct == null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%）'}</span>`;
-                if (dca) {
-                    const dc = dca.invested[i], dp = dca.pnl[i];
-                    const dpct = dc > 0 ? dp / dc * 100 : null;
-                    html += `<br/><span style="color:#8392A5">${p.dca.name}：資產 ${fmt(dca.value[i])}／投入 ${fmt(dc)}`
-                        + (dpct == null ? '' : `／報酬 ${dpct > 0 ? '+' : ''}${dpct.toFixed(2)}%`) + '</span>';
-                }
-                if (stacked) {
-                    html += '<hr style="border:0;border-top:1px solid #444;margin:4px 0"/>';
-                    for (const q of params) if (q.value) html += `${q.marker}${q.seriesName}：${fmt(q.value)}<br/>`;
-                }
-                return html;
-            }
-        },
+        grid: { left: 70, right: 16, top: infoH + (stacked ? 28 : 8), bottom: 28 },
+        legend: { show: stacked, top: infoH, textStyle: { color: '#d1d4dc' }, type: 'scroll' },
+        graphic: [{ id: 'asset-info', type: 'text', left: 70, top: 4, silent: true, style: { text: render(last), rich, fontSize: 13, lineHeight: 20, fill: '#d1d4dc' } }],
+        tooltip: { trigger: 'axis', showContent: false, axisPointer: { type: 'line', lineStyle: { color: AXIS, type: 'dashed' } } },
         xAxis: { type: 'category', data: dates, boundaryGap: false, axisLine: { lineStyle: { color: AXIS } }, axisLabel: { color: AXIS } },
         yAxis: { type: 'value', scale: p.mode !== 'market', axisLabel: { color: AXIS, formatter: axisMoney }, splitLine: { lineStyle: { color: SPLIT } } },
         dataZoom: [{ type: 'inside' }],
         series
     }, true);
+    assets.chart.off('updateAxisPointer');
+    assets.chart.off('globalout');
+    assets.chart.on('updateAxisPointer', e => {
+        const v = e.axesInfo?.[0]?.value;
+        const i = typeof v === 'number' ? v : dates.indexOf(v);
+        if (i >= 0 && i < dates.length) showInfo(i);
+    });
+    assets.chart.on('globalout', () => showInfo(last));
 }
 
 export function dispose() {
