@@ -51,4 +51,32 @@ public class DcaBenchmarkTests
     {
         Assert.Null(DcaBenchmark.SimulateUnit(Array.Empty<(string, double)>(), "2024-01-05", new[] { "2024-01-05" }, 1.0));
     }
+
+    [Fact]
+    public void 同日同額_買進後賣出_總資產含已回收現金()
+    {
+        var prices = Daily("2024-01-01", "2024-01-31", d => string.CompareOrdinal(d, "2024-01-15") >= 0 ? 200 : 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var flows = new[] { new CashFlow("2024-01-02", 10000), new CashFlow("2024-01-16", -5000) };
+        var r = DcaBenchmark.SimulateMirror(prices, flows, dates, 1.0)!;
+        double fee = 0.001425, sell = fee + 0.001;
+        double shares = 10000 * (1 - fee) / 100;
+        double sold = 5000 / (1 - sell) / 200;
+        Assert.Equal(10000, r.Invested[^1]);
+        Assert.Equal(0, r.Invested[0]);
+        Assert.Equal((shares - sold) * 200 + sold * 200 * (1 - sell), r.Assets[^1], 6);
+        Assert.Equal(5000, sold * 200 * (1 - sell), 6);   // 賣出實收剛好等於真實賣出金額
+    }
+
+    [Fact]
+    public void 同日同額_持股不夠賣_賣光不出現負數()
+    {
+        var prices = Daily("2024-01-01", "2024-01-31", _ => 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var flows = new[] { new CashFlow("2024-01-02", 1000), new CashFlow("2024-01-10", -50000) };
+        var r = DcaBenchmark.SimulateMirror(prices, flows, dates, 1.0)!;
+        Assert.All(r.Assets, a => Assert.True(a >= 0));
+        Assert.True(r.Assets[^1] < 1000);   // 只回收買進的錢扣掉成本與稅，不會多出來
+        Assert.Equal(r.Assets[^1], r.Assets[dates.IndexOf("2024-01-10")], 6);   // 賣光後資產不再變動 (價格不變)
+    }
 }

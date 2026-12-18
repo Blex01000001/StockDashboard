@@ -29,8 +29,9 @@ namespace StockDashboard.Services
     }
 
     /// <param name="Dca">0050 定期定額對照組 (每月 1 元的模擬；沒有 0050 股價時為 null)</param>
+    /// <param name="Mirror">0050「同日同額改買」對照組 (真實買賣的現金流鏡像)</param>
     /// <param name="DcaStartDate">定期定額的起始日 (第一筆交易日)</param>
-    public record HoldingAssetHistory(List<string> Dates, HoldingAssetSeries Total, List<HoldingAssetSeries> Stocks, DcaUnitResult? Dca = null, string DcaStartDate = "");
+    public record HoldingAssetHistory(List<string> Dates, HoldingAssetSeries Total, List<HoldingAssetSeries> Stocks, DcaUnitResult? Dca = null, string DcaStartDate = "", BenchmarkSeries? Mirror = null);
 
     public record HoldingSummary(long Shares, double AvgCost, double TotalCost, double? LastClose, string? LastDate, double MarketValue,
         double Realized, double Unrealized, double Dividends, double TotalInvested, double? XirrPct)

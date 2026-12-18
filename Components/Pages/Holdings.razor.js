@@ -73,10 +73,10 @@ export function renderAssets(p) {
         series.push({ name: '累積投入成本', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
     }
     if (dca && p.mode === 'pnl')
-        series.push({ name: '0050 定期定額損益', type: 'line', data: dca.pnl, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
+        series.push({ name: p.dca.name + '損益', type: 'line', data: dca.pnl, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
     else if (dca && p.mode === 'assets') {
-        series.push({ name: '0050 定期定額', type: 'line', data: dca.value, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
-        series.push({ name: '0050 定期定額投入', type: 'line', data: dca.invested, showSymbol: false, lineStyle: { color: FAINTER, width: 1, type: 'dashed' }, itemStyle: { color: FAINTER } });
+        series.push({ name: p.dca.name, type: 'line', data: dca.value, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
+        series.push({ name: p.dca.name + '投入', type: 'line', data: dca.invested, showSymbol: false, lineStyle: { color: FAINTER, width: 1, type: 'dashed' }, itemStyle: { color: FAINTER } });
     }
     assets.chart.setOption({
         animation: false,
@@ -94,7 +94,7 @@ export function renderAssets(p) {
                 if (dca) {
                     const dc = dca.invested[i], dp = dca.pnl[i];
                     const dpct = dc > 0 ? dp / dc * 100 : null;
-                    html += `<br/><span style="color:#8392A5">0050 定期定額：資產 ${fmt(dca.value[i])}／投入 ${fmt(dc)}`
+                    html += `<br/><span style="color:#8392A5">${p.dca.name}：資產 ${fmt(dca.value[i])}／投入 ${fmt(dc)}`
                         + (dpct == null ? '' : `／報酬 ${dpct > 0 ? '+' : ''}${dpct.toFixed(2)}%`) + '</span>';
                 }
                 if (stacked) {
