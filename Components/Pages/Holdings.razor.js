@@ -70,7 +70,7 @@ export function renderAssets(p) {
     } else {
         series.push({ name: '持股市值', type: 'line', data: market, showSymbol: false, lineStyle: { width: 0 }, itemStyle: { color: '#5c8dff' }, areaStyle: { color: '#5c8dff', opacity: 0.18 } });
         series.push({ name: '總資產', type: 'line', data: total, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.8 }, itemStyle: { color: '#ffd54f' } });
-        series.push({ name: '累積投入成本', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
+        series.push({ name: '淨投入本金', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
     }
     if (dca && p.mode === 'pnl')
         series.push({ name: p.dca.name + '損益', type: 'line', data: dca.pnl, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
@@ -89,7 +89,7 @@ export function renderAssets(p) {
                 const cost = invested[i], gain = pnl[i];
                 const pct = cost > 0 ? (gain / cost * 100) : null;
                 const cls = gain > 0 ? UP : gain < 0 ? DOWN : '#d1d4dc';
-                let html = `${dates[i]}<br/>持股市值：${fmt(market[i])}<br/>總資產：${fmt(total[i])}<br/>累積投入：${fmt(cost)}<br/>`
+                let html = `${dates[i]}<br/>持股市值：${fmt(market[i])}<br/>總資產：${fmt(total[i])}<br/>淨投入本金：${fmt(cost)}<br/>`
                     + `<span style="color:${cls}">總損益：${fmtSigned(gain)}${pct == null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%）'}</span>`;
                 if (dca) {
                     const dc = dca.invested[i], dp = dca.pnl[i];

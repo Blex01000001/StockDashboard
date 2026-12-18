@@ -20,7 +20,8 @@ namespace StockDashboard.Services
 
     /// <summary>
     /// 資產變化的一條序列 (各陣列與 <see cref="HoldingAssetHistory.Dates"/> 等長)。
-    /// 總資產 = 市值 + 累積回收現金 + 累積股利；總損益 = 總資產 − 累積投入。
+    /// 這裡的 Invested 是「淨投入本金」(賣股拿回的錢先抵掉之後的買進，不夠才算新投入)，Proceeds 是「已拿回口袋、沒再投入的現金」，
+    /// 所以同一筆錢換股不會重複計算。總資產 = 市值 + 拿回的現金 + 累積股利；總損益 = 總資產 − 淨投入本金 (和重複計算的算法結果相同)。
     /// </summary>
     public record HoldingAssetSeries(string Key, double[] MarketValue, double[] Invested, double[] Proceeds, double[] Dividends)
     {
@@ -244,7 +245,29 @@ namespace StockDashboard.Services
                 }
                 stocks.Add(ser);
             }
+            foreach (var ser in stocks) ToNetPrincipal(ser);
+            ToNetPrincipal(tot);   // 整體要在加總後才換算，換股 (賣 A 買 B) 才會互相抵掉
             return new HoldingAssetHistory(dates, tot, stocks);
+        }
+
+        /// <summary>
+        /// 把「累積買進、累積賣出回收」換成「淨投入本金、已拿回口袋的現金」(就地修改)：
+        /// 每天先把賣出的錢放進現金池，買進時先用現金池的錢，不夠的部分才算新投入。
+        /// </summary>
+        private static void ToNetPrincipal(HoldingAssetSeries s)
+        {
+            double prevBuy = 0, prevSell = 0, principal = 0, cash = 0;
+            for (int i = 0; i < s.Invested.Length; i++)
+            {
+                double buy = s.Invested[i] - prevBuy, sell = s.Proceeds[i] - prevSell;
+                prevBuy = s.Invested[i]; prevSell = s.Proceeds[i];
+                cash += sell;
+                double used = Math.Min(cash, Math.Max(buy, 0));
+                cash -= used;
+                principal += buy - used;
+                s.Invested[i] = Math.Round(principal, 2);
+                s.Proceeds[i] = Math.Round(cash, 2);
+            }
         }
 
         /// <summary>

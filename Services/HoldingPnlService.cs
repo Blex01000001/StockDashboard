@@ -105,8 +105,7 @@ namespace StockDashboard.Services
             if (etfRows.Count == 0) return history;
             // 還原係數要看完整歷史的除權息，但只套用到起始日之後的價格列
             var adjusted = PriceAdjuster.Apply(etfRows, await _actions.GetByStockIdAsync(BenchmarkStockId));
-            var unit = DcaBenchmark.SimulateUnit(adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)), start, history.Dates, factor);
-            var adjPrices = adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)).ToList();
+                        var adjPrices = DcaBenchmark.FixUnadjustedSplits(adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)));
             // 真實現金流：買進／期初庫存付出的錢、賣出／減資實收的錢 (配股沒有現金流)
             var flows = all.SelectMany(g => g).Select(t => t.Side switch
             {
@@ -116,6 +115,7 @@ namespace StockDashboard.Services
                 "R" => new CashFlow(t.TradeDate, -(t.Shares * t.Price)),
                 _ => new CashFlow(t.TradeDate, 0)
             });
+            var unit = DcaBenchmark.SimulateUnit(adjPrices, start, history.Dates, factor);
             var mirror = DcaBenchmark.SimulateMirror(adjPrices, flows, history.Dates, factor);
             return history with { Dca = unit, DcaStartDate = start, Mirror = mirror };
         }

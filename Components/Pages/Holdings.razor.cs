@@ -33,8 +33,8 @@ namespace StockDashboard.Components.Pages
         private string AssetModeHint => AssetMode switch
         {
             "market" => "當天手上股票的收盤市值；賣股或出清時會往下掉",
-            "pnl" => "總損益 = 總資產 − 累積投入（含已實現、未實現與股利）",
-            _ => "總資產 = 持股市值 + 累積賣出回收現金 + 累積已領股利；虛線為累積投入成本",
+            "pnl" => "總損益 = 總資產 − 淨投入本金（含已實現、未實現與股利）",
+            _ => "總資產 = 持股市值 + 已拿回口袋的現金（賣股後沒再買進的）+ 累積已領股利；虛線為淨投入本金（賣股拿回的錢再買進不重複計算）",
         };
         // 0050 定期定額對照組：金額空白＝自動算成「期末總資產與實際相同」的每月金額；開關與金額存在 HoldingsState，換頁再回來還在
         public string BenchMode { get => State.BenchMode; private set => State.BenchMode = value; }   // off／dca 定期定額／mirror 同日同額改買
