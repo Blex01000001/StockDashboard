@@ -34,7 +34,7 @@ namespace StockDashboard.Components.Pages
         {
             "market" => "當天手上股票的收盤市值；賣股或出清時會往下掉",
             "pnl" => "總損益 = 總資產 − 淨投入本金（含已實現、未實現與股利）",
-            _ => "總資產 = 持股市值 + 已拿回口袋的現金（賣股後沒再買進的）+ 累積已領股利；虛線為淨投入本金（賣股拿回的錢再買進不重複計算）",
+            _ => "總資產 = 持股市值 + 已拿回口袋的現金（賣股後沒再買進的）+ 累積已領股利（有融資時再扣掉未還借款與利息）；虛線為淨投入本金（賣股拿回的錢再買進不重複計算）",
         };
         // 0050 定期定額對照組：金額空白＝自動算成「期末總資產與實際相同」的每月金額；開關與金額存在 HoldingsState，換頁再回來還在
         public string BenchMode { get => State.BenchMode; private set => State.BenchMode = value; }   // off／dca 定期定額／mirror 同日同額改買
@@ -79,9 +79,16 @@ namespace StockDashboard.Components.Pages
         public double? NewFee { get; set; }
         public double? NewTax { get; set; }
         public string NewNote { get; set; } = string.Empty;
+        public double? NewLoan { get; set; }   // 融資買進的借款金額，空白 = 依成交金額 6 成
+        public const double DefaultLoanRatio = 0.6;
+        /// <summary>動作下拉選單的值：MB 融資買進、MS 融資賣出，其餘與 Side 相同 → 轉回 Side (B／S…)</summary>
+        public static string BaseSide(string v) => v switch { "MB" => "B", "MS" => "S", _ => v };
+        public static bool IsMargin(string v) => v is "MB" or "MS";
 
         // 券商手續費折數 (3.7 = 3.7 折；10 = 不打折)，換算成倍率存在 HoldingSetting
         public double FeeDiscountZhe { get; set; } = 3.7;
+        // 融資年利率 (%，4.5 = 4.5%)，算借款利息用
+        public double MarginRatePct { get; set; } = 4.5;
         private double FeeFactor => FeeDiscountZhe / 10;
 
         // 編輯中的交易 (表格該列改成輸入框)
@@ -94,6 +101,7 @@ namespace StockDashboard.Components.Pages
         public double? EditFee { get; set; }
         public double? EditTax { get; set; }
         public string EditNote { get; set; } = string.Empty;
+        public double? EditLoan { get; set; }
         private string? _editingExDate;
         private double _editingAmount;
         private bool _chartNeedsRender;
@@ -101,8 +109,8 @@ namespace StockDashboard.Components.Pages
         private IJSObjectReference? _jsModule;
 
         // 輸入欄位下方顯示的預設手續費與稅 (空白時採用的值)
-        public double? AutoFee => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value, FeeFactor).Fee : null;
-        public double? AutoTax => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value, FeeFactor).Tax : null;
+        public double? AutoFee => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, BaseSide(NewSide), NewShares.Value, NewPrice.Value, FeeFactor).Fee : null;
+        public double? AutoTax => NewShares > 0 && NewPrice >= 0 && NewPrice != null ? HoldingPnl.DefaultCosts(StockId, BaseSide(NewSide), NewShares.Value, NewPrice.Value, FeeFactor).Tax : null;
 
         protected override async Task OnInitializedAsync()
         {
@@ -114,8 +122,31 @@ namespace StockDashboard.Components.Pages
 
         private async Task LoadFeeDiscountAsync()
         {
-            try { FeeDiscountZhe = Math.Round(await Repository.GetFeeDiscountAsync() * 10, 2); }
+            try
+            {
+                FeeDiscountZhe = Math.Round(await Repository.GetFeeDiscountAsync() * 10, 2);
+                MarginRatePct = Math.Round(await Repository.GetMarginRateAsync() * 100, 3);
+            }
             catch (Exception ex) { Message = $"讀取手續費折數失敗: {ex.Message}"; }
+        }
+
+        public async Task SaveMarginRateAsync(ChangeEventArgs e)
+        {
+            Message = string.Empty;
+            if (!double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) || pct < 0 || pct > 30)
+            {
+                Message = "融資年利率請輸入 0～30 之間的數字（4.5 = 年利率 4.5%）。";
+                return;
+            }
+            IsBusy = true;
+            try
+            {
+                MarginRatePct = pct;
+                await Repository.SetMarginRateAsync(pct / 100);
+                await RefreshAsync();
+            }
+            catch (Exception ex) { Message = $"儲存融資利率失敗: {ex.Message}"; }
+            IsBusy = false;
         }
 
         public async Task SaveFeeDiscountAsync(ChangeEventArgs e)
@@ -193,13 +224,16 @@ namespace StockDashboard.Components.Pages
             IsBusy = true;
             try
             {
-                var (autoFee, autoTax) = HoldingPnl.DefaultCosts(StockId, NewSide, NewShares.Value, NewPrice.Value, FeeFactor);
+                string side = BaseSide(NewSide);
+                var (autoFee, autoTax) = HoldingPnl.DefaultCosts(StockId, side, NewShares.Value, NewPrice.Value, FeeFactor);
                 var trade = new HoldingTradeEntity
                 {
-                    StockId = StockId, TradeDate = NewDate, Side = NewSide, Shares = NewShares.Value, Price = NewSide == "D" ? 0 : NewPrice.Value,
-                    Fee = NewSide is "O" or "R" or "D" ? 0 : NewFee ?? autoFee,
-                    FeeManual = NewSide is not ("O" or "R" or "D") && NewFee != null,
-                    Tax = NewSide == "S" ? NewTax ?? autoTax : 0,
+                    StockId = StockId, TradeDate = NewDate, Side = side, Shares = NewShares.Value, Price = side == "D" ? 0 : NewPrice.Value,
+                    Fee = side is "O" or "R" or "D" ? 0 : NewFee ?? autoFee,
+                    FeeManual = side is not ("O" or "R" or "D") && NewFee != null,
+                    Tax = side == "S" ? NewTax ?? autoTax : 0,
+                    Margin = IsMargin(NewSide),
+                    Loan = NewSide == "MB" ? Math.Round(NewLoan ?? NewShares.Value * NewPrice.Value * DefaultLoanRatio) : 0,
                     Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
                 };
                 // 防呆：賣出超過當時持股 (只賣沒買、庫存變負) 不儲存
@@ -211,7 +245,7 @@ namespace StockDashboard.Components.Pages
                     return;
                 }
                 await Repository.AddAsync(trade);
-                NewShares = null; NewFee = null; NewTax = null; NewNote = string.Empty;   // 日期與動作保留，方便連續輸入
+                NewShares = null; NewFee = null; NewTax = null; NewLoan = null; NewNote = string.Empty;   // 日期與動作保留，方便連續輸入
                 await RefreshAsync();
             }
             catch (Exception ex) { Message = $"新增失敗: {ex.Message}"; }
@@ -222,7 +256,7 @@ namespace StockDashboard.Components.Pages
         {
             Message = string.Empty;
             bool ok;
-            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除這筆交易？\n{t.TradeDate} {SideText(t.Side)} {t.Shares:N0} 股 @ {t.Price:N2}\n刪除後無法復原。"); }
+            try { ok = await JSRuntime.InvokeAsync<bool>("confirm", $"確定刪除這筆交易？\n{t.TradeDate} {SideText(t)} {t.Shares:N0} 股 @ {t.Price:N2}\n刪除後無法復原。"); }
             catch (JSDisconnectedException) { return; }
             if (!ok) return;
             IsBusy = true;
@@ -245,7 +279,7 @@ namespace StockDashboard.Components.Pages
         private void StartEdit(HoldingTradeEntity t)
         {
             _editId = t.Id; _editSeq = t.Seq;
-            EditDate = t.TradeDate; EditSide = t.Side; EditShares = t.Shares; EditPrice = t.Price;
+            EditDate = t.TradeDate; EditSide = t.Margin ? "M" + t.Side : t.Side; EditLoan = t.Loan > 0 ? t.Loan : null; EditShares = t.Shares; EditPrice = t.Price;
             EditFee = t.Fee; EditTax = t.Tax; EditNote = t.Note ?? string.Empty;
         }
 
@@ -258,15 +292,18 @@ namespace StockDashboard.Components.Pages
             IsBusy = true;
             try
             {
-                double autoFee = HoldingPnl.DefaultCosts(StockId, EditSide, EditShares.Value, EditPrice.Value, FeeFactor).Fee;
+                string side = BaseSide(EditSide);
+                double autoFee = HoldingPnl.DefaultCosts(StockId, side, EditShares.Value, EditPrice.Value, FeeFactor).Fee;
                 var trade = new HoldingTradeEntity
                 {
                     Id = original.Id, StockId = original.StockId, TradeDate = EditDate,
                     Seq = EditDate == original.TradeDate ? _editSeq : 0,   // 改日期就排到新日期最後
-                    Side = EditSide, Shares = EditShares.Value, Price = EditSide == "D" ? 0 : EditPrice.Value,
-                    Fee = EditSide is "O" or "R" or "D" ? 0 : EditFee ?? autoFee,
-                    FeeManual = EditSide is not ("O" or "R" or "D") && EditFee != null && EditFee != autoFee,   // 與自動值相同就仍視為自動 (之後跟著折數走)
-                    Tax = EditSide == "S" ? EditTax ?? 0 : 0,
+                    Side = side, Shares = EditShares.Value, Price = side == "D" ? 0 : EditPrice.Value,
+                    Fee = side is "O" or "R" or "D" ? 0 : EditFee ?? autoFee,
+                    Margin = IsMargin(EditSide),
+                    Loan = EditSide == "MB" ? Math.Round(EditLoan ?? EditShares.Value * EditPrice.Value * DefaultLoanRatio) : 0,
+                    FeeManual = side is not ("O" or "R" or "D") && EditFee != null && EditFee != autoFee,   // 與自動值相同就仍視為自動 (之後跟著折數走)
+                    Tax = side == "S" ? EditTax ?? 0 : 0,
                     Note = string.IsNullOrWhiteSpace(EditNote) ? null : EditNote.Trim()
                 };
                 var problems = await Service.CheckChangeAsync(StockId, trade, original.Id);
@@ -317,6 +354,7 @@ namespace StockDashboard.Components.Pages
         public static string Money(double v) => v.ToString("+#,0;-#,0;0");
         public static string Pct(double? v) => v == null ? "—" : v.Value.ToString("+0.00;-0.00;0.00") + "%";
         public static string PnlClass(double v) => v > 0 ? "up" : v < 0 ? "down" : "";   // 台股：賺紅賠綠
+        public static string SideText(HoldingTradeEntity t) => t.Margin ? "融資" + SideText(t.Side) : SideText(t.Side);
         public static string SideText(string side) => side switch { "B" => "買進", "S" => "賣出", "R" => "減資", "D" => "配股", _ => "期初庫存" };
 
         // ── 累積損益曲線：<div> 要先由 Blazor 畫出來，ECharts 才能繪圖 ──
@@ -388,6 +426,7 @@ namespace StockDashboard.Components.Pages
                     market = Cut(ser.MarketValue).Select(v => Math.Round(v)).ToArray(),
                     invested = Cut(ser.Invested).Select(v => Math.Round(v)).ToArray(),
                     assets = ta,
+                    liability = ser.Liability.Any(v => v > 0) ? Cut(ser.Liability).Select(v => Math.Round(v)).ToArray() : null,
                     pnl,
                     stacks
                 });

@@ -59,6 +59,7 @@ export function renderAssets(p) {
     }
     const dates = [...p.dates];
     const market = [...p.market], invested = [...p.invested], total = [...p.assets], pnl = [...p.pnl];
+    const liability = p.liability ? [...p.liability] : null;   // 有融資借款才有 (含應付利息)
     const stacked = p.mode === 'market' && p.stacks.length > 0;
     const dca = p.dca ? { value: [...p.dca.value], invested: [...p.dca.invested], pnl: [...p.dca.pnl] } : null;
     const FAINT = 'rgba(131, 146, 165, 0.55)', FAINTER = 'rgba(131, 146, 165, 0.35)';   // 對照組：淡色細線
@@ -95,6 +96,7 @@ export function renderAssets(p) {
             { key: 'mv', text: `持股市值 ${fmt(market[i])}`, color: '#5c8dff' },
             { key: 'ta', text: `總資產 ${fmt(total[i])}`, color: '#ffd54f' },
             { key: 'inv', text: `淨投入本金 ${fmt(cost)}`, color: '#a9b4c2' },
+            ...(liability ? [{ key: 'debt', text: `融資借款 ${fmt(liability[i])}`, color: '#a9b4c2' }] : []),
             { key: 'pnl', text: `總損益 ${fmtSigned(gain)}${pct == null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%）'}`, color }
         ];
         const row2 = [];

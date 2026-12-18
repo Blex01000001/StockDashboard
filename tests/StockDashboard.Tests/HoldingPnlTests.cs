@@ -207,6 +207,66 @@ public class HoldingPnlTests
         Assert.Equal(new double[] { 90, 140, 140 }, h.Total.Invested);
         Assert.Equal(35, h.Total.Pnl(2));   // 市值 170 + 股利 5 − 投入 140
     }
+
+    private static HoldingTradeEntity M(string date, string side, long shares, double price, double loan = 0) =>
+        new() { StockId = "006208", TradeDate = date, Side = side, Shares = shares, Price = price, Margin = true, Loan = loan };
+
+    [Fact]
+    public void 融資_只有自備款算投入_利息從總損益扣掉()
+    {
+        // 2024-01-01 融資買 1000 股 @100，借 60,000，年利率 6%；2025-01-01 (366 天) 股價 120
+        var r = HoldingPnl.Calculate(new[] { M("2024-01-01", "B", 1000, 100, 60000) }, Array.Empty<StockDividendEntity>(),
+            Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-01-01", 100), ("2025-01-01", 120)), 0.06);
+        var s = r.Summary;
+        double interest = 60000 * 0.06 * 366 / 365.0;
+        Assert.Equal(40000, s.TotalInvested, 2);
+        Assert.Equal(interest, s.MarginInterest, 1);
+        Assert.Equal(20000 - interest, s.TotalPnl, 1);
+        Assert.Equal(60000 + interest, s.MarginDebt, 1);
+        var last = r.Assets[^1];
+        Assert.Equal(s.TotalPnl, last.MarketValue + last.Proceeds + last.Dividends - last.Liability - last.Invested, 1);
+        Assert.Equal(s.TotalPnl, r.Curve[^1].Pnl, 1);
+    }
+
+    [Fact]
+    public void 融資賣出_依比例還款與利息_拿回的是剩下的錢()
+    {
+        var r = HoldingPnl.Calculate(new[] { M("2024-01-01", "B", 1000, 100, 60000), M("2024-07-01", "S", 1000, 110) },
+            Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(),
+            Prices(("2024-01-01", 100), ("2024-07-01", 110), ("2024-12-31", 110)), 0.06);
+        double interest = 60000 * 0.06 * 182 / 365.0;
+        var s = r.Summary;
+        Assert.Equal(0, s.Shares);
+        Assert.Equal(0, s.MarginDebt, 2);                       // 已還清
+        Assert.Equal(interest, s.MarginInterest, 1);
+        Assert.Equal(10000 - interest, s.TotalPnl, 1);
+        var last = r.Assets[^1];
+        Assert.Equal(0, last.Liability, 2);
+        Assert.Equal(40000 + 10000 - interest, last.Proceeds, 1);   // 賣 110,000 − 還 60,000 − 利息
+        Assert.Equal(s.TotalPnl, last.Proceeds + last.Dividends - last.Invested, 1);
+        // 現金流：付自備款 40,000，拿回 110,000 − 還款
+        Assert.Equal(40000, r.CashFlows[0].Amount, 2);
+        Assert.Equal(-(110000 - 60000 - interest), r.CashFlows[1].Amount, 1);
+    }
+
+    [Fact]
+    public void 融資賣出不夠還款_差額算新投入()
+    {
+        var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 40, 0, 0, 60), new("2024-01-03", 0, 40, -10, 0, 0) };
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a });
+        Assert.Equal(new double[] { 40, 50 }, h.Total.Invested);
+        Assert.Equal(new double[] { 0, 0 }, h.Total.Proceeds);
+        Assert.Equal(new double[] { 60, 0 }, h.Total.Liability);
+        Assert.Equal(40, h.Total.TotalAssets(0), 2);   // 100 − 60
+    }
+
+    [Fact]
+    public void 融資賣出_代號稅與現股相同()
+    {
+        Assert.Equal(("2330", 3000d), ("2330", HoldingPnl.DefaultCosts("2330", "S", 1000, 1000).Tax));
+        Assert.True(BrokerCsvParser.IsMargin("融資賣出"));
+        Assert.False(BrokerCsvParser.IsMargin("現股賣出"));
+    }
 }
 
 public class HoldingTradeRepositoryTests

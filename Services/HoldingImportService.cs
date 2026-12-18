@@ -15,6 +15,7 @@ namespace StockDashboard.Services
         public string StockName { get; set; } = string.Empty;   // CSV 上的商品名稱
         public string Date { get; set; } = string.Empty;
         public string Side { get; set; } = "B";          // B 買進、S 賣出
+        public bool Margin { get; set; }                 // 融資買進／融資賣出 (借款依成數自動算，之後可在交易明細修改)
         public long Shares { get; set; }
         public string Memo { get; set; } = string.Empty;  // 券商的交易別，例如「融資買進」
         public double? Price { get; set; }
@@ -128,6 +129,8 @@ namespace StockDashboard.Services
         public const string StockDividendNote = "券商CSV匯入(配股)";
         public const string OpeningNote = "券商CSV匯入(補期初庫存，成本請確認)";
         public const double ReductionRefundPerShare = 10;
+        /// <summary>CSV 沒有借款金額：融資買進先依 6 成估算 (上市櫃一般股票的融資成數)，實際金額可在交易明細修改</summary>
+        public const double MarginLoanRatio = 0.6;
         private readonly IHoldingTradeRepository _trades;
         private readonly IHoldingPnlService _pnl;
         private readonly IStockNameRepository _names;
@@ -159,6 +162,7 @@ namespace StockDashboard.Services
                 var row = new HoldingImportRow { StockName = r.Name, Date = r.Date, Shares = r.Shares, Memo = r.Kind, OriginalMemo = r.Kind, Price = r.Price, Order = r.Order };
                 string? side = BrokerCsvParser.SideOf(r.Kind);
                 if (side != null) row.Side = side;
+                row.Margin = BrokerCsvParser.IsMargin(r.Kind);
                 var manual = codeByName != null && codeByName.TryGetValue(r.Name, out var mc) && !string.IsNullOrWhiteSpace(mc) ? mc.Trim().ToUpperInvariant() : null;
                 List<string>? ids = null;
                 if (manual != null) ids = new List<string> { manual };
@@ -269,6 +273,8 @@ namespace StockDashboard.Services
                 Fee = reduction ? 0 : r.Fee ?? autoFee,
                 FeeManual = !reduction && r.Fee != null,
                 Tax = side == "S" ? r.Tax ?? autoTax : 0,
+                Margin = r.Margin && !reduction && side is "B" or "S",
+                Loan = r.Margin && !reduction && side == "B" ? Math.Round(shares * price * MarginLoanRatio) : 0,
                 Note = reduction ? ReductionNote : side == "O" ? OpeningNote : side == "D" ? StockDividendNote : ImportNote
             };
         }

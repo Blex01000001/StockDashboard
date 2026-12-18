@@ -166,9 +166,12 @@
                 <span class="field-label">券商手續費折數</span>
                 <input type="number" class="dark-input fee-input" min="0.1" max="10" step="0.1" value="@FeeDiscountZhe" @onchange="SaveFeeDiscountAsync" disabled="@IsBusy" />
                 <span class="field-label">折</span>
+                <span class="field-label">融資年利率</span>
+                <input type="number" class="dark-input fee-input" min="0" max="30" step="0.1" value="@MarginRatePct" @onchange="SaveMarginRateAsync" disabled="@IsBusy" />
+                <span class="field-label">%</span>
                 <HoldingImport OnImported="RefreshAsync" />
             </div>
-            <p class="hint">3.7 折＝0.1425% × 0.37；10＝不打折。只影響「自動計算」的手續費，手動填過金額的交易不變。</p>
+            <p class="hint">3.7 折＝0.1425% × 0.37；10＝不打折。只影響「自動計算」的手續費，手動填過金額的交易不變。融資利息依年利率按日計算（借款 × 年利率 × 天數 ÷ 365），借款預設為融資買進成交金額的 6 成；融資賣出依賣出股數比例還本金與利息。</p>
         </div>
     </section>
 
@@ -260,6 +263,8 @@
                     <select class="dark-input side-select" @bind="NewSide">
                         <option value="B">買進</option>
                         <option value="S">賣出</option>
+                        <option value="MB">融資買進</option>
+                        <option value="MS">融資賣出</option>
                         <option value="R">減資</option>
                         <option value="D">配股</option>
                         <option value="O">期初庫存</option>
@@ -273,13 +278,20 @@
                     <span class="field-label">@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : NewSide == "D" ? "價格" : "成交價")</span>
                     <input type="number" class="dark-input num-input" step="0.01" min="0" placeholder="@(NewSide == "D" ? "配股填 0" : "成交價 (如 30.48)")" @bind="NewPrice" />
                 </label>
+                @if (NewSide == "MB")
+                {
+                    <label class="field">
+                        <span class="field-label">融資金額</span>
+                        <input type="number" class="dark-input fee-field" min="0" placeholder="@(NewShares > 0 && NewPrice != null ? $"預設 6 成 ({Math.Round(NewShares.Value * NewPrice.Value * DefaultLoanRatio):N0})" : "預設成交金額 6 成")" @bind="NewLoan" />
+                    </label>
+                }
                 @if (NewSide is not ("O" or "R" or "D"))
                 {
                     <label class="field">
                         <span class="field-label">手續費</span>
                         <input type="number" class="dark-input fee-field" min="0" placeholder="@(AutoFee != null ? $"自動計算 ({AutoFee.Value:N0})" : $"自動計算 (折數 {FeeDiscountZhe} 折)")" @bind="NewFee" />
                     </label>
-                    @if (NewSide == "S")
+                    @if (NewSide is "S" or "MS")
                     {
                         <label class="field">
                             <span class="field-label">證交稅</span>
@@ -320,6 +332,8 @@
                                     <select class="dark-input cell-input" @bind="EditSide">
                                         <option value="B">買進</option>
                                         <option value="S">賣出</option>
+                                        <option value="MB">融資買進</option>
+                                        <option value="MS">融資賣出</option>
                                         <option value="R">減資 (註銷股數、每股退款)</option>
                                         <option value="D">配股 (實際收到的股數)</option>
                                         <option value="O">期初庫存</option>
@@ -328,8 +342,8 @@
                                 <td class="num"><input type="number" class="dark-input cell-input" min="1" @bind="EditShares" /></td>
                                 <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="EditPrice" /></td>
                                 <td class="num">@if (EditSide is not ("O" or "R" or "D")) { <input type="number" class="dark-input cell-input" min="0" @bind="EditFee" /> }</td>
-                                <td class="num">@if (EditSide == "S") { <input type="number" class="dark-input cell-input" min="0" @bind="EditTax" /> }</td>
-                                <td colspan="3" class="edit-hint">修改後會重算持股與損益</td>
+                                <td class="num">@if (EditSide is "S" or "MS") { <input type="number" class="dark-input cell-input" min="0" @bind="EditTax" /> }</td>
+                                <td colspan="3" class="edit-hint">@if (EditSide == "MB") { <input type="number" class="dark-input cell-input" min="0" placeholder="融資金額 (預設 6 成)" @bind="EditLoan" /> } else { <text>修改後會重算持股與損益</text> }</td>
                                 <td><input type="text" class="dark-input cell-input note-cell" maxlength="100" @bind="EditNote" /></td>
                                 <td class="col-action">
                                     <button class="del-btn" @onclick="() => SaveEditAsync(t)" disabled="@IsBusy">儲存</button>
@@ -341,7 +355,7 @@
                         {
                             <tr>
                                 <td>@t.TradeDate</td>
-                                <td class="@(t.Side is "S" or "R" ? "sell" : "buy")">@SideText(t.Side)</td>
+                                <td class="@(t.Side is "S" or "R" ? "sell" : "buy")">@SideText(t)</td>
                                 <td class="num">@t.Shares.ToString("N0")</td>
                                 <td class="num">@t.Price.ToString("N2")</td>
                                 <td class="num">$@t.Fee.ToString("N0")</td>

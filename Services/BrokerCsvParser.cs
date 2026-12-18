@@ -66,6 +66,9 @@ namespace StockDashboard.Services
             return null;
         }
 
+        /// <summary>交易別是融資 (融資買進／融資賣出)</summary>
+        public static bool IsMargin(string kind) => kind.StartsWith("融資", StringComparison.Ordinal);
+
         // 簡單的 CSV 切欄：雙引號內可含逗號，"" 代表一個引號
         private static List<string> SplitLine(string line)
         {

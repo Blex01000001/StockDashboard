@@ -21,6 +21,10 @@ namespace StockDashboard.Repositories.Interfaces
         Task<double> GetFeeDiscountAsync();
         Task SetFeeDiscountAsync(double factor);
 
+        /// <summary>融資年利率 (0.06 = 6%)，算融資借款利息用；沒設定時 4.5%</summary>
+        Task<double> GetMarginRateAsync();
+        Task SetMarginRateAsync(double rate);
+
         /// <summary>修改一筆交易 (依 Id)；Seq 為 0 時排到該日最後，&gt;0 則沿用</summary>
         Task<bool> UpdateAsync(HoldingTradeEntity trade);
 
