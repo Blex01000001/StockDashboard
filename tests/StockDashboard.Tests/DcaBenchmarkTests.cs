@@ -1,0 +1,82 @@
+using StockDashboard.Services;
+
+namespace StockDashboard.Tests;
+
+public class DcaBenchmarkTests
+{
+    private static List<(string, double)> Daily(string from, string to, Func<string, double> close)
+    {
+        var list = new List<(string, double)>();
+        for (var d = DateTime.Parse(from); d <= DateTime.Parse(to); d = d.AddDays(1))
+            if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) list.Add((d.ToString("yyyy-MM-dd"), close(d.ToString("yyyy-MM-dd"))));
+        return list;
+    }
+
+    [Fact]
+    public void 每月買一次_價格不變時市值等於投入扣手續費()
+    {
+        var prices = Daily("2024-01-01", "2024-06-28", _ => 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var r = DcaBenchmark.SimulateUnit(prices, "2024-01-10", dates, 1.0)!;
+        Assert.Equal(6, r.BuyCount);                      // 1~6 月各一次
+        Assert.Equal(6, r.Invested[^1]);
+        Assert.Equal(6 * (1 - 0.001425), r.Value[^1], 9);
+        Assert.Equal(0, r.Invested[0]);                   // 第一次買進前沒有投入
+        Assert.Equal(1, r.Invested[dates.IndexOf("2024-01-10")]);
+    }
+
+    [Fact]
+    public void 目標日沒開盤_順延到下一個交易日_月底不足取月底()
+    {
+        // 2024-03-30 是週六 → 順延到 4/1；2/31 不存在 → 2 月 29 日 (週四)
+        var prices = Daily("2024-01-01", "2024-04-30", _ => 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var r = DcaBenchmark.SimulateUnit(prices, "2024-01-31", dates, 1.0)!;
+        Assert.Equal(1, r.Invested[dates.IndexOf("2024-02-29")] - r.Invested[dates.IndexOf("2024-02-28")]);
+        Assert.Equal(1, r.Invested[dates.IndexOf("2024-04-01")] - r.Invested[dates.IndexOf("2024-03-29")]);
+    }
+
+    [Fact]
+    public void 價格翻倍_市值隨之成長_且與每月金額成正比的基礎一致()
+    {
+        var prices = Daily("2024-01-01", "2024-02-29", d => string.CompareOrdinal(d, "2024-02-01") >= 0 ? 200 : 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var r = DcaBenchmark.SimulateUnit(prices, "2024-01-05", dates, 0.5)!;
+        double s1 = (1 - 0.001425 * 0.5) / 100, s2 = (1 - 0.001425 * 0.5) / 200;
+        Assert.Equal((s1 + s2) * 200, r.Value[^1], 9);
+    }
+
+    [Fact]
+    public void 沒有股價_回傳null()
+    {
+        Assert.Null(DcaBenchmark.SimulateUnit(Array.Empty<(string, double)>(), "2024-01-05", new[] { "2024-01-05" }, 1.0));
+    }
+
+    [Fact]
+    public void 同日同額_買進後賣出_總資產含已回收現金()
+    {
+        var prices = Daily("2024-01-01", "2024-01-31", d => string.CompareOrdinal(d, "2024-01-15") >= 0 ? 200 : 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var flows = new[] { new CashFlow("2024-01-02", 10000), new CashFlow("2024-01-16", -5000) };
+        var r = DcaBenchmark.SimulateMirror(prices, flows, dates, 1.0)!;
+        double fee = 0.001425, sell = fee + 0.001;
+        double shares = 10000 * (1 - fee) / 100;
+        double sold = 5000 / (1 - sell) / 200;
+        Assert.Equal(10000, r.Invested[^1]);
+        Assert.Equal(0, r.Invested[0]);
+        Assert.Equal((shares - sold) * 200 + sold * 200 * (1 - sell), r.Assets[^1], 6);
+        Assert.Equal(5000, sold * 200 * (1 - sell), 6);   // 賣出實收剛好等於真實賣出金額
+    }
+
+    [Fact]
+    public void 同日同額_持股不夠賣_賣光不出現負數()
+    {
+        var prices = Daily("2024-01-01", "2024-01-31", _ => 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var flows = new[] { new CashFlow("2024-01-02", 1000), new CashFlow("2024-01-10", -50000) };
+        var r = DcaBenchmark.SimulateMirror(prices, flows, dates, 1.0)!;
+        Assert.All(r.Assets, a => Assert.True(a >= 0));
+        Assert.True(r.Assets[^1] < 1000);   // 只回收買進的錢扣掉成本與稅，不會多出來
+        Assert.Equal(r.Assets[^1], r.Assets[dates.IndexOf("2024-01-10")], 6);   // 賣光後資產不再變動 (價格不變)
+    }
+}

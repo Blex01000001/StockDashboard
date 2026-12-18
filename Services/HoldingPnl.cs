@@ -15,6 +15,24 @@ namespace StockDashboard.Services
 
     public record HoldingCurvePoint(string Date, double Pnl);
 
+    /// <summary>某一天的資產快照 (單檔)：收盤市值、累積買進投入、累積賣出／減資回收現金、累積現金股利</summary>
+    public record HoldingAssetPoint(string Date, double MarketValue, double Invested, double Proceeds, double Dividends);
+
+    /// <summary>
+    /// 資產變化的一條序列 (各陣列與 <see cref="HoldingAssetHistory.Dates"/> 等長)。
+    /// 總資產 = 市值 + 累積回收現金 + 累積股利；總損益 = 總資產 − 累積投入。
+    /// </summary>
+    public record HoldingAssetSeries(string Key, double[] MarketValue, double[] Invested, double[] Proceeds, double[] Dividends)
+    {
+        public double TotalAssets(int i) => MarketValue[i] + Proceeds[i] + Dividends[i];
+        public double Pnl(int i) => TotalAssets(i) - Invested[i];
+    }
+
+    /// <param name="Dca">0050 定期定額對照組 (每月 1 元的模擬；沒有 0050 股價時為 null)</param>
+    /// <param name="Mirror">0050「同日同額改買」對照組 (真實買賣的現金流鏡像)</param>
+    /// <param name="DcaStartDate">定期定額的起始日 (第一筆交易日)</param>
+    public record HoldingAssetHistory(List<string> Dates, HoldingAssetSeries Total, List<HoldingAssetSeries> Stocks, DcaUnitResult? Dca = null, string DcaStartDate = "", BenchmarkSeries? Mirror = null);
+
     public record HoldingSummary(long Shares, double AvgCost, double TotalCost, double? LastClose, string? LastDate, double MarketValue,
         double Realized, double Unrealized, double Dividends, double TotalInvested, double? XirrPct)
     {
@@ -28,6 +46,7 @@ namespace StockDashboard.Services
         public List<HoldingTradeRow> Trades { get; init; } = new();
         public List<HoldingDividendRow> Dividends { get; init; } = new();
         public List<HoldingCurvePoint> Curve { get; init; } = new();
+        public List<HoldingAssetPoint> Assets { get; init; } = new();
         public List<string> Warnings { get; init; } = new();
     }
 
@@ -89,7 +108,7 @@ namespace StockDashboard.Services
 
             bool hasStockDividendTrades = tradeList.Any(t => t.Side == "D");
             long shares = 0;
-            double cost = 0, realized = 0, dividends = 0, invested = 0;
+            double cost = 0, realized = 0, dividends = 0, invested = 0, proceeds = 0;
             var flows = new List<(string Date, double Amount)>();
             int priceIdx = 0;
 
@@ -98,6 +117,8 @@ namespace StockDashboard.Services
                 while (priceIdx < priceList.Count && string.CompareOrdinal(priceList[priceIdx].Date, date) < 0)
                 {
                     var (d, c) = priceList[priceIdx++];
+                    if (string.CompareOrdinal(d, firstDate) >= 0)
+                        result.Assets.Add(new HoldingAssetPoint(d, Math.Round(shares * c, 2), Math.Round(invested, 2), Math.Round(proceeds, 2), Math.Round(dividends, 2)));
                     if (string.CompareOrdinal(d, firstDate) >= 0)
                         result.Curve.Add(new HoldingCurvePoint(d, Math.Round(realized + dividends + shares * c - cost, 2)));
                 }
@@ -143,6 +164,7 @@ namespace StockDashboard.Services
                     shares -= sell;
                     if (shares == 0) cost = 0;
                     flows.Add((t.TradeDate, net));
+                    proceeds += net;
                 }
                 else if (t.Side == "D")
                 {
@@ -166,6 +188,7 @@ namespace StockDashboard.Services
                     shares -= cut;
                     if (shares == 0 && cost > 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; }
                     if (refund != 0) flows.Add((t.TradeDate, refund));
+                    proceeds += refund;
                 }
                 else
                 {
@@ -191,8 +214,37 @@ namespace StockDashboard.Services
             {
                 Summary = new HoldingSummary(shares, shares > 0 ? cost / shares : 0, cost, lastClose, lastDate,
                     marketValue, realized, unrealized, dividends, invested, xirr),
-                Trades = result.Trades, Dividends = result.Dividends, Curve = result.Curve, Warnings = result.Warnings
+                Trades = result.Trades, Dividends = result.Dividends, Curve = result.Curve, Assets = result.Assets, Warnings = result.Warnings
             };
+        }
+
+        /// <summary>
+        /// 把各檔的每日資產快照對齊到共同日期軸 (所有檔的收盤日聯集)，並加總成整體。
+        /// 某檔當天沒有收盤價就沿用它前一個有資料的日子；還沒開始持有的日子為 0。
+        /// </summary>
+        public static HoldingAssetHistory AlignAssets(IReadOnlyDictionary<string, List<HoldingAssetPoint>> perStock)
+        {
+            var dates = perStock.Values.SelectMany(l => l.Select(p => p.Date)).Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList();
+            int n = dates.Count;
+            var stocks = new List<HoldingAssetSeries>();
+            var tot = new HoldingAssetSeries("ALL", new double[n], new double[n], new double[n], new double[n]);
+            foreach (var (id, points) in perStock.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                var ser = new HoldingAssetSeries(id, new double[n], new double[n], new double[n], new double[n]);
+                int j = 0;
+                HoldingAssetPoint? cur = null;
+                for (int i = 0; i < n; i++)
+                {
+                    while (j < points.Count && string.CompareOrdinal(points[j].Date, dates[i]) <= 0) cur = points[j++];
+                    if (cur == null) continue;
+                    ser.MarketValue[i] = cur.MarketValue; ser.Invested[i] = cur.Invested;
+                    ser.Proceeds[i] = cur.Proceeds; ser.Dividends[i] = cur.Dividends;
+                    tot.MarketValue[i] += cur.MarketValue; tot.Invested[i] += cur.Invested;
+                    tot.Proceeds[i] += cur.Proceeds; tot.Dividends[i] += cur.Dividends;
+                }
+                stocks.Add(ser);
+            }
+            return new HoldingAssetHistory(dates, tot, stocks);
         }
 
         /// <summary>

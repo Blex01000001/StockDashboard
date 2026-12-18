@@ -30,6 +30,74 @@
         <div class="kpi"><span class="kpi-label">股利</span><span class="kpi-value @PnlClass(dividendsAll)">@Money(dividendsAll)</span></div>
     </div>
 
+    @if (AssetHistory is { Dates.Count: > 1 })
+    {
+        <section class="card">
+            <div class="card-head divided with-action">
+                <div>
+                    <h3 class="card-title">📈 資產變化</h3>
+                    <span class="card-sub">@AssetModeHint</span>
+                </div>
+                <div class="asset-controls">
+                    <div class="seg">
+                        @foreach (var (key, label) in AssetModes)
+                        {
+                            <button class="seg-btn @(AssetMode == key ? "active" : "")" @onclick="() => SetAssetMode(key)">@label</button>
+                        }
+                    </div>
+                    <div class="seg">
+                        @foreach (var (key, label) in AssetRanges)
+                        {
+                            <button class="seg-btn @(AssetRange == key ? "active" : "")" @onclick="() => SetAssetRange(key)">@label</button>
+                        }
+                    </div>
+                    <select class="dark-input asset-scope" aria-label="資產範圍" value="@AssetScope" @onchange="SetAssetScope">
+                        <option value="">全部持股</option>
+                        @foreach (var st in AssetHistory.Stocks)
+                        {
+                            <option value="@st.Key">@st.Key @(Names.TryGetValue(st.Key, out var nm) ? nm : "")</option>
+                        }
+                    </select>
+                    @if (AssetMode == "market" && AssetScope == "")
+                    {
+                        <label class="asset-stack"><input type="checkbox" checked="@AssetStack" @onchange="ToggleAssetStack" /> 各檔堆疊</label>
+                    }
+                </div>
+            </div>
+            @if (DcaVisible)
+            {
+                int last = AssetHistory.Dates.Count - 1;
+                <div class="dca-bar">
+                    <label class="dca-field">0050 對照組
+                        <select class="dark-input" aria-label="0050 對照組" value="@BenchMode" @onchange="SetBenchMode">
+                            <option value="off">不顯示</option>
+                            @if (AssetHistory.Dca != null) { <option value="dca">定期定額（等額）</option> }
+                            @if (AssetHistory.Mirror != null) { <option value="mirror">同日同額改買 0050</option> }
+                        </select>
+                    </label>
+                    @if (BenchMode == "dca" && AssetHistory.Dca is { } u && DcaAmount is { } amt)
+                    {
+                        <span class="dca-field">每月 <input type="number" class="dark-input dca-input" min="1" step="1000" value="@Math.Round(amt)" @onchange="SetDcaAmount" /> 元</span>
+                        <button class="seg-btn dca-reset" @onclick="ResetDca" disabled="@(DcaManual == null)">回到等額</button>
+                        <span class="dca-note">
+                            @AssetHistory.DcaStartDate 起每月買 0050 @u.BuyCount 次，累積投入 @((u.Invested[last] * amt).ToString("N0")) 元，
+                            期末 @((u.Value[last] * amt).ToString("N0")) 元；你實際累積投入 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元
+                            @if (DcaManual == null) { <text>（等額：需每月 @DcaEqualAmount!.Value.ToString("N0") 元）</text> }
+                        </span>
+                    }
+                    else if (BenchMode == "mirror" && AssetHistory.Mirror is { } mr)
+                    {
+                        <span class="dca-note">
+                            你每次買進的錢同日買 0050、每次賣出同日賣等值 0050（持股不夠就賣光）：累積投入 @mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
+                            你實際投入 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元（含你領的股利）
+                        </span>
+                    }
+                </div>
+            }
+            <div id="holding-assets" class="curve asset-curve"></div>
+        </section>
+    }
+
     <section class="card">
         <div class="card-head"><h3 class="card-title">持股總覽</h3></div>
         <div class="card-scroll">
