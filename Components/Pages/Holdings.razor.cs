@@ -36,6 +36,28 @@ namespace StockDashboard.Components.Pages
             "pnl" => "總損益 = 總資產 − 累積投入（含已實現、未實現與股利）",
             _ => "總資產 = 持股市值 + 累積賣出回收現金 + 累積已領股利；虛線為累積投入成本",
         };
+        // 0050 定期定額對照組：金額空白＝自動算成「期末總資產與實際相同」的每月金額；開關與金額存在 HoldingsState，換頁再回來還在
+        public bool DcaOn { get => State.DcaOn; private set => State.DcaOn = value; }
+        public double? DcaManual { get => State.DcaAmount; private set => State.DcaAmount = value; }
+        /// <summary>目前實際最後一天的總資產 ÷ 每月 1 元的期末市值 = 達到相同資產所需的每月金額</summary>
+        private double? DcaEqualAmount
+        {
+            get
+            {
+                if (AssetHistory is not { Dca: { } u } h) return null;
+                double end = u.Value[^1];
+                return end > 0 ? h.Total.TotalAssets(h.Dates.Count - 1) / end : null;
+            }
+        }
+        public double? DcaAmount => DcaManual ?? DcaEqualAmount;
+        private bool DcaVisible => AssetHistory?.Dca != null && AssetScope == "" && !(AssetMode == "market");
+        private void ToggleDca(ChangeEventArgs e) { DcaOn = e.Value is true; RequestAssetRender(); }
+        private void SetDcaAmount(ChangeEventArgs e)
+        {
+            DcaManual = double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+            RequestAssetRender();
+        }
+        private void ResetDca() { DcaManual = null; RequestAssetRender(); }
         private void RequestAssetRender() => _assetsNeedRender = true;
         private void SetAssetMode(string m) { AssetMode = m; RequestAssetRender(); }
         private void SetAssetRange(string r) { AssetRange = r; RequestAssetRender(); }
@@ -344,9 +366,18 @@ namespace StockDashboard.Components.Pages
                 bool stack = AssetMode == "market" && AssetScope == "" && AssetStack;
                 var stacks = h.Stocks.Where(_ => stack)
                     .Select(x => new { name = x.Key + (Names.TryGetValue(x.Key, out var nm) ? " " + nm : ""), data = Cut(x.MarketValue) }).ToArray();
+                // 0050 定期定額對照組 (只在看整個投資組合時畫)：每月 1 元的模擬 × 每月金額
+                object? dca = null;
+                if (DcaVisible && DcaOn && DcaAmount is { } amt && h.Dca is { } u)
+                {
+                    double[] Scale(double[] a) => a.Skip(start).Select(v => Math.Round(v * amt)).ToArray();
+                    var dv = Scale(u.Value); var di = Scale(u.Invested);
+                    dca = new { value = dv, invested = di, pnl = dv.Zip(di, (x, y) => x - y).ToArray() };
+                }
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Holdings.razor.js"));
                 await _jsModule.InvokeVoidAsync("renderAssets", new
                 {
+                    dca,
                     mode = AssetMode,
                     dates = h.Dates.Skip(start).ToArray(),
                     market = Cut(ser.MarketValue).Select(v => Math.Round(v)).ToArray(),
@@ -372,5 +403,8 @@ namespace StockDashboard.Components.Pages
     public class HoldingsState
     {
         public string StockId { get; set; } = string.Empty;
+        /// <summary>資產變化圖：是否畫 0050 定期定額對照組、手動每月金額 (null＝自動算成與實際期末資產相同)</summary>
+        public bool DcaOn { get; set; } = true;
+        public double? DcaAmount { get; set; }
     }
 }

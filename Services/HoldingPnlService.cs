@@ -31,10 +31,15 @@ namespace StockDashboard.Services
         private readonly IStockDividendRepository _dividends;
         private readonly IStockPriceRepository _prices;
         private readonly ILatestCloseRepository _latest;
+        private readonly IStockCorporateActionRepository? _actions;
+
+        /// <summary>對照組用的 ETF</summary>
+        public const string BenchmarkStockId = "0050";
 
         public HoldingPnlService(IHoldingTradeRepository trades, IStockDividendRepository dividends,
-            IStockPriceRepository prices, ILatestCloseRepository latest)
+            IStockPriceRepository prices, ILatestCloseRepository latest, IStockCorporateActionRepository? actions = null)
         {
+            _actions = actions;
             _trades = trades;
             _dividends = dividends;
             _prices = prices;
@@ -91,7 +96,17 @@ namespace StockDashboard.Services
                 var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
                 perStock[g.Key] = HoldingPnl.Calculate(trades, policies, overrides, prices).Assets;
             }
-            return HoldingPnl.AlignAssets(perStock);
+            var history = HoldingPnl.AlignAssets(perStock);
+            if (history.Dates.Count == 0 || _actions == null) return history;
+
+            // 0050 定期定額對照組：用還原股價 (含 2025 年一拆四)，從第一筆交易日開始
+            string start = all.SelectMany(g => g.Select(t => t.TradeDate)).Min(StringComparer.Ordinal)!;
+            var etfRows = (await _prices.GetHistoricalPricesAsync(BenchmarkStockId, start, "9999-12-31")).ToList();
+            if (etfRows.Count == 0) return history;
+            // 還原係數要看完整歷史的除權息，但只套用到起始日之後的價格列
+            var adjusted = PriceAdjuster.Apply(etfRows, await _actions.GetByStockIdAsync(BenchmarkStockId));
+            var unit = DcaBenchmark.SimulateUnit(adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)), start, history.Dates, factor);
+            return history with { Dca = unit, DcaStartDate = start };
         }
 
         public async Task<List<HoldingOverviewRow>> GetOverviewAsync()

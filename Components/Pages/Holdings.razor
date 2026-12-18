@@ -64,6 +64,25 @@
                     }
                 </div>
             </div>
+            @if (DcaVisible)
+            {
+                var u = AssetHistory.Dca!;
+                int last = AssetHistory.Dates.Count - 1;
+                double? amt = DcaAmount;
+                <div class="dca-bar">
+                    <label class="asset-stack"><input type="checkbox" checked="@DcaOn" @onchange="ToggleDca" /> 0050 定期定額對照</label>
+                    @if (DcaOn && amt != null)
+                    {
+                        <span class="dca-field">每月 <input type="number" class="dark-input dca-input" min="1" step="1000" value="@Math.Round(amt.Value)" @onchange="SetDcaAmount" /> 元</span>
+                        <button class="seg-btn dca-reset" @onclick="ResetDca" disabled="@(DcaManual == null)">回到等額</button>
+                        <span class="dca-note">
+                            @AssetHistory.DcaStartDate 起每月買 0050 @u.BuyCount 次，累積投入 @((u.Invested[last] * amt.Value).ToString("N0")) 元，
+                            期末 @((u.Value[last] * amt.Value).ToString("N0")) 元；你實際累積投入 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元
+                            @if (DcaManual == null) { <text>（等額：需每月 @DcaEqualAmount!.Value.ToString("N0") 元）</text> }
+                        </span>
+                    }
+                </div>
+            }
             <div id="holding-assets" class="curve asset-curve"></div>
         </section>
     }

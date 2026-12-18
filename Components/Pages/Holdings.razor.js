@@ -53,6 +53,8 @@ export function renderAssets(p) {
     const dates = [...p.dates];
     const market = [...p.market], invested = [...p.invested], total = [...p.assets], pnl = [...p.pnl];
     const stacked = p.mode === 'market' && p.stacks.length > 0;
+    const dca = p.dca ? { value: [...p.dca.value], invested: [...p.dca.invested], pnl: [...p.dca.pnl] } : null;
+    const FAINT = 'rgba(131, 146, 165, 0.55)', FAINTER = 'rgba(131, 146, 165, 0.35)';   // 對照組：淡色細線
     const series = [];
     if (stacked) {
         for (const s of p.stacks)
@@ -70,6 +72,12 @@ export function renderAssets(p) {
         series.push({ name: '總資產', type: 'line', data: total, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.8 }, itemStyle: { color: '#ffd54f' } });
         series.push({ name: '累積投入成本', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
     }
+    if (dca && p.mode === 'pnl')
+        series.push({ name: '0050 定期定額損益', type: 'line', data: dca.pnl, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
+    else if (dca && p.mode === 'assets') {
+        series.push({ name: '0050 定期定額', type: 'line', data: dca.value, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
+        series.push({ name: '0050 定期定額投入', type: 'line', data: dca.invested, showSymbol: false, lineStyle: { color: FAINTER, width: 1, type: 'dashed' }, itemStyle: { color: FAINTER } });
+    }
     assets.chart.setOption({
         animation: false,
         grid: { left: 70, right: 16, top: stacked ? 44 : 28, bottom: 28 },
@@ -83,6 +91,12 @@ export function renderAssets(p) {
                 const cls = gain > 0 ? UP : gain < 0 ? DOWN : '#d1d4dc';
                 let html = `${dates[i]}<br/>持股市值：${fmt(market[i])}<br/>總資產：${fmt(total[i])}<br/>累積投入：${fmt(cost)}<br/>`
                     + `<span style="color:${cls}">總損益：${fmtSigned(gain)}${pct == null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%）'}</span>`;
+                if (dca) {
+                    const dc = dca.invested[i], dp = dca.pnl[i];
+                    const dpct = dc > 0 ? dp / dc * 100 : null;
+                    html += `<br/><span style="color:#8392A5">0050 定期定額：資產 ${fmt(dca.value[i])}／投入 ${fmt(dc)}`
+                        + (dpct == null ? '' : `／報酬 ${dpct > 0 ? '+' : ''}${dpct.toFixed(2)}%`) + '</span>';
+                }
                 if (stacked) {
                     html += '<hr style="border:0;border-top:1px solid #444;margin:4px 0"/>';
                     for (const q of params) if (q.value) html += `${q.marker}${q.seriesName}：${fmt(q.value)}<br/>`;

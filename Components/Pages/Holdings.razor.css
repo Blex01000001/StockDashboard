@@ -549,3 +549,10 @@
 .card .overview-table tfoot tr.subtotal td { border-bottom: 0; }
 
 .alert-box { margin-bottom: 14px; }
+
+.dca-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 24px 0; }
+.dca-field { color: #8392A5; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 6px; }
+.dca-input { width: 110px; }
+.dca-reset { border: 1px solid rgba(131, 146, 165, 0.35); border-radius: 6px; }
+.dca-reset:disabled { opacity: 0.4; cursor: default; }
+.dca-note { color: #8392A5; font-size: 0.85rem; }
