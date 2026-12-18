@@ -6,7 +6,7 @@ namespace StockDashboard.Services
     /// </summary>
     public record DcaUnitResult(double[] Value, double[] Invested, int BuyCount);
 
-    /// <summary>對照組的資產序列 (與日期軸等長)：總資產 = 持有市值 + 已賣出回收的現金；Invested = 累積買進投入</summary>
+    /// <summary>對照組的資產序列 (與日期軸等長)：總資產 = 持有市值 + 已拿回的現金；Invested = 淨投入本金 (賣出回收的錢先抵之後的買進)</summary>
     public record BenchmarkSeries(double[] Assets, double[] Invested);
 
     /// <summary>一筆真實交易的現金流：Amount > 0 買進付出的錢 (含手續費)，Amount &lt; 0 賣出實收的錢 (已扣手續費與稅)</summary>
@@ -73,7 +73,7 @@ namespace StockDashboard.Services
             double feeRate = 0.001425 * feeFactor, sellRate = feeRate + 0.001;
             var assets = new double[dates.Count];
             var invested = new double[dates.Count];
-            double shares = 0, proceeds = 0, spent = 0, close = 0;
+            double shares = 0, cash = 0, spent = 0, close = 0;
             int ei = 0, pi = 0, qi = 0;
             for (int i = 0; i < dates.Count; i++)
             {
@@ -83,20 +83,53 @@ namespace StockDashboard.Services
                     while (pi < prices.Count && string.CompareOrdinal(prices[pi].Date, ev.Date) < 0) pi++;
                     if (pi >= prices.Count) continue;   // 交易日之後完全沒有 0050 收盤價
                     double px = prices[pi].Close;       // 當天沒開盤 (或沒資料) 就用下一個有收盤價的日子
-                    if (ev.Amount > 0) { spent += ev.Amount; shares += ev.Amount * (1 - feeRate) / px; }
+                    if (ev.Amount > 0)
+                    {
+                        double used = Math.Min(cash, ev.Amount);   // 先用賣出拿回的現金，不夠才算新投入
+                        cash -= used;
+                        spent += ev.Amount - used;
+                        shares += ev.Amount * (1 - feeRate) / px;
+                    }
                     else
                     {
                         double want = -ev.Amount / (1 - sellRate) / px;   // 要賣的股數
                         double sold = Math.Min(want, shares);
                         shares -= sold;
-                        proceeds += sold * px * (1 - sellRate);
+                        cash += sold * px * (1 - sellRate);
                     }
                 }
                 while (qi < prices.Count && string.CompareOrdinal(prices[qi].Date, dates[i]) <= 0) close = prices[qi++].Close;
-                assets[i] = shares * close + proceeds;
+                assets[i] = shares * close + cash;
                 invested[i] = spent;
             }
             return new BenchmarkSeries(assets, invested);
+        }
+
+        /// <summary>
+        /// 補抓不到的分割／反分割：還原股價之後，若某天收盤價相對前一天掉到 0.6 倍以下 (一般漲跌幅限制只有 10%，不可能自然發生)，
+        /// 且接近整數分之一 (如 0050 在 2025 年一拆四 → 0.25)，就視為分割，把之前的價格除以倍數。
+        /// 資料來源 (除權息結果表) 若已含分割，還原後不會再有缺口，這裡就不會動作。
+        /// </summary>
+        public static List<(string Date, double Close)> FixUnadjustedSplits(IEnumerable<(string Date, double Close)> adjustedPrices)
+        {
+            var list = adjustedPrices.OrderBy(p => p.Date, StringComparer.Ordinal).ToList();
+            double factor = 1;   // 由新到舊累乘
+            var result = new List<(string, double)>(list.Count);
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                result.Add((list[i].Date, list[i].Close * factor));
+                if (i > 0 && list[i - 1].Close > 0 && list[i].Close > 0)
+                {
+                    double ratio = list[i].Close / list[i - 1].Close;
+                    if (ratio <= 0.6)
+                    {
+                        double n = Math.Round(1 / ratio);
+                        if (n >= 2 && Math.Abs(ratio * n - 1) < 0.1) factor /= n;
+                    }
+                }
+            }
+            result.Reverse();
+            return result;
         }
     }
 }

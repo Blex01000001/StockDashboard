@@ -79,4 +79,34 @@ public class DcaBenchmarkTests
         Assert.True(r.Assets[^1] < 1000);   // 只回收買進的錢扣掉成本與稅，不會多出來
         Assert.Equal(r.Assets[^1], r.Assets[dates.IndexOf("2024-01-10")], 6);   // 賣光後資產不再變動 (價格不變)
     }
+
+    [Fact]
+    public void 分割_價格掉到四分之一_往前還原成沒有缺口()
+    {
+        var raw = new List<(string, double)> { ("2025-06-10", 180), ("2025-06-11", 184), ("2025-06-12", 46.5), ("2025-06-13", 47) };
+        var r = DcaBenchmark.FixUnadjustedSplits(raw);
+        Assert.Equal(45, r[0].Close, 6);
+        Assert.Equal(46, r[1].Close, 6);
+        Assert.Equal(46.5, r[2].Close, 6);   // 分割日之後不動
+        Assert.Equal(47, r[3].Close, 6);
+    }
+
+    [Fact]
+    public void 一般大跌或已還原的價格_不會被當成分割()
+    {
+        var raw = new List<(string, double)> { ("a1", 100), ("a2", 91), ("a3", 82), ("a4", 74) };   // 連續跌停
+        Assert.Equal(raw.Select(p => p.Item2), DcaBenchmark.FixUnadjustedSplits(raw).Select(p => p.Close));
+        var adjusted = new List<(string, double)> { ("b1", 45), ("b2", 46), ("b3", 46.5) };
+        Assert.Equal(adjusted.Select(p => p.Item2), DcaBenchmark.FixUnadjustedSplits(adjusted).Select(p => p.Close));
+    }
+
+    [Fact]
+    public void 同日同額_賣出拿回的錢先抵後續買進_本金不重複計算()
+    {
+        var prices = Daily("2024-01-01", "2024-01-31", _ => 100);
+        var dates = prices.Select(p => p.Item1).ToList();
+        var flows = new[] { new CashFlow("2024-01-02", 10000), new CashFlow("2024-01-10", -9000), new CashFlow("2024-01-15", 9000) };
+        var r = DcaBenchmark.SimulateMirror(prices, flows, dates, 1.0)!;
+        Assert.Equal(10000, r.Invested[^1]);   // 賣出的錢再買進，不算新投入
+    }
 }

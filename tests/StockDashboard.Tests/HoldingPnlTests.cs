@@ -171,6 +171,32 @@ public class HoldingPnlTests
     }
 
     [Fact]
+    public void 資產快照_換股不重複計算本金_總損益不變()
+    {
+        // A 買 100 萬、賣出拿回 100 萬去買 B：淨投入本金仍是 100 萬，不是 200 萬
+        var a = new List<HoldingAssetPoint> { new("2024-01-02", 1000000, 1000000, 0, 0), new("2024-01-03", 0, 1000000, 1000000, 0), new("2024-01-04", 0, 1000000, 1000000, 0) };
+        var b = new List<HoldingAssetPoint> { new("2024-01-02", 0, 0, 0, 0), new("2024-01-03", 1000000, 1000000, 0, 0), new("2024-01-04", 1200000, 1000000, 0, 0) };
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a, ["B"] = b });
+        int i = h.Dates.Count - 1;
+        Assert.Equal(1000000, h.Total.Invested[i]);
+        Assert.Equal(0, h.Total.Proceeds[i]);                 // 賣出的錢已經又買進，不算口袋裡的現金
+        Assert.Equal(1200000, h.Total.TotalAssets(i));
+        Assert.Equal(200000, h.Total.Pnl(i));
+        // 單檔自己看：A 買進後出清，拿回 100 萬
+        Assert.Equal(1000000, h.Stocks[0].Proceeds[i]);
+        Assert.Equal(1000000, h.Stocks[0].Invested[i]);
+    }
+
+    [Fact]
+    public void 資產快照_賣出多於後續買進_多的錢留在口袋()
+    {
+        var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 100, 0, 0), new("2024-01-03", 0, 100, 150, 0), new("2024-01-04", 0, 130, 150, 0) };
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a });
+        Assert.Equal(new double[] { 100, 100, 100 }, h.Total.Invested);   // 後來買 30 用的是賣出的錢
+        Assert.Equal(new double[] { 0, 150, 120 }, h.Total.Proceeds);
+    }
+
+    [Fact]
     public void 資產快照_多檔對齊日期並加總_缺的日子沿用前值()
     {
         var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 90, 0, 0), new("2024-01-04", 110, 90, 0, 0) };
