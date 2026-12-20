@@ -33,7 +33,7 @@ namespace StockDashboard.Components.Pages
         private static string AssetHintOf(string mode) => mode switch
         {
             "market" => "當天手上股票的收盤市值；賣股或出清時會往下掉",
-            "pnl" => "總損益 = 已實現 + 未實現 + 累積股利 − 融資利息（分層堆疊，黃線為合計；與總資產 − 淨投入本金相同）",
+            "pnl" => "總損益 = 已實現 + 未實現 + 累積股利 − 融資利息（分層堆疊，黃線為合計，右側副座標軸為總損益 %（總損益 ÷ 累計買進自備款，和上方報酬率一致）；與總資產 − 淨投入本金相同）",
             _ => "總資產（黃線）= 持股市值 + 累積已領股利（有融資時再扣掉未還借款與利息）；分層堆疊，有融資時融資疊在市值上，頂端會高過總資產。虛線為淨投入本金 = 累計買進 − 累計賣出（賣股就當作把錢領回來）",
         };
         // 0050 定期定額對照組：金額空白＝自動算成「期末總資產與實際相同」的每月金額；開關與金額存在 HoldingsState，換頁再回來還在
@@ -474,6 +474,7 @@ namespace StockDashboard.Components.Pages
                     dividends = Cut(ser.Dividends).Select(v => Math.Round(v)).ToArray(),
                     realized = Enumerable.Range(start, n).Select(i => Math.Round(ser.RealizedAt(i))).ToArray(),
                     unrealized = Enumerable.Range(start, n).Select(i => Math.Round(ser.Unrealized(i))).ToArray(),
+                    pnlPct = Enumerable.Range(start, n).Select(i => ser.ReturnPct(i) is { } r ? (double?)Math.Round(r, 2) : null).ToArray(),
                     interest = Enumerable.Range(start, n).Select(i => Math.Round(ser.InterestAt(i))).ToArray(),
                     liability = ser.Liability.Any(v => v > 0) ? Cut(ser.Liability).Select(v => Math.Round(v)).ToArray() : null,
                     pnl,

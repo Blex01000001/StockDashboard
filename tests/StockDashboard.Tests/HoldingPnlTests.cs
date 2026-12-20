@@ -218,6 +218,14 @@ public class HoldingPnlTests
     }
 
     [Fact]
+    public void 資產快照_總損益百分比_和持股報酬率同一算法()
+    {
+        var r = Example();
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = r.Assets });
+        Assert.Equal(r.Summary.ReturnPct!.Value, h.Total.ReturnPct(h.Dates.Count - 1)!.Value, 1);
+    }
+
+    [Fact]
     public void 資產快照_多檔對齊日期並加總_缺的日子沿用前值()
     {
         var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 90, 0, 0), new("2024-01-04", 110, 90, 0, 0) };
