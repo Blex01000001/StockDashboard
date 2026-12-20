@@ -104,6 +104,7 @@
 
     <section class="card">
         <div class="card-head"><h3 class="card-title">持股總覽</h3></div>
+        <div class="overview-board">
         <div class="card-scroll">
     <table class="pnl-table overview-table">
         <thead>
@@ -164,6 +165,14 @@
             </tfoot>
         }
     </table>
+        </div>
+        @if (marketAll > 0)
+        {
+            <div class="overview-pie">
+                <span class="m-label">持股占比（依市值）</span>
+                <div id="holding-allocation" class="breakdown"></div>
+            </div>
+        }
         </div>
         <div class="card-foot">
             <div class="fee-setting">

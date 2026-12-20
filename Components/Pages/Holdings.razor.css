@@ -504,6 +504,9 @@
     border-left: 1px solid var(--border-color);
 }
 
+.overview-board { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.overview-pie { display: flex; flex-direction: column; padding: 16px 12px 8px; border-left: 1px solid var(--border-color); }
+
 .breakdown { flex: 1; min-height: 220px; }
 
 .curve { width: 100%; height: 340px; padding: 0 8px 8px; }
@@ -528,6 +531,8 @@
 
 @media (max-width: 700px) {
     .summary-board { grid-template-columns: 1fr; }
+    .overview-board { grid-template-columns: minmax(0, 1fr); }
+    .overview-pie { border-left: 0; border-top: 1px solid var(--border-color); }
     .summary-pie { border-left: 0; border-top: 1px solid var(--border-color); }
 }
 
