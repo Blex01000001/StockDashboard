@@ -462,12 +462,12 @@ namespace StockDashboard.Components.Pages
                 {
                     double[] Scale(double[] a) => a.Skip(start).Select(v => Math.Round(v * amt)).ToArray();
                     var dv = Scale(u.Value); var di = Scale(u.Invested);
-                    dca = new { name = BenchStock + " 定期定額", value = dv, invested = di, pnl = dv.Zip(di, (x, y) => x - y).ToArray() };
+                    dca = new { name = BenchStock + " 定期定額", value = dv, invested = di, pnl = dv.Zip(di, (x, y) => x - y).ToArray(), shares = u.Shares == null ? null : u.Shares.Skip(start).Select(v => Math.Round(v * amt, 2)).ToArray() };
                 }
                 else if (DcaVisible && BenchMode == "mirror" && h.Mirror is { } m)
                 {
                     var mv = Cut(m.Assets).Select(v => Math.Round(v)).ToArray(); var mi = Cut(m.Invested).Select(v => Math.Round(v)).ToArray();
-                    dca = new { name = BenchStock + " 同日同額改買", value = mv, invested = mi, pnl = mv.Zip(mi, (x, y) => x - y).ToArray() };
+                    dca = new { name = BenchStock + " 同日同額改買", value = mv, invested = mi, pnl = mv.Zip(mi, (x, y) => x - y).ToArray(), shares = m.Shares == null ? null : Cut(m.Shares).Select(v => Math.Round(v, 2)).ToArray() };
                 }
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Holdings.razor.js"));
                 await _jsModule.InvokeVoidAsync("renderAssets", new

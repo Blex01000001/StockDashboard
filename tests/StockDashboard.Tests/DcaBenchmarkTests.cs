@@ -65,6 +65,8 @@ public class DcaBenchmarkTests
         Assert.Equal(5000, r.Invested[^1], 6);   // 買 10000、賣出實收 5000
         Assert.Equal(0, r.Invested[0]);
         Assert.Equal((shares - sold) * 200, r.Assets[^1], 6);
+        Assert.Equal(shares - sold, r.Shares![^1], 6);   // 持有股數
+        Assert.Equal(0, r.Shares[0], 6);
         Assert.Equal(5000, sold * 200 * (1 - sell), 6);   // 賣出實收剛好等於真實賣出金額
     }
 
