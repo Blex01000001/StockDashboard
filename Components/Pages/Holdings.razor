@@ -92,7 +92,7 @@
                     else if (BenchMode == "mirror" && AssetHistory.Mirror is { } mr)
                     {
                         <span class="dca-note">
-                            你每次買進的錢同日買 0050、每次賣出同日賣等值 0050（持股不夠就賣光）：淨投入本金 @mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
+                            你每次買進的錢同日買 0050、每次賣出同日賣等值 0050（持股不夠就賣光）：淨投入本金（買進 − 賣出）@mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
                             你實際淨投入本金 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元（含你領的股利）
                         </span>
                     }
