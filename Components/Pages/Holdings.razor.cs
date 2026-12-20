@@ -93,6 +93,14 @@ namespace StockDashboard.Components.Pages
 
         // 編輯中的交易 (表格該列改成輸入框)
         private long? _editId;
+        // 交易明細底部的「新增一筆」列是否展開成輸入欄位
+        private bool _adding;
+        // 交易明細預設只顯示最近 10 筆，其餘收折
+        private const int RecentTradeCount = 10;
+        private bool _showAllTrades;
+        private int HiddenTradeCount => Math.Max(0, (Result?.Trades.Count ?? 0) - RecentTradeCount);
+        private IEnumerable<HoldingTradeRow> VisibleTrades =>
+            Result is null ? [] : _showAllTrades ? Result.Trades : Result.Trades.Skip(HiddenTradeCount);
         private int _editSeq;
         public string EditDate { get; set; } = string.Empty;
         public string EditSide { get; set; } = "B";
@@ -224,6 +232,8 @@ namespace StockDashboard.Components.Pages
             StockId = id;
             StockInput = id;
             _editId = null;
+            _adding = false;
+            _showAllTrades = false;
             _editingExDate = null;
             await LoadStockAsync();
             IsBusy = false;

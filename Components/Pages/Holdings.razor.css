@@ -560,3 +560,22 @@
 .dca-reset { border: 1px solid rgba(131, 146, 165, 0.35); border-radius: 6px; }
 .dca-reset:disabled { opacity: 0.4; cursor: default; }
 .dca-note { color: #8392A5; font-size: 0.85rem; }
+
+.pnl-table .add-trigger-row td {
+    padding: 0;
+}
+
+.pnl-table .add-row-btn {
+    width: 100%;
+    padding: 10px 0;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .pnl-table .add-row-btn:hover:not(:disabled) {
+        color: var(--text-main);
+        background: rgba(255, 255, 255, 0.04);
+    }
