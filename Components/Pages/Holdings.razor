@@ -72,19 +72,27 @@
             {
                 int last = AssetHistory.Dates.Count - 1;
                 <div class="dca-bar">
-                    <label class="dca-field">0050 對照組
-                        <select class="dark-input" aria-label="0050 對照組" value="@BenchMode" @onchange="SetBenchMode">
+                    <label class="dca-field">對照組
+                        <select class="dark-input" aria-label="對照組 ETF" value="@BenchStock" @onchange="SetBenchStockAsync">
+                            <option value="0050">0050 元大台灣50</option>
+                            <option value="006208">006208 富邦台50</option>
+                        </select>
+                        <select class="dark-input" aria-label="對照組方式" value="@BenchMode" @onchange="SetBenchMode">
                             <option value="off">不顯示</option>
                             @if (AssetHistory.Dca != null) { <option value="dca">定期定額（等額）</option> }
-                            @if (AssetHistory.Mirror != null) { <option value="mirror">同日同額改買 0050</option> }
+                            @if (AssetHistory.Mirror != null) { <option value="mirror">同日同額改買 @BenchStock</option> }
                         </select>
                     </label>
+                    @if (AssetHistory.Dca == null && AssetHistory.Mirror == null)
+                    {
+                        <span class="dca-note">查無 @BenchStock 的股價，請先到「資料同步」抓它的日線 (還原需另外同步除權息)。</span>
+                    }
                     @if (BenchMode == "dca" && AssetHistory.Dca is { } u && DcaAmount is { } amt)
                     {
                         <span class="dca-field">每月 <input type="number" class="dark-input dca-input" min="1" step="1000" value="@Math.Round(amt)" @onchange="SetDcaAmount" /> 元</span>
                         <button class="seg-btn dca-reset" @onclick="ResetDca" disabled="@(DcaManual == null)">回到等額</button>
                         <span class="dca-note">
-                            @AssetHistory.DcaStartDate 起每月買 0050 @u.BuyCount 次，累積投入 @((u.Invested[last] * amt).ToString("N0")) 元，
+                            @AssetHistory.DcaStartDate 起每月買 @BenchStock @u.BuyCount 次，累積投入 @((u.Invested[last] * amt).ToString("N0")) 元，
                             期末 @((u.Value[last] * amt).ToString("N0")) 元；你實際淨投入本金 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元
                             @if (DcaManual == null) { <text>（等額：需每月 @DcaEqualAmount!.Value.ToString("N0") 元）</text> }
                         </span>
@@ -92,7 +100,7 @@
                     else if (BenchMode == "mirror" && AssetHistory.Mirror is { } mr)
                     {
                         <span class="dca-note">
-                            你每次買進的錢同日買 0050、每次賣出同日賣等值 0050（持股不夠就賣光）：淨投入本金（買進 − 賣出）@mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
+                            你每次買進的錢同日買 @BenchStock、每次賣出同日賣等值 @BenchStock（持股不夠就賣光）：淨投入本金（買進 − 賣出）@mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
                             你實際淨投入本金 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元（含你領的股利）
                         </span>
                     }

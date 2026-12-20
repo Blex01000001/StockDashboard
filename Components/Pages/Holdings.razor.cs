@@ -37,6 +37,7 @@ namespace StockDashboard.Components.Pages
             _ => "總資產（黃線）= 持股市值 + 累積已領股利（有融資時再扣掉未還借款與利息）；分層堆疊，有融資時融資疊在市值上，頂端會高過總資產。虛線為淨投入本金 = 累計買進 − 累計賣出（賣股就當作把錢領回來）",
         };
         // 0050 定期定額對照組：金額空白＝自動算成「期末總資產與實際相同」的每月金額；開關與金額存在 HoldingsState，換頁再回來還在
+        public string BenchStock { get => State.BenchStock; private set => State.BenchStock = value; }   // 對照組 ETF 代號
         public string BenchMode { get => State.BenchMode; private set => State.BenchMode = value; }   // off／dca 定期定額／mirror 同日同額改買
         public double? DcaManual { get => State.DcaAmount; private set => State.DcaAmount = value; }
         /// <summary>目前實際最後一天的總資產 ÷ 每月 1 元的期末市值 = 達到相同資產所需的每月金額</summary>
@@ -50,7 +51,13 @@ namespace StockDashboard.Components.Pages
             }
         }
         public double? DcaAmount => DcaManual ?? DcaEqualAmount;
-        private bool DcaVisible => (AssetHistory?.Dca != null || AssetHistory?.Mirror != null) && AssetScope == "" && AssetMode != "market";
+        private bool DcaVisible => AssetHistory != null && (AssetHistory.Dca != null || AssetHistory.Mirror != null || BenchStock != HoldingPnlService.BenchmarkStockId) && AssetScope == "" && AssetMode != "market";
+        private async Task SetBenchStockAsync(ChangeEventArgs e)
+        {
+            BenchStock = e.Value?.ToString() ?? HoldingPnlService.BenchmarkStockId;
+            try { AssetHistory = await Service.GetAssetHistoryAsync(BenchStock); RequestAssetRender(); }
+            catch (Exception ex) { Message = $"讀取資產變化失敗: {ex.Message}"; }
+        }
         private void SetBenchMode(ChangeEventArgs e) { BenchMode = e.Value?.ToString() ?? "off"; RequestAssetRender(); }
         private void SetDcaAmount(ChangeEventArgs e)
         {
@@ -205,7 +212,7 @@ namespace StockDashboard.Components.Pages
             catch (Exception ex) { Message = $"讀取持股總覽失敗: {ex.Message}"; }
             try
             {
-                AssetHistory = await Service.GetAssetHistoryAsync();
+                AssetHistory = await Service.GetAssetHistoryAsync(BenchStock);
                 if (AssetScope != "" && AssetHistory.Stocks.All(x => x.Key != AssetScope)) AssetScope = string.Empty;
                 RequestAssetRender();
             }
@@ -455,12 +462,12 @@ namespace StockDashboard.Components.Pages
                 {
                     double[] Scale(double[] a) => a.Skip(start).Select(v => Math.Round(v * amt)).ToArray();
                     var dv = Scale(u.Value); var di = Scale(u.Invested);
-                    dca = new { name = "0050 定期定額", value = dv, invested = di, pnl = dv.Zip(di, (x, y) => x - y).ToArray() };
+                    dca = new { name = BenchStock + " 定期定額", value = dv, invested = di, pnl = dv.Zip(di, (x, y) => x - y).ToArray() };
                 }
                 else if (DcaVisible && BenchMode == "mirror" && h.Mirror is { } m)
                 {
                     var mv = Cut(m.Assets).Select(v => Math.Round(v)).ToArray(); var mi = Cut(m.Invested).Select(v => Math.Round(v)).ToArray();
-                    dca = new { name = "0050 同日同額改買", value = mv, invested = mi, pnl = mv.Zip(mi, (x, y) => x - y).ToArray() };
+                    dca = new { name = BenchStock + " 同日同額改買", value = mv, invested = mi, pnl = mv.Zip(mi, (x, y) => x - y).ToArray() };
                 }
                 _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Holdings.razor.js"));
                 await _jsModule.InvokeVoidAsync("renderAssets", new
@@ -498,6 +505,7 @@ namespace StockDashboard.Components.Pages
     {
         public string StockId { get; set; } = string.Empty;
         /// <summary>資產變化圖：是否畫 0050 定期定額對照組、手動每月金額 (null＝自動算成與實際期末資產相同)</summary>
+        public string BenchStock { get; set; } = "0050";
         public string BenchMode { get; set; } = "dca";
         public double? DcaAmount { get; set; }
     }
