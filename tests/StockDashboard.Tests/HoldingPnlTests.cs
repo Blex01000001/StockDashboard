@@ -31,8 +31,8 @@ public class HoldingPnlTests
     {
         var s = Example().Summary;
         Assert.Equal(2000, s.Shares);
-        Assert.Equal(25652.5, s.Realized, 1);       // 賣出淨額 99,758 − 平均成本 74.105 × 1000
-        Assert.Equal(75766.5, s.Unrealized, 1);     // 240,000 − 164,233
+        Assert.Equal(29658.0, s.Realized, 1);       // 賣出淨額 99,758 − 最早一批成本 70,100 (FIFO)
+        Assert.Equal(71761.0, s.Unrealized, 1);     // 240,000 − 剩餘兩批 168,239
         Assert.Equal(7000.0, s.Dividends, 2);       // 1000×1.5 + 1000×1.9 + 2000×1.8
         Assert.Equal(108419.0, s.TotalPnl, 1);
         Assert.Equal(238339.0, s.TotalInvested, 2);
@@ -105,6 +105,19 @@ public class HoldingPnlTests
         Assert.Equal(10000, r.Summary.Realized, 2);     // 先買 50 再賣 60，不受後面買 70 影響
         Assert.Equal(1000, r.Summary.Shares);
         Assert.Equal(70, r.Summary.AvgCost, 2);
+    }
+
+    [Fact]
+    public void FIFO_賣出先扣最早買進的批次_配股成本為零()
+    {
+        var r = HoldingPnl.Calculate(
+            new[] { T("2024-01-02", "B", 1000, 50, seq: 1, id: 1), T("2024-01-03", "B", 1000, 70, seq: 1, id: 2), T("2024-01-04", "D", 100, 0, seq: 1, id: 3),
+                    T("2024-01-05", "S", 1500, 80, seq: 1, id: 4) },
+            Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-01-05", 80)));
+        // 賣 1500 股：第一批 1000 股 (50,000) ＋ 第二批 500 股 (35,000)
+        Assert.Equal(120000 - 85000, r.Summary.Realized, 2);
+        Assert.Equal(600, r.Summary.Shares);
+        Assert.Equal(35000, r.Summary.TotalCost, 2);   // 第二批剩 500 股的成本；配股 100 股成本 0
     }
 
     [Fact]
