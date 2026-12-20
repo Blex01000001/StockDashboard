@@ -39,6 +39,9 @@ namespace StockDashboard.Services
         public double[] Realized { get; init; } = Array.Empty<double>();
         public double[] Cost { get; init; } = Array.Empty<double>();
         public double[] Interest { get; init; } = Array.Empty<double>();
+        /// <summary>累計買進自備款 (不扣賣出)；總損益 % 的分母，和上方 KPI 的報酬率 (總損益 ÷ 累計投入) 同一算法</summary>
+        public double[] Bought { get; init; } = Array.Empty<double>();
+        public double? ReturnPct(int i) => i < Bought.Length && Bought[i] > 0 ? Pnl(i) / Bought[i] * 100 : null;
         public double LiabilityAt(int i) => i < Liability.Length ? Liability[i] : 0;
         public double RealizedAt(int i) => i < Realized.Length ? Realized[i] : 0;
         public double InterestAt(int i) => i < Interest.Length ? Interest[i] : 0;
@@ -383,7 +386,7 @@ namespace StockDashboard.Services
             int n = dates.Count;
             var stocks = new List<HoldingAssetSeries>();
             HoldingAssetSeries NewSeries(string key) => new(key, new double[n], new double[n], new double[n])
-                { Liability = new double[n], Realized = new double[n], Cost = new double[n], Interest = new double[n] };
+                { Liability = new double[n], Realized = new double[n], Cost = new double[n], Interest = new double[n], Bought = new double[n] };
             var tot = NewSeries("ALL");
             foreach (var (id, points) in perStock.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
@@ -397,9 +400,9 @@ namespace StockDashboard.Services
                     // 淨投入本金 = 累計買進 − 累計賣出回收 (融資賣出不夠還款時回收為負，等於要自己補錢)
                     double principal = Math.Round(cur.Invested - cur.Proceeds, 2);
                     ser.MarketValue[i] = cur.MarketValue; ser.Invested[i] = principal; ser.Dividends[i] = cur.Dividends;
-                    ser.Liability[i] = cur.Liability; ser.Realized[i] = cur.Realized; ser.Cost[i] = cur.Cost; ser.Interest[i] = cur.Interest;
+                    ser.Liability[i] = cur.Liability; ser.Realized[i] = cur.Realized; ser.Cost[i] = cur.Cost; ser.Interest[i] = cur.Interest; ser.Bought[i] = cur.Invested;
                     tot.MarketValue[i] += cur.MarketValue; tot.Invested[i] += principal; tot.Dividends[i] += cur.Dividends;
-                    tot.Liability[i] += cur.Liability; tot.Realized[i] += cur.Realized; tot.Cost[i] += cur.Cost; tot.Interest[i] += cur.Interest;
+                    tot.Liability[i] += cur.Liability; tot.Realized[i] += cur.Realized; tot.Cost[i] += cur.Cost; tot.Interest[i] += cur.Interest; tot.Bought[i] += cur.Invested;
                 }
                 stocks.Add(ser);
             }

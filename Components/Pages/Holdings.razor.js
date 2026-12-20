@@ -63,6 +63,7 @@ export function renderAssets(p) {
     const dates = [...p.dates];
     const market = [...p.market], invested = [...p.invested], total = [...p.assets], pnl = [...p.pnl];
     const liability = p.liability ? [...p.liability] : null;   // 有融資借款才有 (含應付利息)
+    const pnlPct = [...p.pnlPct];
     const dividends = [...p.dividends], realized = [...p.realized], unrealized = [...p.unrealized], interest = [...p.interest];
     const layered = !stackedByStock(p) && (p.mode === 'pnl' || p.mode === 'assets');   // 總資產／總損益用分層堆疊
     const stacked = stackedByStock(p);
@@ -93,6 +94,8 @@ export function renderAssets(p) {
         series.push({ name: '總資產', type: 'line', data: total, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.8 }, itemStyle: { color: '#ffd54f' } });
         series.push({ name: '淨投入本金', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
     }
+    if (p.mode === 'pnl')
+        series.push({ name: '總損益 %', type: 'line', yAxisIndex: 1, data: pnlPct, showSymbol: false, connectNulls: false, lineStyle: { color: '#ff8a65', width: 1.4, type: 'dotted' }, itemStyle: { color: '#ff8a65' } });
     if (dca && p.mode === 'pnl')
         series.push({ name: p.dca.name + '損益', type: 'line', data: dca.pnl, showSymbol: false, lineStyle: { color: FAINT, width: 1 }, itemStyle: { color: FAINT } });
     else if (dca && p.mode === 'assets') {
@@ -102,7 +105,7 @@ export function renderAssets(p) {
     // 當天數值顯示在圖上方 (和 K 線頁一樣：不用提示框，只留十字線)；預設最新一天，滑鼠移動時跟著，移開後回到最新一天
     const fieldsOf = i => {
         const cost = invested[i], gain = pnl[i];
-        const pct = cost > 0 ? (gain / cost * 100) : null;
+        const pct = pnlPct[i];   // 分母 = 累計投入，和上方 KPI 報酬率一致
         const color = gain > 0 ? UP : gain < 0 ? DOWN : '#d1d4dc';
         const row1 = [
             { key: 'date', text: dates[i], color: '#fff', bold: true },
@@ -143,15 +146,31 @@ export function renderAssets(p) {
     const infoLines = 1 + (dca ? 1 : 0) + (stacked ? 1 : 0) + (p.mode === 'pnl' ? 1 : 0);
     const infoH = infoLines * 20 + 6;
     const showInfo = i => assets.chart.setOption({ graphic: [{ id: 'asset-info', type: 'text', style: { text: render(i), rich } }] });
+    // 總損益視圖：右側副座標軸 = 總損益 %。兩軸的 0 對齊 (負的一側按同比例擴張)，0 線才會是同一條
+    let zeroAligned = null;
+    if (p.mode === 'pnl') {
+        const ext = arr => arr.filter(v => v != null).reduce((e, v) => [Math.min(e[0], v), Math.max(e[1], v)], [0, 0]);
+        const partial = [realized, unrealized, dividends, interest.map(v => -v)].reduce((acc, a) => {
+            const prev = acc.length ? acc[acc.length - 1] : a.map(() => 0);
+            acc.push(a.map((v, i) => prev[i] + v)); return acc;
+        }, []);
+        const eL = ext([...pnl, ...partial.flat(), ...(dca ? dca.pnl : [])]), eR = ext(pnlPct);
+        const b1 = Math.max(eL[1], 1), b2 = Math.max(eR[1], 1);
+        const k = Math.max(-eL[0] / b1, -eR[0] / b2);
+        zeroAligned = { l: [-k * b1, b1], r: [-k * b2, b2] };
+    }
     const last = dates.length - 1;
     assets.chart.setOption({
         animation: false,
-        grid: { left: 70, right: 16, top: infoH + (stacked ? 28 : 8), bottom: 28 },
+        grid: { left: 70, right: p.mode === 'pnl' ? 50 : 16, top: infoH + (stacked ? 28 : 8), bottom: 28 },
         legend: { show: stacked || layered, data: undefined, top: infoH, textStyle: { color: '#d1d4dc' }, type: 'scroll' },
         graphic: [{ id: 'asset-info', type: 'text', left: 70, top: 4, silent: true, style: { text: render(last), rich, fontSize: 13, lineHeight: 20, fill: '#d1d4dc' } }],
         tooltip: { trigger: 'axis', showContent: false, axisPointer: { type: 'line', lineStyle: { color: AXIS, type: 'dashed' } } },
         xAxis: { type: 'category', data: dates, boundaryGap: false, axisLine: { lineStyle: { color: AXIS } }, axisLabel: { color: AXIS } },
-        yAxis: { type: 'value', scale: !layered && p.mode !== 'market', axisLabel: { color: AXIS, formatter: axisMoney }, splitLine: { lineStyle: { color: SPLIT } } },
+        yAxis: [
+            { type: 'value', scale: !layered && p.mode !== 'market', axisLabel: { color: AXIS, formatter: axisMoney }, splitLine: { lineStyle: { color: SPLIT } }, ...(zeroAligned ? { min: zeroAligned.l[0], max: zeroAligned.l[1] } : {}) },
+            ...(zeroAligned ? [{ type: 'value', position: 'right', min: zeroAligned.r[0], max: zeroAligned.r[1], axisLabel: { color: '#ff8a65', formatter: v => v.toFixed(0) + '%' }, splitLine: { show: false } }] : [])
+        ],
         dataZoom: [{ type: 'inside' }],
         series
     }, true);
