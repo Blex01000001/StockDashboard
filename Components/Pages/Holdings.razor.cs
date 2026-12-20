@@ -392,6 +392,7 @@ namespace StockDashboard.Components.Pages
                 _assetsNeedRender = false;
                 await RenderAssetsAsync();
             }
+            await RenderAllocationAsync();
             if (!_chartNeedsRender) return;
             _chartNeedsRender = false;
             if (Result is not { Curve.Count: > 0 } r) return;
@@ -401,6 +402,23 @@ namespace StockDashboard.Components.Pages
                 await _jsModule.InvokeVoidAsync("renderCurve", r.Curve.Select(p => p.Date), r.Curve.Select(p => p.Pnl));
                 var sm = r.Summary;
                 await _jsModule.InvokeVoidAsync("renderBreakdown", new[] { sm.Realized, sm.Unrealized, sm.Dividends });
+            }
+            catch (JSDisconnectedException) { }
+            catch (Exception ex) { Message = $"圖表繪製失敗: {ex.Message}"; StateHasChanged(); }
+        }
+
+        /// <summary>持股總覽的市值占比圓餅（只含仍持有的股票）</summary>
+        private async Task RenderAllocationAsync()
+        {
+            var items = Overview.Where(o => o.Summary.MarketValue > 0)
+                .OrderByDescending(o => o.Summary.MarketValue)
+                .Select(o => new { name = Names.TryGetValue(o.StockId, out var n) && !string.IsNullOrEmpty(n) ? n : o.StockId, value = o.Summary.MarketValue })
+                .ToList();
+            if (items.Count == 0) return;
+            try
+            {
+                _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", AssetVersion.Module("./Components/Pages/Holdings.razor.js"));
+                await _jsModule.InvokeVoidAsync("renderAllocation", items);
             }
             catch (JSDisconnectedException) { }
             catch (Exception ex) { Message = $"圖表繪製失敗: {ex.Message}"; StateHasChanged(); }

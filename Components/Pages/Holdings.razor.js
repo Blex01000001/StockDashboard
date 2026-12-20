@@ -4,7 +4,8 @@ const SPLIT = 'rgba(131, 146, 165, 0.15)';
 
 let current = null;   // { chart, observer }
 let pie = null;       // { chart, observer }
-let assets = null;    // { chart, observer }
+let assets = null;
+let alloc = null;     // { chart, observer }    // { chart, observer }
 
 export function renderBreakdown(values) {
     const dom = document.getElementById('holding-breakdown');
@@ -144,6 +145,29 @@ export function renderAssets(p) {
         if (i >= 0 && i < dates.length) showInfo(i);
     });
     assets.chart.on('globalout', () => showInfo(last));
+}
+
+// 持股占比圓餅：items = [{ name, value }] (市值，由大到小)
+export function renderAllocation(items) {
+    const dom = document.getElementById('holding-allocation');
+    if (!dom) return;
+    if (!alloc || alloc.chart.getDom() !== dom) {
+        if (alloc) { alloc.observer.disconnect(); alloc.chart.dispose(); }
+        const chart = echarts.init(dom);
+        const observer = new ResizeObserver(() => chart.resize());
+        observer.observe(dom);
+        alloc = { chart, observer };
+    }
+    const data = items.map((d, i) => ({ name: d.name, value: d.value, itemStyle: { color: PALETTE[i % PALETTE.length] } }));
+    alloc.chart.setOption({
+        animation: false,
+        tooltip: { formatter: p => `${p.marker}${p.name}<br/>${Math.round(p.value).toLocaleString()} 元（占 ${p.percent}%）` },
+        series: [{
+            type: 'pie', radius: ['30%', '55%'], center: ['50%', '50%'], data,
+            label: { color: '#d1d4dc', formatter: '{b}\n{d}%', lineHeight: 16 }, labelLine: { lineStyle: { color: AXIS } },
+            itemStyle: { borderColor: '#1e222d', borderWidth: 2 }
+        }]
+    }, true);
 }
 
 export function dispose() {
