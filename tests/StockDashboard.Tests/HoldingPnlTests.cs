@@ -252,6 +252,8 @@ public class HoldingPnlTests
         Assert.Equal(0, s.Shares);
         Assert.Equal(0, s.MarginDebt, 2);                       // 已還清
         Assert.Equal(interest, s.MarginInterest, 1);
+        Assert.Equal(interest, r.Trades[1].Interest, 1);   // 交易明細的賣出列顯示還掉的利息
+        Assert.Equal(0, r.Trades[0].Interest);
         Assert.Equal(10000 - interest, s.TotalPnl, 1);
         var last = r.Assets[^1];
         Assert.Equal(0, last.Liability, 2);
