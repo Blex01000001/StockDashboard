@@ -2,7 +2,7 @@ using StockDashboard.Models.Entities;
 
 namespace StockDashboard.Services
 {
-    /// <summary>一筆交易算完後的結果 (平均成本法)</summary>
+    /// <summary>一筆交易算完後的結果 (先進先出 FIFO)</summary>
     public record HoldingTradeRow(HoldingTradeEntity Trade, long SharesAfter, double AvgCostAfter, double? Realized, string? Warning, double Interest = 0);
 
     /// <summary>一次除權息：除息日前一天收盤的持股 × 每股股利</summary>
@@ -60,9 +60,9 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 持股損益計算 (純計算，不碰資料庫)：平均成本法。
-    /// 已實現 = 賣出淨額 − 平均成本 × 股數；未實現 = 持股 × 現價 − 剩餘成本；股利 = 除息日前一天收盤的持股 × 每股股利。
-    /// 配股 (股票股利) 增加股數、不改總成本 (平均成本下降)；總投入 = 所有買進 (含手續費) ＋ 期初庫存成本的加總。
+    /// 持股損益計算 (純計算，不碰資料庫)：先進先出 (FIFO) 法。
+    /// 已實現 = 賣出淨額 − 先買進的批次成本；未實現 = 持股 × 現價 − 剩餘成本；股利 = 除息日前一天收盤的持股 × 每股股利。
+    /// 配股 (股票股利) 增加股數、成本為 0 (自成一批，依買進順序出清)；總投入 = 所有買進 (含手續費) ＋ 期初庫存成本的加總。
     /// </summary>
     public static class HoldingPnl
     {
@@ -119,6 +119,8 @@ namespace StockDashboard.Services
 
             bool hasStockDividendTrades = tradeList.Any(t => t.Side == "D");
             long shares = 0;
+            // FIFO 批次：依買進順序排列，賣出時從最舊的開始扣；cost 永遠等於各批成本加總
+            var lots = new List<(long Shares, double Cost)>();
             double cost = 0, realized = 0, dividends = 0, invested = 0, proceeds = 0;
             // 融資：marginShares = 融資買進尚未賣出的股數；loan = 未還借款；accrued = 應付未付利息；interestTotal = 累計利息 (已付 + 應付)
             long marginShares = 0;
@@ -177,6 +179,7 @@ namespace StockDashboard.Services
                     dividends += row.Cash;
                     if (row.Cash != 0) flows.Add((dv.ExDate, row.Cash));
                     shares += received;   // 配股：股數增加、總成本不變
+                    if (received > 0) lots.Add((received, 0));
                     continue;
                 }
 
@@ -193,15 +196,15 @@ namespace StockDashboard.Services
                         result.Warnings.Add($"{t.TradeDate}：{warning}");
                         sell = shares;
                     }
-                    double avg = shares > 0 ? cost / shares : 0;
                     // 賣超時手續費與稅按實際計算的股數比例分攤
                     double ratio = t.Shares > 0 ? (double)sell / t.Shares : 0;
                     double net = sell * t.Price - (t.Fee + t.Tax) * ratio;
-                    rowRealized = Math.Round(net - avg * sell, 2);
-                    realized += net - avg * sell;
-                    cost -= avg * sell;
+                    double soldCost = TakeFifo(lots, sell);
+                    rowRealized = Math.Round(net - soldCost, 2);
+                    realized += net - soldCost;
+                    cost -= soldCost;
                     shares -= sell;
-                    if (shares == 0) cost = 0;
+                    if (shares == 0) { cost = 0; lots.Clear(); }
                     // 融資賣出：先還借款與利息，剩下的才是拿回口袋的錢 (可能為負：賣得不夠還，要自己補)
                     double repaid = 0;
                     if (t.Margin) { var (rp, ri) = Repay(sell); repaid = rp + ri; rowInterest = ri; }
@@ -221,8 +224,9 @@ namespace StockDashboard.Services
                 }
                 else if (t.Side == "D")
                 {
-                    // 配股 (使用者記錄的實際收到股數)：股數增加、總成本不變、不是現金流
+                    // 配股 (使用者記錄的實際收到股數)：股數增加、總成本不變、不是現金流 (自成一批，成本 0)
                     shares += t.Shares;
+                    if (t.Shares > 0) lots.Add((t.Shares, 0));
                 }
                 else if (t.Side == "R")
                 {
@@ -236,10 +240,17 @@ namespace StockDashboard.Services
                         cut = shares;
                     }
                     double refund = cut * t.Price;
+                    // 註銷的股數先從最舊的批次扣；其成本與退款的差額平均分攤到剩下的批次
+                    double removed = TakeFifo(lots, cut);
+                    double diff = removed - refund;
+                    long left = shares - cut;
+                    if (left > 0 && lots.Count > 0)
+                        for (int i = 0; i < lots.Count; i++) lots[i] = (lots[i].Shares, lots[i].Cost + diff * lots[i].Shares / left);
                     cost -= refund;
-                    if (cost < 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; }
+                    if (cost < 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; for (int i = 0; i < lots.Count; i++) lots[i] = (lots[i].Shares, 0); }
                     shares -= cut;
                     if (shares == 0 && cost > 0) { realized -= cost; rowRealized = Math.Round(-cost, 2); cost = 0; }
+                    if (shares == 0) lots.Clear();
                     if (refund != 0) flows.Add((t.TradeDate, refund));
                     proceeds += refund;
                     result.CashFlows.Add(new CashFlow(t.TradeDate, -refund));
@@ -249,6 +260,7 @@ namespace StockDashboard.Services
                     double amount = t.Shares * t.Price + (t.Side == "O" ? 0 : t.Fee);
                     cost += amount;
                     shares += t.Shares;
+                    if (t.Shares > 0) lots.Add((t.Shares, amount));
                     // 融資買進：借款不算投入本金，只有自備款算 (成本與持股仍是全額)
                     double borrowed = t.Margin ? Math.Round(t.Shares * t.Price * Math.Clamp(marginRatio, 0, 1)) : 0;   // 借款依融資成數自動算
                     if (borrowed > 0) { loan += borrowed; marginShares += t.Shares; }
@@ -276,6 +288,25 @@ namespace StockDashboard.Services
                     marketValue, realized, unrealized, dividends, invested, xirr, Math.Round(interestTotal, 2), Math.Round(loan + accrued, 2)),
                 Trades = result.Trades, Dividends = result.Dividends, Curve = result.Curve, Assets = result.Assets, CashFlows = result.CashFlows, Warnings = result.Warnings
             };
+        }
+
+        /// <summary>從最舊的批次開始扣掉 sell 股，回傳這些股數的成本 (部分批次按比例)。</summary>
+        private static double TakeFifo(List<(long Shares, double Cost)> lots, long sell)
+        {
+            double taken = 0;
+            while (sell > 0 && lots.Count > 0)
+            {
+                var (ls, lc) = lots[0];
+                if (ls <= sell) { taken += lc; sell -= ls; lots.RemoveAt(0); }
+                else
+                {
+                    double part = lc * sell / ls;
+                    taken += part;
+                    lots[0] = (ls - sell, lc - part);
+                    sell = 0;
+                }
+            }
+            return taken;
         }
 
         /// <summary>
