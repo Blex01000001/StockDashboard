@@ -30,7 +30,7 @@ namespace StockDashboard.Components.Pages
         public bool AssetStack { get; private set; }
         private static readonly (string, string)[] AssetModes = { ("assets", "總資產"), ("market", "持股市值"), ("pnl", "總損益") };
         private static readonly (string, string)[] AssetRanges = { ("1m", "1M"), ("3m", "3M"), ("1y", "1Y"), ("all", "全部") };
-        private string AssetModeHint => AssetMode switch
+        private static string AssetHintOf(string mode) => mode switch
         {
             "market" => "當天手上股票的收盤市值；賣股或出清時會往下掉",
             "pnl" => "總損益 = 總資產 − 淨投入本金（含已實現、未實現與股利）",

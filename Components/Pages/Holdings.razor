@@ -24,7 +24,6 @@
     }
     <div class="kpi-strip">
         <div class="kpi"><span class="kpi-label">市值</span><span class="kpi-value">@marketAll.ToString("N0")<small>元</small></span></div>
-        <div class="kpi"><span class="kpi-label">總投入</span><span class="kpi-value">@investedAll.ToString("N0")<small>元</small></span></div>
         <div class="kpi"><span class="kpi-label">總損益</span><span class="kpi-value @PnlClass(totalAll)">@Money(totalAll)<small>元 @(investedAll > 0 ? "(" + Pct(totalAll / investedAll * 100) + ")" : "")</small></span></div>
         <div class="kpi"><span class="kpi-label">已實現資本利得</span><span class="kpi-value @PnlClass(realizedAll)">@Money(realizedAll)</span></div>
         <div class="kpi"><span class="kpi-label">股利</span><span class="kpi-value @PnlClass(dividendsAll)">@Money(dividendsAll)</span></div>
@@ -36,7 +35,12 @@
             <div class="card-head divided with-action">
                 <div>
                     <h3 class="card-title">📈 資產變化</h3>
-                    <span class="card-sub">@AssetModeHint</span>
+                    <div class="asset-hints">
+                        @foreach (var (key, _) in AssetModes)
+                        {
+                            <span class="card-sub asset-hint @(AssetMode == key ? "" : "asset-hint-off")">@AssetHintOf(key)</span>
+                        }
+                    </div>
                 </div>
                 <div class="asset-controls">
                     <div class="seg">
@@ -58,9 +62,9 @@
                             <option value="@st.Key">@st.Key @(Names.TryGetValue(st.Key, out var nm) ? nm : "")</option>
                         }
                     </select>
-                    @if (AssetMode == "market" && AssetScope == "")
+                    @if (AssetScope == "")
                     {
-                        <label class="asset-stack"><input type="checkbox" checked="@AssetStack" @onchange="ToggleAssetStack" /> 各檔堆疊</label>
+                        <label class="asset-stack @(AssetMode == "market" ? "" : "asset-hint-off")"><input type="checkbox" checked="@AssetStack" @onchange="ToggleAssetStack" /> 各檔堆疊</label>
                     }
                 </div>
             </div>
