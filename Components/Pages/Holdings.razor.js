@@ -46,6 +46,8 @@ const fmt = v => Math.round(v).toLocaleString();
 const fmtSigned = v => (v > 0 ? '+' : '') + fmt(v);
 const axisMoney = v => Math.abs(v) >= 10000 ? (v / 10000).toFixed(v % 10000 === 0 ? 0 : 1) + ' 萬' : v;
 
+const stackedByStock = p => p.mode === 'market' && p.stacks.length > 0;
+
 // 資產變化圖：p = { mode, dates, market, invested, assets, pnl, stacks }
 export function renderAssets(p) {
     const dom = document.getElementById('holding-assets');
@@ -60,7 +62,9 @@ export function renderAssets(p) {
     const dates = [...p.dates];
     const market = [...p.market], invested = [...p.invested], total = [...p.assets], pnl = [...p.pnl];
     const liability = p.liability ? [...p.liability] : null;   // 有融資借款才有 (含應付利息)
-    const stacked = p.mode === 'market' && p.stacks.length > 0;
+    const dividends = [...p.dividends], realized = [...p.realized], unrealized = [...p.unrealized], interest = [...p.interest];
+    const layered = !stackedByStock(p) && (p.mode === 'pnl' || p.mode === 'assets');   // 總資產／總損益用分層堆疊
+    const stacked = stackedByStock(p);
     const dca = p.dca ? { value: [...p.dca.value], invested: [...p.dca.invested], pnl: [...p.dca.pnl] } : null;
     const FAINT = 'rgba(131, 146, 165, 0.55)', FAINTER = 'rgba(131, 146, 165, 0.35)';   // 對照組：淡色細線
     const series = [];
@@ -68,15 +72,21 @@ export function renderAssets(p) {
         p.stacks.forEach((s, k) =>
             series.push({ name: s.name, type: 'line', stack: 'mv', areaStyle: { opacity: 0.55 }, showSymbol: false, lineStyle: { width: 1 }, itemStyle: { color: PALETTE[k % PALETTE.length] }, data: [...s.data] }));
     } else if (p.mode === 'pnl') {
+        // 分層堆疊 (已實現＋未實現＋股利，融資利息為負)；黃線是合計，虛線 0 為損益平衡
+        const layer = (name, data, color) => ({ name, type: 'line', stack: 'pnl', areaStyle: { color, opacity: 0.4 }, showSymbol: false, lineStyle: { width: 0 }, itemStyle: { color }, data });
+        series.push(layer('已實現', realized, '#5c8dff'), layer('未實現', unrealized, '#26c6da'), layer('股利', dividends, '#ffb74d'));
+        if (interest.some(v => v > 0)) series.push(layer('融資利息', interest.map(v => -v), '#ab47bc'));
         series.push({
-            name: '總損益', type: 'line', data: pnl, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.6 }, itemStyle: { color: '#ffd54f' },
-            areaStyle: { color: '#ffd54f', opacity: 0.12 },
+            name: '總損益', type: 'line', data: pnl, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.8 }, itemStyle: { color: '#ffd54f' },
             markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: AXIS, type: 'dashed' }, data: [{ yAxis: 0 }] }
         });
     } else if (p.mode === 'market') {
         series.push({ name: '持股市值', type: 'line', data: market, showSymbol: false, lineStyle: { color: '#5c8dff', width: 1.6 }, itemStyle: { color: '#5c8dff' }, areaStyle: { color: '#5c8dff', opacity: 0.18 } });
     } else {
-        series.push({ name: '持股市值', type: 'line', data: market, showSymbol: false, lineStyle: { width: 0 }, itemStyle: { color: '#5c8dff' }, areaStyle: { color: '#5c8dff', opacity: 0.18 } });
+        // 總資產：持股市值＋累積股利 (有融資再疊一層負的借款) 堆疊，最上緣 = 總資產；虛線 = 淨投入本金
+        const layer = (name, data, color) => ({ name, type: 'line', stack: 'ta', areaStyle: { color, opacity: 0.4 }, showSymbol: false, lineStyle: { width: 0 }, itemStyle: { color }, data });
+        series.push(layer('持股市值', market, '#5c8dff'), layer('累積股利', dividends, '#ffb74d'));
+        if (liability) series.push(layer('融資', liability.map(v => -v), '#ab47bc'));
         series.push({ name: '總資產', type: 'line', data: total, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.8 }, itemStyle: { color: '#ffd54f' } });
         series.push({ name: '淨投入本金', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
     }
@@ -94,12 +104,18 @@ export function renderAssets(p) {
         const row1 = [
             { key: 'date', text: dates[i], color: '#fff', bold: true },
             { key: 'mv', text: `持股市值 ${fmt(market[i])}`, color: '#5c8dff' },
+            { key: 'dv0', text: `累積股利 ${fmt(dividends[i])}`, color: '#ffb74d' },
             { key: 'ta', text: `總資產 ${fmt(total[i])}`, color: '#ffd54f' },
             { key: 'inv', text: `淨投入本金 ${fmt(cost)}`, color: '#a9b4c2' },
-            ...(liability ? [{ key: 'debt', text: `融資借款 ${fmt(liability[i])}`, color: '#a9b4c2' }] : []),
+            ...(liability ? [{ key: 'debt', text: `融資 ${fmt(liability[i])}`, color: '#a9b4c2' }] : []),
             { key: 'pnl', text: `總損益 ${fmtSigned(gain)}${pct == null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%）'}`, color }
         ];
         const row2 = [];
+        if (p.mode === 'pnl')
+            row2.push({ key: 'l1', text: `已實現 ${fmtSigned(realized[i])}`, color: '#5c8dff' },
+                { key: 'l2', text: `未實現 ${fmtSigned(unrealized[i])}`, color: '#26c6da' },
+                { key: 'l3', text: `股利 ${fmtSigned(dividends[i])}`, color: '#ffb74d' },
+                ...(interest.some(v => v > 0) ? [{ key: 'l4', text: `融資利息 ${fmtSigned(-interest[i])}`, color: '#ab47bc' }] : []));
         if (dca) {
             const dc = dca.invested[i], dp = dca.pnl[i];
             const dpct = dc > 0 ? dp / dc * 100 : null;
@@ -121,18 +137,18 @@ export function renderAssets(p) {
         rich[st] = { fill: f.color, width: Math.ceil(widths[f.key]) + 14, align: 'left', ...(f.bold ? { fontWeight: 'bold' } : {}) };
         return `{${st}|${f.text}}`;
     }).join('')).join('\n');
-    const infoLines = 1 + (dca ? 1 : 0) + (stacked ? 1 : 0);
+    const infoLines = 1 + (dca ? 1 : 0) + (stacked ? 1 : 0) + (p.mode === 'pnl' ? 1 : 0);
     const infoH = infoLines * 20 + 6;
     const showInfo = i => assets.chart.setOption({ graphic: [{ id: 'asset-info', type: 'text', style: { text: render(i), rich } }] });
     const last = dates.length - 1;
     assets.chart.setOption({
         animation: false,
         grid: { left: 70, right: 16, top: infoH + (stacked ? 28 : 8), bottom: 28 },
-        legend: { show: stacked, top: infoH, textStyle: { color: '#d1d4dc' }, type: 'scroll' },
+        legend: { show: stacked || layered, data: undefined, top: infoH, textStyle: { color: '#d1d4dc' }, type: 'scroll' },
         graphic: [{ id: 'asset-info', type: 'text', left: 70, top: 4, silent: true, style: { text: render(last), rich, fontSize: 13, lineHeight: 20, fill: '#d1d4dc' } }],
         tooltip: { trigger: 'axis', showContent: false, axisPointer: { type: 'line', lineStyle: { color: AXIS, type: 'dashed' } } },
         xAxis: { type: 'category', data: dates, boundaryGap: false, axisLine: { lineStyle: { color: AXIS } }, axisLabel: { color: AXIS } },
-        yAxis: { type: 'value', scale: p.mode !== 'market', axisLabel: { color: AXIS, formatter: axisMoney }, splitLine: { lineStyle: { color: SPLIT } } },
+        yAxis: { type: 'value', scale: !layered && p.mode !== 'market', axisLabel: { color: AXIS, formatter: axisMoney }, splitLine: { lineStyle: { color: SPLIT } } },
         dataZoom: [{ type: 'inside' }],
         series
     }, true);

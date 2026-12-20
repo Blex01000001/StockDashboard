@@ -6,7 +6,7 @@ namespace StockDashboard.Services
     /// </summary>
     public record DcaUnitResult(double[] Value, double[] Invested, int BuyCount);
 
-    /// <summary>對照組的資產序列 (與日期軸等長)：總資產 = 持有市值 + 已拿回的現金；Invested = 淨投入本金 (賣出回收的錢先抵之後的買進)</summary>
+    /// <summary>對照組的資產序列 (與日期軸等長)：總資產 = 持有市值；Invested = 淨投入本金 (累計買進 − 賣出實收，賣出就當作把錢領回來)</summary>
     public record BenchmarkSeries(double[] Assets, double[] Invested);
 
     /// <summary>一筆真實交易的現金流：Amount > 0 買進付出的錢 (含手續費)，Amount &lt; 0 賣出實收的錢 (已扣手續費與稅)</summary>
@@ -73,7 +73,7 @@ namespace StockDashboard.Services
             double feeRate = 0.001425 * feeFactor, sellRate = feeRate + 0.001;
             var assets = new double[dates.Count];
             var invested = new double[dates.Count];
-            double shares = 0, cash = 0, spent = 0, close = 0;
+            double shares = 0, spent = 0, close = 0;
             int ei = 0, pi = 0, qi = 0;
             for (int i = 0; i < dates.Count; i++)
             {
@@ -85,9 +85,7 @@ namespace StockDashboard.Services
                     double px = prices[pi].Close;       // 當天沒開盤 (或沒資料) 就用下一個有收盤價的日子
                     if (ev.Amount > 0)
                     {
-                        double used = Math.Min(cash, ev.Amount);   // 先用賣出拿回的現金，不夠才算新投入
-                        cash -= used;
-                        spent += ev.Amount - used;
+                        spent += ev.Amount;
                         shares += ev.Amount * (1 - feeRate) / px;
                     }
                     else
@@ -95,11 +93,11 @@ namespace StockDashboard.Services
                         double want = -ev.Amount / (1 - sellRate) / px;   // 要賣的股數
                         double sold = Math.Min(want, shares);
                         shares -= sold;
-                        cash += sold * px * (1 - sellRate);
+                        spent -= sold * px * (1 - sellRate);   // 賣出實收的錢領走，淨投入本金下降
                     }
                 }
                 while (qi < prices.Count && string.CompareOrdinal(prices[qi].Date, dates[i]) <= 0) close = prices[qi++].Close;
-                assets[i] = shares * close + cash;
+                assets[i] = shares * close;
                 invested[i] = spent;
             }
             return new BenchmarkSeries(assets, invested);

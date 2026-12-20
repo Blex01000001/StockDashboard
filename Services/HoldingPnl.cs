@@ -16,20 +16,31 @@ namespace StockDashboard.Services
     public record HoldingCurvePoint(string Date, double Pnl);
 
     /// <summary>某一天的資產快照 (單檔)：收盤市值、累積買進投入、累積賣出／減資回收現金、累積現金股利；
-    /// 融資時 Invested 只算自備款、Proceeds 是賣出扣掉還款與利息後的現金 (可能為負)，Liability 是還沒還的融資借款加應付利息</summary>
-    public record HoldingAssetPoint(string Date, double MarketValue, double Invested, double Proceeds, double Dividends, double Liability = 0);
+    /// 融資時 Invested 只算自備款、Proceeds 是賣出扣掉還款與利息後的現金 (可能為負)，Liability 是還沒還的融資借款加應付利息；
+    /// Realized 累積已實現損益、Cost 持股剩餘成本、Interest 累計融資利息 (已付加應付)，用來把總損益拆成已實現／未實現／股利／利息</summary>
+    public record HoldingAssetPoint(string Date, double MarketValue, double Invested, double Proceeds, double Dividends, double Liability = 0,
+        double Realized = 0, double Cost = 0, double Interest = 0);
 
     /// <summary>
     /// 資產變化的一條序列 (各陣列與 <see cref="HoldingAssetHistory.Dates"/> 等長)。
-    /// 這裡的 Invested 是「淨投入本金」(賣股拿回的錢先抵掉之後的買進，不夠才算新投入)，Proceeds 是「已拿回口袋、沒再投入的現金」，
-    /// 所以同一筆錢換股不會重複計算。總資產 = 市值 + 拿回的現金 + 累積股利 − 融資借款 (含應付利息)；總損益 = 總資產 − 淨投入本金 (和重複計算的算法結果相同)。
+    /// Invested 是「淨投入本金」= 累計買進 − 累計賣出回收 (賣股就當作把錢領回來，本金會下降，可能為負；不猜錢的去向)。
+    /// 總資產 = 市值 + 累積股利 − 融資借款 (含應付利息)；總損益 = 總資產 − 淨投入本金，
+    /// 也等於 未實現 + 已實現 + 股利 − 融資利息 (<see cref="Unrealized"/> 等陣列用來畫分層圖)。
     /// </summary>
-    public record HoldingAssetSeries(string Key, double[] MarketValue, double[] Invested, double[] Proceeds, double[] Dividends)
+    public record HoldingAssetSeries(string Key, double[] MarketValue, double[] Invested, double[] Dividends)
     {
         /// <summary>未還的融資借款加應付利息 (與日期軸等長；沒有融資時為空陣列)</summary>
         public double[] Liability { get; init; } = Array.Empty<double>();
+        /// <summary>累積已實現損益、持股剩餘成本、累計融資利息 (與日期軸等長)</summary>
+        public double[] Realized { get; init; } = Array.Empty<double>();
+        public double[] Cost { get; init; } = Array.Empty<double>();
+        public double[] Interest { get; init; } = Array.Empty<double>();
         public double LiabilityAt(int i) => i < Liability.Length ? Liability[i] : 0;
-        public double TotalAssets(int i) => MarketValue[i] + Proceeds[i] + Dividends[i] - LiabilityAt(i);
+        public double RealizedAt(int i) => i < Realized.Length ? Realized[i] : 0;
+        public double InterestAt(int i) => i < Interest.Length ? Interest[i] : 0;
+        /// <summary>未實現損益 = 市值 − 剩餘成本</summary>
+        public double Unrealized(int i) => MarketValue[i] - (i < Cost.Length ? Cost[i] : 0);
+        public double TotalAssets(int i) => MarketValue[i] + Dividends[i] - LiabilityAt(i);
         public double Pnl(int i) => TotalAssets(i) - Invested[i];
     }
 
@@ -157,7 +168,8 @@ namespace StockDashboard.Services
                     if (string.CompareOrdinal(d, firstDate) >= 0)
                     {
                         AccrueTo(d);
-                        result.Assets.Add(new HoldingAssetPoint(d, Math.Round(shares * c, 2), Math.Round(invested, 2), Math.Round(proceeds, 2), Math.Round(dividends, 2), Math.Round(loan + accrued, 2)));
+                        result.Assets.Add(new HoldingAssetPoint(d, Math.Round(shares * c, 2), Math.Round(invested, 2), Math.Round(proceeds, 2), Math.Round(dividends, 2), Math.Round(loan + accrued, 2),
+                            Math.Round(realized, 2), Math.Round(cost, 2), Math.Round(interestTotal, 2)));
                         result.Curve.Add(new HoldingCurvePoint(d, Math.Round(realized + dividends + shares * c - cost - interestTotal, 2)));
                     }
                 }
@@ -318,48 +330,28 @@ namespace StockDashboard.Services
             var dates = perStock.Values.SelectMany(l => l.Select(p => p.Date)).Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList();
             int n = dates.Count;
             var stocks = new List<HoldingAssetSeries>();
-            var tot = new HoldingAssetSeries("ALL", new double[n], new double[n], new double[n], new double[n]) { Liability = new double[n] };
+            HoldingAssetSeries NewSeries(string key) => new(key, new double[n], new double[n], new double[n])
+                { Liability = new double[n], Realized = new double[n], Cost = new double[n], Interest = new double[n] };
+            var tot = NewSeries("ALL");
             foreach (var (id, points) in perStock.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
-                var ser = new HoldingAssetSeries(id, new double[n], new double[n], new double[n], new double[n]) { Liability = new double[n] };
+                var ser = NewSeries(id);
                 int j = 0;
                 HoldingAssetPoint? cur = null;
                 for (int i = 0; i < n; i++)
                 {
                     while (j < points.Count && string.CompareOrdinal(points[j].Date, dates[i]) <= 0) cur = points[j++];
                     if (cur == null) continue;
-                    ser.MarketValue[i] = cur.MarketValue; ser.Invested[i] = cur.Invested;
-                    ser.Proceeds[i] = cur.Proceeds; ser.Dividends[i] = cur.Dividends;
-                    tot.MarketValue[i] += cur.MarketValue; tot.Invested[i] += cur.Invested;
-                    tot.Proceeds[i] += cur.Proceeds; tot.Dividends[i] += cur.Dividends;
-                    ser.Liability[i] = cur.Liability; tot.Liability[i] += cur.Liability;
+                    // 淨投入本金 = 累計買進 − 累計賣出回收 (融資賣出不夠還款時回收為負，等於要自己補錢)
+                    double principal = Math.Round(cur.Invested - cur.Proceeds, 2);
+                    ser.MarketValue[i] = cur.MarketValue; ser.Invested[i] = principal; ser.Dividends[i] = cur.Dividends;
+                    ser.Liability[i] = cur.Liability; ser.Realized[i] = cur.Realized; ser.Cost[i] = cur.Cost; ser.Interest[i] = cur.Interest;
+                    tot.MarketValue[i] += cur.MarketValue; tot.Invested[i] += principal; tot.Dividends[i] += cur.Dividends;
+                    tot.Liability[i] += cur.Liability; tot.Realized[i] += cur.Realized; tot.Cost[i] += cur.Cost; tot.Interest[i] += cur.Interest;
                 }
                 stocks.Add(ser);
             }
-            foreach (var ser in stocks) ToNetPrincipal(ser);
-            ToNetPrincipal(tot);   // 整體要在加總後才換算，換股 (賣 A 買 B) 才會互相抵掉
             return new HoldingAssetHistory(dates, tot, stocks);
-        }
-
-        /// <summary>
-        /// 把「累積買進、累積賣出回收」換成「淨投入本金、已拿回口袋的現金」(就地修改)：
-        /// 每天先把賣出的錢放進現金池，買進時先用現金池的錢，不夠的部分才算新投入。
-        /// </summary>
-        private static void ToNetPrincipal(HoldingAssetSeries s)
-        {
-            double prevBuy = 0, prevSell = 0, principal = 0, cash = 0;
-            for (int i = 0; i < s.Invested.Length; i++)
-            {
-                double buy = s.Invested[i] - prevBuy, sell = s.Proceeds[i] - prevSell;
-                prevBuy = s.Invested[i]; prevSell = s.Proceeds[i];
-                if (sell < 0) { buy -= sell; sell = 0; }   // 融資賣出不夠還款：差額要自己補，算新投入
-                cash += sell;
-                double used = Math.Min(cash, Math.Max(buy, 0));
-                cash -= used;
-                principal += buy - used;
-                s.Invested[i] = Math.Round(principal, 2);
-                s.Proceeds[i] = Math.Round(cash, 2);
-            }
         }
 
         /// <summary>
