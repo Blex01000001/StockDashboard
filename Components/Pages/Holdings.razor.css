@@ -514,6 +514,10 @@
 .seg-btn { background: transparent; color: #8392A5; border: 0; padding: 5px 12px; cursor: pointer; font-size: 0.9rem; }
 .seg-btn:hover { color: #d1d4dc; }
 .seg-btn.active { background: rgba(92, 141, 255, 0.2); color: #d1d4dc; }
+/* 三種模式的副標題疊在同一格：高度取最長者，切換時版面不跳動 */
+.asset-hints { display: grid; }
+.asset-hint { grid-area: 1 / 1; }
+.asset-hint-off { visibility: hidden; }
 .asset-scope { max-width: 200px; }
 .asset-stack { color: #8392A5; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 
