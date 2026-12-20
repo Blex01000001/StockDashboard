@@ -84,10 +84,12 @@ export function renderAssets(p) {
     } else if (p.mode === 'market') {
         series.push({ name: '持股市值', type: 'line', data: market, showSymbol: false, lineStyle: { color: '#5c8dff', width: 1.6 }, itemStyle: { color: '#5c8dff' }, areaStyle: { color: '#5c8dff', opacity: 0.18 } });
     } else {
-        // 總資產：持股市值＋累積股利 (有融資再疊一層負的借款) 堆疊，最上緣 = 總資產；虛線 = 淨投入本金
+        // 持股市值＋累積股利堆疊；有融資時市值拆成「自有」與「融資」兩層 (融資和股利一樣往上疊)，
+        // 所以堆疊頂端 = 市值＋股利，會高過總資產 (黃線 = 頂端 − 融資)；虛線 = 淨投入本金
         const layer = (name, data, color) => ({ name, type: 'line', stack: 'ta', areaStyle: { color, opacity: 0.4 }, showSymbol: false, lineStyle: { width: 0 }, itemStyle: { color }, data });
-        series.push(layer('持股市值', market, '#5c8dff'), layer('累積股利', dividends, '#ffb74d'));
-        if (liability) series.push(layer('融資', liability.map(v => -v), '#ab47bc'));
+        if (liability) series.push(layer('持股市值（自有）', market.map((v, i) => v - liability[i]), '#5c8dff'), layer('融資', liability, '#ab47bc'));
+        else series.push(layer('持股市值', market, '#5c8dff'));
+        series.push(layer('累積股利', dividends, '#ffb74d'));
         series.push({ name: '總資產', type: 'line', data: total, showSymbol: false, lineStyle: { color: '#ffd54f', width: 1.8 }, itemStyle: { color: '#ffd54f' } });
         series.push({ name: '淨投入本金', type: 'line', data: invested, showSymbol: false, lineStyle: { color: AXIS, width: 1.4, type: 'dashed' }, itemStyle: { color: AXIS } });
     }
