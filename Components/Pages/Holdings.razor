@@ -256,64 +256,9 @@
     @if (!string.IsNullOrEmpty(StockId))
     {
         <section class="card">
-            <div class="card-head divided">
-                <h3 class="card-title">✍️ 新增交易</h3>
-                <span class="card-sub">新增買賣交易與配股配息紀錄</span>
-            </div>
-            <div class="trade-form">
-                <label class="field">
-                    <span class="field-label">日期</span>
-                    <input type="date" class="dark-input date-input" value="@NewDate" @onchange="e => NewDate = e.Value?.ToString() ?? string.Empty" />
-                </label>
-                <label class="field">
-                    <span class="field-label">動作</span>
-                    <select class="dark-input side-select" @bind="NewSide">
-                        <option value="B">買進</option>
-                        <option value="S">賣出</option>
-                        <option value="MB">融資買進</option>
-                        <option value="MS">融資賣出</option>
-                        <option value="R">減資</option>
-                        <option value="D">配股</option>
-                        <option value="O">期初庫存</option>
-                    </select>
-                </label>
-                <label class="field">
-                    <span class="field-label">股數</span>
-                    <input type="number" class="dark-input num-input" min="1" placeholder="股數 (如 18,000)" @bind="NewShares" />
-                </label>
-                <label class="field">
-                    <span class="field-label">@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : NewSide == "D" ? "價格" : "成交價")</span>
-                    <input type="number" class="dark-input num-input" step="0.01" min="0" placeholder="@(NewSide == "D" ? "配股填 0" : "成交價 (如 30.48)")" @bind="NewPrice" />
-                </label>
-                @if (NewSide is not ("O" or "R" or "D"))
-                {
-                    <label class="field">
-                        <span class="field-label">手續費</span>
-                        <input type="number" class="dark-input fee-field" min="0" placeholder="@(AutoFee != null ? $"自動計算 ({AutoFee.Value:N0})" : $"自動計算 (折數 {FeeDiscountZhe} 折)")" @bind="NewFee" />
-                    </label>
-                    @if (NewSide is "S" or "MS")
-                    {
-                        <label class="field">
-                            <span class="field-label">證交稅</span>
-                            <input type="number" class="dark-input fee-field" min="0" placeholder="@(AutoTax != null ? $"自動計算 ({AutoTax.Value:N0})" : "自動計算")" @bind="NewTax" />
-                        </label>
-                    }
-                }
-                <label class="field">
-                    <span class="field-label">備註</span>
-                    <input type="text" class="dark-input note-input" maxlength="100" placeholder="備註 (可空白，如：券商CSV匯入)" @bind="NewNote" />
-                </label>
-                <button class="action-btn add-btn" @onclick="AddAsync" disabled="@IsBusy">＋ 新增紀錄</button>
-            </div>
-            <p class="note-line"><svg class="info-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>手續費 = 成交金額 × 0.1425% × 上方設定之折數（最低 20 元），證交稅 = 賣出金額 × 0.3%（ETF 0.1%）；手續費與備註空白時將依系統預設自動帶入。減資＝註銷股數並退款；配股＝實際收到的股數（價格填 0）；期初庫存＝查不到舊交易時，填起始日的股數與每股成本。同一天多筆依新增順序計算。</p>
-        </section>
-
-        @if (Result is { Trades.Count: > 0 })
-        {
-            <section class="card">
                 <div class="card-head divided with-action">
                     <h3 class="card-title">📋 交易明細 · @StockId @StockName</h3>
-                    <span class="card-sub">共 @Result.Trades.Count 筆交易</span>
+                    <span class="card-sub">共 @(Result?.Trades.Count ?? 0) 筆交易</span>
                 </div>
                 <div class="card-scroll">
                 <table class="pnl-table detail-table">
@@ -321,7 +266,13 @@
                         <tr><th>日期</th><th>動作</th><th class="num">股數 (股)</th><th class="num">成交價 (元)</th><th class="num">手續費</th><th class="num">證交稅</th><th class="num">交易後持股</th><th class="num">平均成本</th><th class="num">已實現損益</th><th class="num">融資利息</th><th>備註</th><th class="col-action">操作</th></tr>
                     </thead>
                     <tbody>
-                        @foreach (var r in Result.Trades)
+                        @if (HiddenTradeCount > 0 || _showAllTrades)
+                        {
+                            <tr class="add-trigger-row">
+                                <td colspan="12"><button class="add-row-btn" @onclick="() => _showAllTrades = !_showAllTrades">@(_showAllTrades ? "▲ 收合較早的紀錄，只顯示最近 10 筆" : $"▼ 展開較早的 {HiddenTradeCount} 筆紀錄")</button></td>
+                            </tr>
+                        }
+                        @foreach (var r in VisibleTrades)
                         {
                             var t = r.Trade;
                         @if (_editId == t.Id)
@@ -372,11 +323,47 @@
                             </tr>
                         }
                         }
+                        @if (_adding)
+                        {
+                            <tr class="editing add-row">
+                                <td><input type="date" class="dark-input cell-input" value="@NewDate" @onchange="e => NewDate = e.Value?.ToString() ?? string.Empty" /></td>
+                                <td>
+                                    <select class="dark-input cell-input" @bind="NewSide">
+                                        <option value="B">買進</option>
+                                        <option value="S">賣出</option>
+                                        <option value="MB">融資買進</option>
+                                        <option value="MS">融資賣出</option>
+                                        <option value="R">減資 (註銷股數、每股退款)</option>
+                                        <option value="D">配股 (實際收到的股數)</option>
+                                        <option value="O">期初庫存</option>
+                                    </select>
+                                </td>
+                                <td class="num"><input type="number" class="dark-input cell-input" min="1" placeholder="股數" @bind="NewShares" /></td>
+                                <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" placeholder="@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : NewSide == "D" ? "填 0" : "成交價")" @bind="NewPrice" /></td>
+                                <td class="num">@if (NewSide is not ("O" or "R" or "D")) { <input type="number" class="dark-input cell-input" min="0" placeholder="@(AutoFee != null ? $"自動 {AutoFee.Value:N0}" : "自動")" @bind="NewFee" /> }</td>
+                                <td class="num">@if (NewSide is "S" or "MS") { <input type="number" class="dark-input cell-input" min="0" placeholder="@(AutoTax != null ? $"自動 {AutoTax.Value:N0}" : "自動")" @bind="NewTax" /> }</td>
+                                <td colspan="4" class="edit-hint">手續費、證交稅空白時自動計算</td>
+                                <td><input type="text" class="dark-input cell-input note-cell" maxlength="100" placeholder="備註" @bind="NewNote" /></td>
+                                <td class="col-action">
+                                    <button class="del-btn edit" @onclick="AddAsync" disabled="@IsBusy">新增</button>
+                                    <button class="del-btn" @onclick="() => _adding = false">取消</button>
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            <tr class="add-trigger-row">
+                                <td colspan="12"><button class="add-row-btn" @onclick="() => _adding = true" disabled="@IsBusy">＋ 新增一筆</button></td>
+                            </tr>
+                        }
                     </tbody>
                 </table>
                 </div>
+                <p class="note-line"><svg class="info-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>手續費 = 成交金額 × 0.1425% × 上方設定之折數（最低 20 元），證交稅 = 賣出金額 × 0.3%（ETF 0.1%）；手續費與備註空白時將依系統預設自動帶入。減資＝註銷股數並退款；配股＝實際收到的股數（價格填 0）；期初庫存＝查不到舊交易時，填起始日的股數與每股成本。同一天多筆依新增順序計算。</p>
             </section>
 
+        @if (Result is { Trades.Count: > 0 })
+        {
             <section class="card">
                 <div class="card-head divided with-action">
                     <h3 class="card-title">💰 股利紀錄 (除息日前一天收盤持股 × 每股股利)</h3>
