@@ -579,3 +579,15 @@
         color: var(--text-main);
         background: rgba(255, 255, 255, 0.04);
     }
+
+/* 新增一筆列：虛線圓角框 (outline 會跟著 border-radius)，且不撐出橫向捲軸 */
+.pnl-table tr.add-frame {
+    outline: 1px dashed var(--text-muted);
+    outline-offset: -3px;
+    border-radius: 10px;
+}
+
+.pnl-table .add-row .cell-input { width: 74px; }
+.pnl-table .add-row input[type=date].cell-input { width: 124px; }
+.pnl-table .add-row select.cell-input { width: 84px; }
+.pnl-table .add-row .note-cell { width: 90px; }

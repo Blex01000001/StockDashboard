@@ -325,7 +325,7 @@
                         }
                         @if (_adding)
                         {
-                            <tr class="editing add-row">
+                            <tr class="editing add-row add-frame">
                                 <td><input type="date" class="dark-input cell-input" value="@NewDate" @onchange="e => NewDate = e.Value?.ToString() ?? string.Empty" /></td>
                                 <td>
                                     <select class="dark-input cell-input" @bind="NewSide">
@@ -342,7 +342,7 @@
                                 <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" placeholder="@(NewSide == "O" ? "每股成本" : NewSide == "R" ? "每股退款" : NewSide == "D" ? "填 0" : "成交價")" @bind="NewPrice" /></td>
                                 <td class="num">@if (NewSide is not ("O" or "R" or "D")) { <input type="number" class="dark-input cell-input" min="0" placeholder="@(AutoFee != null ? $"自動 {AutoFee.Value:N0}" : "自動")" @bind="NewFee" /> }</td>
                                 <td class="num">@if (NewSide is "S" or "MS") { <input type="number" class="dark-input cell-input" min="0" placeholder="@(AutoTax != null ? $"自動 {AutoTax.Value:N0}" : "自動")" @bind="NewTax" /> }</td>
-                                <td colspan="4" class="edit-hint">手續費、證交稅空白時自動計算</td>
+                                <td colspan="4"></td>
                                 <td><input type="text" class="dark-input cell-input note-cell" maxlength="100" placeholder="備註" @bind="NewNote" /></td>
                                 <td class="col-action">
                                     <button class="del-btn edit" @onclick="AddAsync" disabled="@IsBusy">新增</button>
@@ -352,7 +352,7 @@
                         }
                         else
                         {
-                            <tr class="add-trigger-row">
+                            <tr class="add-trigger-row add-frame">
                                 <td colspan="12"><button class="add-row-btn" @onclick="() => _adding = true" disabled="@IsBusy">＋ 新增一筆</button></td>
                             </tr>
                         }
