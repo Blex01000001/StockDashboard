@@ -67,7 +67,7 @@ export function renderAssets(p) {
     const dividends = [...p.dividends], realized = [...p.realized], unrealized = [...p.unrealized], interest = [...p.interest];
     const layered = !stackedByStock(p) && (p.mode === 'pnl' || p.mode === 'assets');   // 總資產／總損益用分層堆疊
     const stacked = stackedByStock(p);
-    const dca = p.dca ? { value: [...p.dca.value], invested: [...p.dca.invested], pnl: [...p.dca.pnl] } : null;
+    const dca = p.dca ? { value: [...p.dca.value], invested: [...p.dca.invested], pnl: [...p.dca.pnl], shares: p.dca.shares ? [...p.dca.shares] : null } : null;
     const FAINT = 'rgba(131, 146, 165, 0.55)', FAINTER = 'rgba(131, 146, 165, 0.35)';   // 對照組：淡色細線
     const series = [];
     if (stacked) {
@@ -128,6 +128,9 @@ export function renderAssets(p) {
             row2.push({ key: 'dn', text: p.dca.name, color: FAINT },
                 { key: 'dv', text: `資產 ${fmt(dca.value[i])}`, color: FAINT },
                 { key: 'di', text: `投入 ${fmt(dc)}`, color: FAINT },
+                // 股數用還原股價換算 (股利自動再投入，含再投入買到的股數)；均價 = 淨投入 ÷ 股數 (還原價基準)
+                ...(dca.shares ? [{ key: 'ds', text: `持有 ${dca.shares[i].toLocaleString(undefined, { maximumFractionDigits: 1 })} 股`, color: FAINT },
+                    { key: 'da', text: dca.shares[i] > 0 && dc > 0 ? `均價 ${(dc / dca.shares[i]).toFixed(2)}` : '均價 -', color: FAINT }] : []),
                 { key: 'dr', text: dpct == null ? '報酬 -' : `報酬 ${dpct > 0 ? '+' : ''}${dpct.toFixed(2)}%`, color: FAINT });
         }
         const row3 = stacked ? p.stacks.map((st, k) => ({ key: 'st' + k, text: `${st.name} ${fmt(st.data[i])}`, color: PALETTE[k % PALETTE.length] })) : [];

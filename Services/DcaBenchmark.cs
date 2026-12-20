@@ -4,10 +4,10 @@ namespace StockDashboard.Services
     /// 定期定額對照組的「每月 1 元」模擬結果 (各陣列與日期軸等長)。
     /// 期末資產與累積投入都和每月金額成正比 (手續費只用比例、不設最低 20 元)，所以改金額只要乘上倍數，不必重算。
     /// </summary>
-    public record DcaUnitResult(double[] Value, double[] Invested, int BuyCount);
+    public record DcaUnitResult(double[] Value, double[] Invested, int BuyCount, double[]? Shares = null);
 
     /// <summary>對照組的資產序列 (與日期軸等長)：總資產 = 持有市值；Invested = 淨投入本金 (累計買進 − 賣出實收，賣出就當作把錢領回來)</summary>
-    public record BenchmarkSeries(double[] Assets, double[] Invested);
+    public record BenchmarkSeries(double[] Assets, double[] Invested, double[]? Shares = null);
 
     /// <summary>一筆真實交易的現金流：Amount > 0 買進付出的錢 (含手續費)，Amount &lt; 0 賣出實收的錢 (已扣手續費與稅)</summary>
     public record CashFlow(string Date, double Amount);
@@ -45,6 +45,7 @@ namespace StockDashboard.Services
             var buyList = buyDates.ToList();
             var value = new double[dates.Count];
             var invested = new double[dates.Count];
+            var heldShares = new double[dates.Count];
             double shares = 0, close = 0;
             int bought = 0, qi = 0;
             for (int i = 0; i < dates.Count; i++)
@@ -54,8 +55,9 @@ namespace StockDashboard.Services
                 while (qi < prices.Count && string.CompareOrdinal(prices[qi].Date, dates[i]) <= 0) close = prices[qi++].Close;
                 value[i] = shares * close;
                 invested[i] = bought;
+                heldShares[i] = shares;
             }
-            return new DcaUnitResult(value, invested, bought);
+            return new DcaUnitResult(value, invested, bought, heldShares);
         }
 
         /// <summary>
@@ -73,6 +75,7 @@ namespace StockDashboard.Services
             double feeRate = 0.001425 * feeFactor, sellRate = feeRate + 0.001;
             var assets = new double[dates.Count];
             var invested = new double[dates.Count];
+            var heldShares = new double[dates.Count];
             double shares = 0, spent = 0, close = 0;
             int ei = 0, pi = 0, qi = 0;
             for (int i = 0; i < dates.Count; i++)
@@ -99,8 +102,9 @@ namespace StockDashboard.Services
                 while (qi < prices.Count && string.CompareOrdinal(prices[qi].Date, dates[i]) <= 0) close = prices[qi++].Close;
                 assets[i] = shares * close;
                 invested[i] = spent;
+                heldShares[i] = shares;
             }
-            return new BenchmarkSeries(assets, invested);
+            return new BenchmarkSeries(assets, invested, heldShares);
         }
 
         /// <summary>
