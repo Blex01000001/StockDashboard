@@ -3,7 +3,7 @@ using StockDashboard.Models.Entities;
 namespace StockDashboard.Services
 {
     /// <summary>一筆交易算完後的結果 (平均成本法)</summary>
-    public record HoldingTradeRow(HoldingTradeEntity Trade, long SharesAfter, double AvgCostAfter, double? Realized, string? Warning);
+    public record HoldingTradeRow(HoldingTradeEntity Trade, long SharesAfter, double AvgCostAfter, double? Realized, string? Warning, double Interest = 0);
 
     /// <summary>一次除權息：除息日前一天收盤的持股 × 每股股利</summary>
     public record HoldingDividendRow(string ExDate, long SharesHeld, double CashPerShare, double StockPerShare,
@@ -183,6 +183,7 @@ namespace StockDashboard.Services
                 var t = ev.Trade!;
                 string? warning = null;
                 double? rowRealized = null;
+                double rowInterest = 0;
                 if (t.Side == "S")
                 {
                     long sell = t.Shares;
@@ -203,7 +204,7 @@ namespace StockDashboard.Services
                     if (shares == 0) cost = 0;
                     // 融資賣出：先還借款與利息，剩下的才是拿回口袋的錢 (可能為負：賣得不夠還，要自己補)
                     double repaid = 0;
-                    if (t.Margin) { var (rp, ri) = Repay(sell); repaid = rp + ri; }
+                    if (t.Margin) { var (rp, ri) = Repay(sell); repaid = rp + ri; rowInterest = ri; }
                     double cash = net - repaid;
                     flows.Add((t.TradeDate, cash));
                     proceeds += cash;
@@ -211,6 +212,7 @@ namespace StockDashboard.Services
                     // 全部賣光就視為還清融資 (用現股賣掉融資買進的股票時，券商會要求現償)
                     if (shares == 0 && loan > 0)
                     {
+                        rowInterest += accrued;
                         double rest = loan + accrued;
                         flows.Add((t.TradeDate, -rest)); proceeds -= rest;
                         result.CashFlows.Add(new CashFlow(t.TradeDate, rest));
@@ -254,7 +256,7 @@ namespace StockDashboard.Services
                     flows.Add((t.TradeDate, -(amount - borrowed)));
                     result.CashFlows.Add(new CashFlow(t.TradeDate, amount - borrowed));
                 }
-                result.Trades.Add(new HoldingTradeRow(t, shares, shares > 0 ? Math.Round(cost / shares, 4) : 0, rowRealized, warning));
+                result.Trades.Add(new HoldingTradeRow(t, shares, shares > 0 ? Math.Round(cost / shares, 4) : 0, rowRealized, warning, Math.Round(rowInterest, 2)));
             }
             FlushPricesBefore("9999-99-99");
 

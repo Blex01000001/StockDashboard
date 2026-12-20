@@ -318,7 +318,7 @@
                 <div class="card-scroll">
                 <table class="pnl-table detail-table">
                     <thead>
-                        <tr><th>日期</th><th>動作</th><th class="num">股數 (股)</th><th class="num">成交價 (元)</th><th class="num">手續費</th><th class="num">證交稅</th><th class="num">交易後持股</th><th class="num">平均成本</th><th class="num">已實現損益</th><th>備註</th><th class="col-action">操作</th></tr>
+                        <tr><th>日期</th><th>動作</th><th class="num">股數 (股)</th><th class="num">成交價 (元)</th><th class="num">手續費</th><th class="num">證交稅</th><th class="num">交易後持股</th><th class="num">平均成本</th><th class="num">已實現損益</th><th class="num">融資利息</th><th>備註</th><th class="col-action">操作</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var r in Result.Trades)
@@ -343,7 +343,7 @@
                                 <td class="num"><input type="number" class="dark-input cell-input" step="0.01" min="0" @bind="EditPrice" /></td>
                                 <td class="num">@if (EditSide is not ("O" or "R" or "D")) { <input type="number" class="dark-input cell-input" min="0" @bind="EditFee" /> }</td>
                                 <td class="num">@if (EditSide is "S" or "MS") { <input type="number" class="dark-input cell-input" min="0" @bind="EditTax" /> }</td>
-                                <td colspan="3" class="edit-hint">修改後會重算持股與損益</td>
+                                <td colspan="4" class="edit-hint">修改後會重算持股與損益</td>
                                 <td><input type="text" class="dark-input cell-input note-cell" maxlength="100" @bind="EditNote" /></td>
                                 <td class="col-action">
                                     <button class="del-btn" @onclick="() => SaveEditAsync(t)" disabled="@IsBusy">儲存</button>
@@ -359,10 +359,11 @@
                                 <td class="num">@t.Shares.ToString("N0")</td>
                                 <td class="num">@t.Price.ToString("N2")</td>
                                 <td class="num">$@t.Fee.ToString("N0")</td>
-                                <td class="num">$@t.Tax.ToString("N0")</td>
+                                <td class="num">@(t.Tax > 0 ? "$" + t.Tax.ToString("N0") : "–")</td>
                                 <td class="num">@r.SharesAfter.ToString("N0")</td>
                                 <td class="num">@(r.SharesAfter > 0 ? r.AvgCostAfter.ToString("N2") : "—")</td>
                                 <td class="num @PnlClass(r.Realized ?? 0)">@(r.Realized != null ? Money(r.Realized.Value) : "–")</td>
+                                <td class="num" title="賣出時還掉的融資利息 (已從總損益扣除，不含在已實現損益內)">@(r.Interest > 0 ? "$" + r.Interest.ToString("N0") : "–")</td>
                                 <td>@t.Note @(r.Warning != null ? "⚠️" : "")</td>
                                 <td class="col-action">
                                     <button class="del-btn edit" @onclick="() => StartEdit(t)" disabled="@IsBusy">修改</button>
