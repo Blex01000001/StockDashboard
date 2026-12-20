@@ -15,7 +15,8 @@ namespace StockDashboard.Services
         Task<List<HoldingOverviewRow>> GetOverviewAsync();
 
         /// <summary>所有交易過的股票，逐日重建的資產變化 (市值、累積投入、回收現金、股利)</summary>
-        Task<HoldingAssetHistory> GetAssetHistoryAsync();
+        /// <param name="benchmarkId">對照組用的 ETF 代號 (預設 0050；可選 006208)</param>
+        Task<HoldingAssetHistory> GetAssetHistoryAsync(string benchmarkId = "0050");
 
         /// <summary>
         /// 防呆：新增／刪除交易後，持股會不會出現「賣出超過當時持股」(含只賣沒買、減到負數)。
@@ -38,6 +39,9 @@ namespace StockDashboard.Services
 
         /// <summary>對照組用的 ETF</summary>
         public const string BenchmarkStockId = "0050";
+
+        /// <summary>對照組可選的 ETF (0050 元大台灣50、006208 富邦台50)</summary>
+        public static readonly string[] BenchmarkChoices = { "0050", "006208" };
 
         public HoldingPnlService(IHoldingTradeRepository trades, IStockDividendRepository dividends,
             IStockPriceRepository prices, ILatestCloseRepository latest, IStockCorporateActionRepository? actions = null)
@@ -100,8 +104,9 @@ namespace StockDashboard.Services
             return after.Count > before.Count ? after.Except(before).ToList() : new List<string>();
         }
 
-        public async Task<HoldingAssetHistory> GetAssetHistoryAsync()
+        public async Task<HoldingAssetHistory> GetAssetHistoryAsync(string benchmarkId = BenchmarkStockId)
         {
+            if (!BenchmarkChoices.Contains(benchmarkId)) benchmarkId = BenchmarkStockId;
             double factor = await _trades.GetFeeDiscountAsync();
             var all = HoldingPnl.ApplyFeeDiscount(await _trades.GetAllAsync(), factor).GroupBy(t => t.StockId).ToList();
             double marginRate = await _trades.GetMarginRateAsync(), marginRatio = await _trades.GetMarginRatioAsync();
@@ -122,13 +127,13 @@ namespace StockDashboard.Services
             var history = HoldingPnl.AlignAssets(perStock);
             if (history.Dates.Count == 0 || _actions == null) return history;
 
-            // 0050 定期定額對照組：用還原股價 (含 2025 年一拆四)，從第一筆交易日開始
+            // 對照組 (0050／006208) ：用還原股價 (0050 含 2025 年一拆四)，從第一筆交易日開始
             string start = all.SelectMany(g => g.Select(t => t.TradeDate)).Min(StringComparer.Ordinal)!;
-            var etfRows = (await _prices.GetHistoricalPricesAsync(BenchmarkStockId, start, "9999-12-31")).ToList();
+            var etfRows = (await _prices.GetHistoricalPricesAsync(benchmarkId, start, "9999-12-31")).ToList();
             if (etfRows.Count == 0) return history;
             // 還原係數要看完整歷史的除權息，但只套用到起始日之後的價格列
-            var adjusted = PriceAdjuster.Apply(etfRows, await _actions.GetByStockIdAsync(BenchmarkStockId));
-                        var adjPrices = DcaBenchmark.FixUnadjustedSplits(adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)));
+            var adjusted = PriceAdjuster.Apply(etfRows, await _actions.GetByStockIdAsync(benchmarkId));
+            var adjPrices = DcaBenchmark.FixUnadjustedSplits(adjusted.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)));
             // 真實現金流：買進／期初庫存付出的錢、賣出／減資實收的錢 (配股沒有現金流；融資只算自備款與還款後的錢)
             var flows = cashFlows;
             var unit = DcaBenchmark.SimulateUnit(adjPrices, start, history.Dates, factor);

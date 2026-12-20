@@ -109,4 +109,15 @@ public class DcaBenchmarkTests
         var r = DcaBenchmark.SimulateMirror(prices, flows, dates, 1.0)!;
         Assert.Equal(10000, r.Invested[^1]);   // 賣出的錢再買進，不算新投入
     }
+
+    [Fact]
+    public void 原始價分割_先經PriceAdjuster再FixUnadjustedSplits_只還原一次()
+    {
+        // 價格 100 → 分割日掉到 25 (一拆四，資料源沒有分割事件)
+        var raw = Daily("2025-06-02", "2025-06-13", d => string.CompareOrdinal(d, "2025-06-09") < 0 ? 100 : 25)
+            .Select(p => new StockDashboard.Models.Entities.StockDailyPriceEntity { StockId = "0050", TradeDate = p.Item1, ClosePrice = p.Item2 }).ToList();
+        var adjusted = PriceAdjuster.Apply(raw, Array.Empty<StockDashboard.Models.Entities.StockCorporateActionEntity>());
+        var fixedPrices = DcaBenchmark.FixUnadjustedSplits(adjusted.Select(r => (r.TradeDate, r.ClosePrice!.Value)));
+        Assert.All(fixedPrices, p => Assert.Equal(25, p.Close));   // 不是 6.25 (重複還原)
+    }
 }
