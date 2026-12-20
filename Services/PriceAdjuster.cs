@@ -16,7 +16,7 @@ namespace StockDashboard.Services
             IEnumerable<StockDailyPriceEntity> prices,
             IEnumerable<StockCorporateActionEntity> actions)
         {
-            var factors = BuildFactors(actions);
+            var factors = BuildFactors(WithSplits(actions, prices.Select(p => (p.TradeDate, p.ClosePrice))));
 
             var result = new List<StockDailyPriceEntity>();
             foreach (var price in prices)
@@ -32,7 +32,7 @@ namespace StockDashboard.Services
             IEnumerable<StockDataPoint> candles,
             IEnumerable<StockCorporateActionEntity> actions)
         {
-            var factors = BuildFactors(actions);
+            var factors = BuildFactors(WithSplits(actions, candles.Select(c => (c.Date, (double?)c.Close))));
             return candles.Select(c =>
             {
                 double factor = FactorFor(factors, c.Date);
@@ -46,6 +46,32 @@ namespace StockDashboard.Services
                     Close = factor == 1.0 ? c.Close : Math.Round(c.Close * factor, 2),
                 };
             }).ToList();
+        }
+
+        /// <summary>
+        /// 補上資料源漏掉的股票分割 (如 0050 在 2025 年一拆四；除權息結果表沒有分割)：
+        /// 台股漲跌幅限制 10%，原始收盤價相鄰兩日跌到 0.6 倍以下又接近 1/n，只可能是分割。
+        /// 該區間內若已有事件本身就吸收了這個缺口 (係數 <= 0.6)，就不重複處理。
+        /// </summary>
+        private static List<StockCorporateActionEntity> WithSplits(
+            IEnumerable<StockCorporateActionEntity> actions, IEnumerable<(string Date, double? Close)> closes)
+        {
+            var list = actions.ToList();
+            var bars = closes.Where(c => c.Close is > 0).OrderBy(c => c.Date, StringComparer.Ordinal).ToList();
+            for (int i = 1; i < bars.Count; i++)
+            {
+                double ratio = bars[i].Close!.Value / bars[i - 1].Close!.Value;
+                if (ratio > 0.6) continue;
+                double n = Math.Round(1 / ratio);
+                if (n < 2 || Math.Abs(ratio * n - 1) >= 0.1) continue;
+                string prev = bars[i - 1].Date, date = bars[i].Date;
+                bool covered = list.Any(a => a.PreClose > 0 && a.RefPrice > 0
+                    && string.CompareOrdinal(a.ExDate, prev) > 0 && string.CompareOrdinal(a.ExDate, date) <= 0
+                    && a.RefPrice / a.PreClose <= 0.6);
+                if (!covered)
+                    list.Add(new StockCorporateActionEntity { ExDate = date, PreClose = n, RefPrice = 1 });
+            }
+            return list;
         }
 
         // 由新到舊排好有效事件 (前收盤或參考價 <= 0 視為壞資料略過)，累乘係數
