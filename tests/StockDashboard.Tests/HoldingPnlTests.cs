@@ -289,6 +289,24 @@ public class HoldingPnlTests
     }
 
     [Fact]
+    public void 用口袋現金分批買進_股價上漲時總資產要跟著上升()
+    {
+        // A 在 1/2 賣掉拿回 1,000,000 現金；B 在 1/3 與 2/1 各用 300,000 買進，之後 B 股價上漲
+        HoldingTradeEntity X(string id, string date, string side, long shares, double price) =>
+            new() { StockId = id, TradeDate = date, Side = side, Shares = shares, Price = price, Seq = 1 };
+        var a = HoldingPnl.Calculate(new[] { X("A", "2023-12-01", "B", 10000, 100), X("A", "2024-01-02", "S", 10000, 100) }, Array.Empty<StockDividendEntity>(),
+            Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2023-12-01", 100), ("2024-01-02", 100), ("2024-01-03", 100), ("2024-02-01", 100), ("2024-03-01", 100), ("2024-04-01", 100)));
+        var b = HoldingPnl.Calculate(new[] { X("B", "2024-01-03", "B", 3000, 100), X("B", "2024-02-01", "B", 3000, 100) }, Array.Empty<StockDividendEntity>(),
+            Array.Empty<HoldingDividendOverrideEntity>(), Prices(("2024-01-03", 100), ("2024-02-01", 100), ("2024-03-01", 110), ("2024-04-01", 120)));
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a.Assets, ["B"] = b.Assets });
+        double At(string d) => h.Total.TotalAssets(h.Dates.IndexOf(d));
+        Assert.Equal(1_000_000, At("2024-02-01"), 2);          // 買進當天：總資產不變
+        Assert.Equal(1_000_000 + 6000 * 10, At("2024-03-01"), 2);   // 6,000 股漲 10 元
+        Assert.Equal(1_000_000 + 6000 * 20, At("2024-04-01"), 2);
+        Assert.Equal(1_000_000, h.Total.Invested[h.Dates.IndexOf("2024-04-01")], 2);   // 淨投入本金不變
+    }
+
+    [Fact]
     public void 融資賣出_代號稅與現股相同()
     {
         Assert.Equal(("2330", 3000d), ("2330", HoldingPnl.DefaultCosts("2330", "S", 1000, 1000).Tax));
