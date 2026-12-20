@@ -13,6 +13,10 @@ namespace StockDashboard.Services
         public double Cash => OverrideCash ?? AutoCash;
     }
 
+    /// <summary>股票分割：Date 起股數 × Multiple、每股成本 ÷ Multiple (總成本不變)；Recorded = 券商已用配股交易記錄了新增股數，沒有重複調整</summary>
+    public record StockSplit(string Date, int Multiple);
+    public record HoldingSplitRow(string Date, int Multiple, long SharesBefore, long SharesAfter, bool Recorded);
+
     public record HoldingCurvePoint(string Date, double Pnl);
 
     /// <summary>某一天的資產快照 (單檔)：收盤市值、累積買進投入、累積賣出／減資回收現金、累積現金股利；
@@ -54,6 +58,7 @@ namespace StockDashboard.Services
         public List<HoldingDividendRow> Dividends { get; init; } = new();
         public List<HoldingCurvePoint> Curve { get; init; } = new();
         public List<HoldingAssetPoint> Assets { get; init; } = new();
+        public List<HoldingSplitRow> Splits { get; init; } = new();
         /// <summary>每筆交易的真實現金流 (正 = 付出、負 = 拿回；融資買進只算自備款，融資賣出已扣還款與利息；配股為 0)，給 0050 對照組用</summary>
         public List<CashFlow> CashFlows { get; init; } = new();
         public List<string> Warnings { get; init; } = new();
@@ -66,11 +71,31 @@ namespace StockDashboard.Services
     /// </summary>
     public static class HoldingPnl
     {
-        // 同一天的處理順序：期初庫存 → 除權息 (用前一天收盤的持股) → 買賣
-        private enum Kind { Opening = 0, Dividend = 1, Trade = 2 }
+        // 同一天的處理順序：期初庫存 → 除權息 (用前一天收盤的持股) → 分割 → 買賣
+        private enum Kind { Opening = 0, Dividend = 1, Split = 2, Trade = 3 }
 
-        private record Ev(string Date, Kind Kind, int Seq, long Id, HoldingTradeEntity? Trade, DividendDay? Div);
+        private record Ev(string Date, Kind Kind, int Seq, long Id, HoldingTradeEntity? Trade, DividendDay? Div, StockSplit? Split = null);
         private record DividendDay(string ExDate, double Cash, double Stock, string Periods);
+
+        /// <summary>
+        /// 由原始 (未還原) 收盤價找出股票分割 (如 0050 一拆四、006208 2027 年分割)：
+        /// 台股漲跌幅限制 10%，相鄰兩個交易日收盤跌到 0.6 倍以下且接近 1/n，只可能是分割。
+        /// 只偵測「股數變多」的分割；合併 (反向分割) 不處理。
+        /// </summary>
+        public static List<StockSplit> DetectSplits(IEnumerable<(string Date, double Close)> prices)
+        {
+            var bars = prices.Where(p => p.Close > 0).OrderBy(p => p.Date, StringComparer.Ordinal).ToList();
+            var list = new List<StockSplit>();
+            for (int i = 1; i < bars.Count; i++)
+            {
+                double ratio = bars[i].Close / bars[i - 1].Close;
+                if (ratio > 0.6) continue;
+                int n = (int)Math.Round(1 / ratio);
+                if (n < 2 || Math.Abs(ratio * n - 1) >= 0.1) continue;
+                list.Add(new StockSplit(bars[i].Date, n));
+            }
+            return list;
+        }
 
         public static HoldingResult Calculate(
             IEnumerable<HoldingTradeEntity> trades,
@@ -78,7 +103,8 @@ namespace StockDashboard.Services
             IEnumerable<HoldingDividendOverrideEntity> overrides,
             IEnumerable<(string Date, double Close)> prices,
             double marginRate = 0.045,
-            double marginRatio = 0.6)
+            double marginRatio = 0.6,
+            IEnumerable<StockSplit>? splits = null)
         {
             var tradeList = trades.ToList();
             var result = new HoldingResult();
@@ -114,6 +140,12 @@ namespace StockDashboard.Services
                 if (string.CompareOrdinal(date, firstDate) < 0) continue;
                 if (lastDate != null && string.CompareOrdinal(date, lastDate) > 0) continue;
                 events.Add(new Ev(date, Kind.Dividend, 0, 0, null, new DividendDay(date, d.Cash, d.Stock, string.Join("、", d.Periods))));
+            }
+            foreach (var sp in splits ?? Array.Empty<StockSplit>())
+            {
+                if (string.CompareOrdinal(sp.Date, firstDate) <= 0) continue;
+                if (lastDate != null && string.CompareOrdinal(sp.Date, lastDate) > 0) continue;
+                events.Add(new Ev(sp.Date, Kind.Split, 0, 0, null, null, sp));
             }
             events = events.OrderBy(e => e.Date, StringComparer.Ordinal).ThenBy(e => e.Kind).ThenBy(e => e.Seq).ThenBy(e => e.Id).ToList();
 
@@ -167,6 +199,26 @@ namespace StockDashboard.Services
             {
                 FlushPricesBefore(ev.Date);
                 AccrueTo(ev.Date);
+                if (ev.Split is { } sp)
+                {
+                    if (shares <= 0) continue;
+                    // 券商若已用配股交易記錄了新增的股數 (約 (n-1) × 持股)，就不再自動調整，避免重複
+                    var splitDay = DateTime.ParseExact(sp.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                    long expected = shares * (sp.Multiple - 1);
+                    bool recorded = tradeList.Any(t => t.Side == "D" && Math.Abs(t.Shares - expected) <= sp.Multiple
+                        && DateTime.ParseExact(t.TradeDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) is var td
+                        && td >= splitDay.AddDays(-3) && td <= splitDay.AddDays(10));
+                    long before = shares;
+                    if (!recorded)
+                    {
+                        // 股數 × n、每股成本 ÷ n：總成本不變、不產生損益與現金流
+                        for (int i = 0; i < lots.Count; i++) lots[i] = (lots[i].Shares * sp.Multiple, lots[i].Cost);
+                        shares *= sp.Multiple;
+                        marginShares *= sp.Multiple;
+                    }
+                    result.Splits.Add(new HoldingSplitRow(sp.Date, sp.Multiple, before, shares, recorded));
+                    continue;
+                }
                 if (ev.Div is { } dv)
                 {
                     if (shares <= 0) continue;
@@ -286,7 +338,7 @@ namespace StockDashboard.Services
             {
                 Summary = new HoldingSummary(shares, shares > 0 ? cost / shares : 0, cost, lastClose, lastDate,
                     marketValue, realized, unrealized, dividends, invested, xirr, Math.Round(interestTotal, 2), Math.Round(loan + accrued, 2)),
-                Trades = result.Trades, Dividends = result.Dividends, Curve = result.Curve, Assets = result.Assets, CashFlows = result.CashFlows, Warnings = result.Warnings
+                Trades = result.Trades, Dividends = result.Dividends, Splits = result.Splits, Curve = result.Curve, Assets = result.Assets, CashFlows = result.CashFlows, Warnings = result.Warnings
             };
         }
 

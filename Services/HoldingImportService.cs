@@ -288,13 +288,14 @@ namespace StockDashboard.Services
                 var added = ordered.Select(r => ToTrade(r, factor)).Where(t => t != null).Select(t => t!).ToList();
                 string firstDate = existing.Select(t => t.TradeDate).Concat(added.Select(t => t.TradeDate)).Min(StringComparer.Ordinal)!;
                 var policies = await _dividends.GetByStockIdAsync(g.Key);
+                var splits = await _pnl.GetSplitsAsync(g.Key, firstDate);
                 long opening = 0;
                 string? firstShort = null;
                 for (int i = 0; i < 6; i++)   // 補上缺的股數再算一次，直到不再賣超 (連續幾次賣超會逐次累加)
                 {
                     var all = existing.Concat(added).ToList();
                     if (opening > 0) all.Add(new HoldingTradeEntity { StockId = g.Key, TradeDate = DateTime.ParseExact(firstDate, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd"), Side = "O", Shares = opening, Price = 1 });
-                    var res = HoldingPnl.Calculate(all, policies, Array.Empty<HoldingDividendOverrideEntity>(), noPrice);
+                    var res = HoldingPnl.Calculate(all, policies, Array.Empty<HoldingDividendOverrideEntity>(), noPrice, splits: splits);
                     var bad = res.Trades.FirstOrDefault(t => t.Warning != null && t.Trade.Side is "S" or "R");
                     if (bad == null) break;
                     firstShort ??= bad.Trade.TradeDate;

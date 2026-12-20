@@ -295,6 +295,49 @@ public class HoldingPnlTests
         Assert.True(BrokerCsvParser.IsMargin("融資賣出"));
         Assert.False(BrokerCsvParser.IsMargin("現股賣出"));
     }
+
+    private static readonly (string, double)[] SplitPrices =
+        { ("2027-01-29", 120), ("2027-02-01", 30.2), ("2027-02-02", 31) };
+
+    [Fact]
+    public void 分割偵測_收盤價掉到約四分之一才算_一般跌停不算()
+    {
+        var splits = HoldingPnl.DetectSplits(SplitPrices);
+        var sp = Assert.Single(splits);
+        Assert.Equal(("2027-02-01", 4), (sp.Date, sp.Multiple));
+        Assert.Empty(HoldingPnl.DetectSplits(new[] { ("2027-01-29", 120.0), ("2027-02-01", 108.0) }));
+        Assert.Empty(HoldingPnl.DetectSplits(new[] { ("2027-01-29", 120.0), ("2027-02-01", 70.0) }));   // 0.58 倍但不接近 1/n
+    }
+
+    [Fact]
+    public void 分割_股數乘n_總成本不變_市值與總損益連續_賣出用新股數()
+    {
+        var trades = new[] { T("2026-06-01", "B", 1000, 100), T("2027-02-10", "S", 2000, 31) };
+        var r = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(),
+            SplitPrices.Prepend(("2026-06-01", 100)), splits: HoldingPnl.DetectSplits(SplitPrices));
+        var row = Assert.Single(r.Splits);
+        Assert.Equal((1000L, 4000L, false), (row.SharesBefore, row.SharesAfter, row.Recorded));
+        Assert.Empty(r.Warnings);
+        // 賣 2000 股＝成本一半 50000，收入 62000 → 已實現 12000；剩 2000 股
+        Assert.Equal(12000, r.Summary.Realized, 2);
+        Assert.Equal(2000, r.Summary.Shares);
+        Assert.Equal(50000, r.Summary.TotalCost, 2);
+        // 分割日市值連續 (4000 × 30.2 = 120800 ≈ 分割前 1000 × 120)
+        var day = r.Assets.Single(a => a.Date == "2027-02-01");
+        Assert.Equal(120800, day.MarketValue, 2);
+        Assert.Equal(100000, day.Invested, 2);
+    }
+
+    [Fact]
+    public void 分割_券商已用配股記錄新增股數_不重複調整()
+    {
+        var trades = new[] { T("2026-06-01", "B", 1000, 100), T("2027-02-03", "D", 3000, 0) };
+        var r = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(),
+            SplitPrices.Prepend(("2026-06-01", 100)), splits: HoldingPnl.DetectSplits(SplitPrices));
+        Assert.True(Assert.Single(r.Splits).Recorded);
+        Assert.Equal(4000, r.Summary.Shares);
+        Assert.Equal(100000, r.Summary.TotalCost, 2);
+    }
 }
 
 public class HoldingTradeRepositoryTests

@@ -22,6 +22,9 @@ namespace StockDashboard.Services
         /// 回傳「比目前多出來」的警告 (空清單 = 可以儲存)；原本就有的問題不擋，才能靠補記漏掉的買進來修正。
         /// </summary>
         Task<List<string>> CheckChangeAsync(string stockId, HoldingTradeEntity? add, long? deleteId);
+
+        /// <summary>從 fromDate 起該股票原始收盤價裡偵測到的股票分割 (股數要跟著調整)</summary>
+        Task<List<StockSplit>> GetSplitsAsync(string stockId, string fromDate);
     }
 
     /// <summary>把交易、股利政策、股價載入後交給 <see cref="HoldingPnl"/> 計算。</summary>
@@ -55,11 +58,25 @@ namespace StockDashboard.Services
             var rows = await _prices.GetHistoricalPricesAsync(stockId, trades.Select(t => t.TradeDate).Min(StringComparer.Ordinal)!, "9999-12-31");
             // 損益用原始 (未還原) 收盤價：交易價格是當時實際成交價，股利另外計入
             var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
-            return HoldingPnl.Calculate(trades, policies, overrides, prices, await _trades.GetMarginRateAsync(), await _trades.GetMarginRatioAsync());
+            var priceList = prices.ToList();
+            return HoldingPnl.Calculate(trades, policies, overrides, priceList, await _trades.GetMarginRateAsync(), await _trades.GetMarginRatioAsync(), HoldingPnl.DetectSplits(priceList));
         }
 
         // 檢查持股用：給一筆假股價，避免「查無股價」警告混進結果
         private static readonly (string, double)[] NoPrice = { ("9999-12-31", 1) };
+
+        // 從第一筆交易日起的原始收盤價找出分割 (股數要跟著調整)
+        private async Task<List<StockSplit>> LoadSplitsAsync(string stockId, IEnumerable<string> tradeDates)
+        {
+            var dates = tradeDates.ToList();
+            return dates.Count == 0 ? new() : await GetSplitsAsync(stockId, dates.Min(StringComparer.Ordinal)!);
+        }
+
+        public async Task<List<StockSplit>> GetSplitsAsync(string stockId, string fromDate)
+        {
+            var rows = await _prices.GetHistoricalPricesAsync(stockId, fromDate, "9999-12-31");
+            return HoldingPnl.DetectSplits(rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value)));
+        }
 
         public async Task<List<string>> CheckChangeAsync(string stockId, HoldingTradeEntity? add, long? deleteId)
         {
@@ -76,9 +93,10 @@ namespace StockDashboard.Services
                 });
             }
             var policies = await _dividends.GetByStockIdAsync(stockId);
+            var splits = await LoadSplitsAsync(stockId, current.Concat(next).Select(t => t.TradeDate));
             // 不帶股價：只檢查持股數 (配股會增加股數，所以股利政策要帶)
-            var before = HoldingPnl.Calculate(current, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice).Warnings;
-            var after = HoldingPnl.Calculate(next, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice).Warnings;
+            var before = HoldingPnl.Calculate(current, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice, splits: splits).Warnings;
+            var after = HoldingPnl.Calculate(next, policies, Array.Empty<HoldingDividendOverrideEntity>(), NoPrice, splits: splits).Warnings;
             return after.Count > before.Count ? after.Except(before).ToList() : new List<string>();
         }
 
@@ -96,7 +114,8 @@ namespace StockDashboard.Services
                 var overrides = await _trades.GetOverridesAsync(g.Key);
                 var rows = await _prices.GetHistoricalPricesAsync(g.Key, trades.Select(t => t.TradeDate).Min(StringComparer.Ordinal)!, "9999-12-31");
                 var prices = rows.Where(r => r.ClosePrice is > 0).Select(r => (r.TradeDate, r.ClosePrice!.Value));
-                var res = HoldingPnl.Calculate(trades, policies, overrides, prices, marginRate, marginRatio);
+                var priceList = prices.ToList();
+                var res = HoldingPnl.Calculate(trades, policies, overrides, priceList, marginRate, marginRatio, HoldingPnl.DetectSplits(priceList));
                 perStock[g.Key] = res.Assets;
                 cashFlows.AddRange(res.CashFlows);
             }
@@ -130,7 +149,9 @@ namespace StockDashboard.Services
                 var policies = await _dividends.GetByStockIdAsync(g.Key);
                 var overrides = await _trades.GetOverridesAsync(g.Key);
                 var prices = closes.TryGetValue(g.Key, out var c) ? new[] { (c.Date, c.Close) } : Array.Empty<(string, double)>();
-                var r = HoldingPnl.Calculate(g, policies, overrides, prices, marginRate, marginRatio);
+                // 總覽只取最新收盤，分割要看完整價格歷史才找得到
+                var splits = await LoadSplitsAsync(g.Key, g.Select(t => t.TradeDate));
+                var r = HoldingPnl.Calculate(g, policies, overrides, prices, marginRate, marginRatio, splits);
                 list.Add(new HoldingOverviewRow(g.Key, r.Summary, r.Warnings.Count > 0));
             }
             // 持有中的在前 (依代號)，已全部賣出的在後
