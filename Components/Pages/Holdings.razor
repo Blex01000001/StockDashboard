@@ -359,7 +359,7 @@
                                 <td class="num">@t.Shares.ToString("N0")</td>
                                 <td class="num">@t.Price.ToString("N2")</td>
                                 <td class="num">$@t.Fee.ToString("N0")</td>
-                                <td class="num">$@t.Tax.ToString("N0")</td>
+                                <td class="num">@(t.Tax > 0 ? "$" + t.Tax.ToString("N0") : "–")</td>
                                 <td class="num">@r.SharesAfter.ToString("N0")</td>
                                 <td class="num">@(r.SharesAfter > 0 ? r.AvgCostAfter.ToString("N2") : "—")</td>
                                 <td class="num @PnlClass(r.Realized ?? 0)">@(r.Realized != null ? Money(r.Realized.Value) : "–")</td>
