@@ -92,7 +92,7 @@
                     else if (BenchMode == "mirror" && AssetHistory.Mirror is { } mr)
                     {
                         <span class="dca-note">
-                            你每次買進的錢同日買 0050、每次賣出同日賣等值 0050（持股不夠就賣光）：淨投入本金 @mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
+                            你每次買進的錢同日買 0050、每次賣出同日賣等值 0050（持股不夠就賣光）：淨投入本金（買進 − 賣出）@mr.Invested[last].ToString("N0") 元，期末總資產 @mr.Assets[last].ToString("N0") 元；
                             你實際淨投入本金 @AssetHistory.Total.Invested[last].ToString("N0") 元，總資產 @AssetHistory.Total.TotalAssets(last).ToString("N0") 元（含你領的股利）
                         </span>
                     }
@@ -196,7 +196,15 @@
             <div class="card-head with-action">
                 <div>
                     <h3 class="card-title">單檔損益剖析</h3>
-                    @if (!string.IsNullOrEmpty(StockId)) { <span class="card-sub">@StockId @StockName</span> }
+                    @if (Result is { Splits.Count: > 0 })
+    {
+        @foreach (var sp in Result.Splits)
+        {
+            <div class="alert-box">ℹ️ @sp.Date 股票分割 1 拆 @sp.Multiple：@(sp.Recorded ? "券商已用配股記錄新增股數，沒有重複調整" : $"持股 {sp.SharesBefore:N0} 股 → {sp.SharesAfter:N0} 股，每股成本 ÷ {sp.Multiple}，總成本不變")</div>
+        }
+    }
+
+    @if (!string.IsNullOrEmpty(StockId)) { <span class="card-sub">@StockId @StockName</span> }
                 </div>
                 <div class="query-bar">
                     <svg class="query-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>

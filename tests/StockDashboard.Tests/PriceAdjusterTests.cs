@@ -44,6 +44,28 @@ public class PriceAdjusterTests
     }
 
     [Fact]
+    public void 資料源漏掉的一拆四_由價格缺口偵測並還原_之後的事件照常累乘()
+    {
+        // 180 → 45 是 0.25 倍 (一拆四)；之前所有價格 ÷4；再加一筆 0.98 的除息只影響更早的價格
+        var prices = new[] { Bar("2025-06-10", 200), Bar("2025-06-17", 180), Bar("2025-06-18", 45), Bar("2025-06-19", 46) };
+        var result = PriceAdjuster.Apply(prices, Array.Empty<StockCorporateActionEntity>());
+        Assert.Equal(new[] { 50.0, 45.0, 45.0, 46.0 }, result.Select(r => r.ClosePrice!.Value).ToArray());
+
+        var withDiv = PriceAdjuster.Apply(prices, new[] { Action("2025-06-17", 200, 196) });
+        Assert.Equal(49.0, withDiv[0].ClosePrice);   // 200 × 0.98 ÷ 4
+    }
+
+    [Fact]
+    public void 事件本身已含分割_不重複處理_一般跌幅也不誤判()
+    {
+        var prices = new[] { Bar("2025-06-17", 180), Bar("2025-06-18", 45) };
+        var result = PriceAdjuster.Apply(prices, new[] { Action("2025-06-18", 180, 45) });
+        Assert.Equal(45.0, result[0].ClosePrice);
+        var normal = PriceAdjuster.Apply(new[] { Bar("2025-06-17", 100), Bar("2025-06-18", 90) }, Array.Empty<StockCorporateActionEntity>());
+        Assert.Equal(100.0, normal[0].ClosePrice);
+    }
+
+    [Fact]
     public void 沒有事件_或壞資料_價格原樣且不改輸入物件()
     {
         var prices = new[] { Bar("2026-01-02", 100) };

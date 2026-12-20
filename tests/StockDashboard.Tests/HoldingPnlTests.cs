@@ -192,21 +192,29 @@ public class HoldingPnlTests
         var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a, ["B"] = b });
         int i = h.Dates.Count - 1;
         Assert.Equal(1000000, h.Total.Invested[i]);
-        Assert.Equal(0, h.Total.Proceeds[i]);                 // 賣出的錢已經又買進，不算口袋裡的現金
         Assert.Equal(1200000, h.Total.TotalAssets(i));
         Assert.Equal(200000, h.Total.Pnl(i));
-        // 單檔自己看：A 買進後出清，拿回 100 萬
-        Assert.Equal(1000000, h.Stocks[0].Proceeds[i]);
-        Assert.Equal(1000000, h.Stocks[0].Invested[i]);
+        // 單檔自己看：A 買進後出清，拿回 100 萬 → 淨投入本金 0
+        Assert.Equal(0, h.Stocks[0].Invested[i]);
     }
 
     [Fact]
-    public void 資產快照_賣出多於後續買進_多的錢留在口袋()
+    public void 資產快照_淨投入本金_賣出就扣掉_可以為負()
     {
         var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 100, 0, 0), new("2024-01-03", 0, 100, 150, 0), new("2024-01-04", 0, 130, 150, 0) };
         var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a });
-        Assert.Equal(new double[] { 100, 100, 100 }, h.Total.Invested);   // 後來買 30 用的是賣出的錢
-        Assert.Equal(new double[] { 0, 150, 120 }, h.Total.Proceeds);
+        Assert.Equal(new double[] { 100, -50, -20 }, h.Total.Invested);   // 累計買進 − 累計賣出
+        Assert.Equal(new double[] { 100, 0, 0 }, new[] { h.Total.TotalAssets(0), h.Total.TotalAssets(1), h.Total.TotalAssets(2) });   // 總資產只有市值＋股利
+    }
+
+    [Fact]
+    public void 資產快照_分層加總等於總損益_含部分賣出與股利()
+    {
+        var r = Example();
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = r.Assets });
+        for (int i = 0; i < h.Dates.Count; i++)
+            Assert.Equal(h.Total.Pnl(i), h.Total.RealizedAt(i) + h.Total.Unrealized(i) + h.Total.Dividends[i] - h.Total.InterestAt(i), 1);
+        Assert.Equal(r.Summary.TotalPnl, h.Total.Pnl(h.Dates.Count - 1), 1);
     }
 
     [Fact]
@@ -272,6 +280,11 @@ public class HoldingPnlTests
         Assert.Equal(0, last.Liability, 2);
         Assert.Equal(40000 + 10000 - interest, last.Proceeds, 1);   // 賣 110,000 − 還 60,000 − 利息
         Assert.Equal(s.TotalPnl, last.Proceeds + last.Dividends - last.Invested, 1);
+        // 分層 (已實現／未實現／股利／融資利息) 加起來等於總損益
+        var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = r.Assets });
+        int k = h.Dates.Count - 1;
+        Assert.Equal(h.Total.Pnl(k), h.Total.RealizedAt(k) + h.Total.Unrealized(k) + h.Total.Dividends[k] - h.Total.InterestAt(k), 1);
+        Assert.Equal(s.TotalPnl, h.Total.Pnl(k), 1);
         // 現金流：付自備款 40,000，拿回 110,000 − 還款
         Assert.Equal(40000, r.CashFlows[0].Amount, 2);
         Assert.Equal(-(110000 - 60000 - interest), r.CashFlows[1].Amount, 1);
@@ -283,7 +296,6 @@ public class HoldingPnlTests
         var a = new List<HoldingAssetPoint> { new("2024-01-02", 100, 40, 0, 0, 60), new("2024-01-03", 0, 40, -10, 0, 0) };
         var h = HoldingPnl.AlignAssets(new Dictionary<string, List<HoldingAssetPoint>> { ["A"] = a });
         Assert.Equal(new double[] { 40, 50 }, h.Total.Invested);
-        Assert.Equal(new double[] { 0, 0 }, h.Total.Proceeds);
         Assert.Equal(new double[] { 60, 0 }, h.Total.Liability);
         Assert.Equal(40, h.Total.TotalAssets(0), 2);   // 100 − 60
     }
@@ -294,6 +306,49 @@ public class HoldingPnlTests
         Assert.Equal(("2330", 3000d), ("2330", HoldingPnl.DefaultCosts("2330", "S", 1000, 1000).Tax));
         Assert.True(BrokerCsvParser.IsMargin("融資賣出"));
         Assert.False(BrokerCsvParser.IsMargin("現股賣出"));
+    }
+
+    private static readonly (string, double)[] SplitPrices =
+        { ("2027-01-29", 120), ("2027-02-01", 30.2), ("2027-02-02", 31) };
+
+    [Fact]
+    public void 分割偵測_收盤價掉到約四分之一才算_一般跌停不算()
+    {
+        var splits = HoldingPnl.DetectSplits(SplitPrices);
+        var sp = Assert.Single(splits);
+        Assert.Equal(("2027-02-01", 4), (sp.Date, sp.Multiple));
+        Assert.Empty(HoldingPnl.DetectSplits(new[] { ("2027-01-29", 120.0), ("2027-02-01", 108.0) }));
+        Assert.Empty(HoldingPnl.DetectSplits(new[] { ("2027-01-29", 120.0), ("2027-02-01", 70.0) }));   // 0.58 倍但不接近 1/n
+    }
+
+    [Fact]
+    public void 分割_股數乘n_總成本不變_市值與總損益連續_賣出用新股數()
+    {
+        var trades = new[] { T("2026-06-01", "B", 1000, 100), T("2027-02-10", "S", 2000, 31) };
+        var r = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(),
+            SplitPrices.Prepend(("2026-06-01", 100)), splits: HoldingPnl.DetectSplits(SplitPrices));
+        var row = Assert.Single(r.Splits);
+        Assert.Equal((1000L, 4000L, false), (row.SharesBefore, row.SharesAfter, row.Recorded));
+        Assert.Empty(r.Warnings);
+        // 賣 2000 股＝成本一半 50000，收入 62000 → 已實現 12000；剩 2000 股
+        Assert.Equal(12000, r.Summary.Realized, 2);
+        Assert.Equal(2000, r.Summary.Shares);
+        Assert.Equal(50000, r.Summary.TotalCost, 2);
+        // 分割日市值連續 (4000 × 30.2 = 120800 ≈ 分割前 1000 × 120)
+        var day = r.Assets.Single(a => a.Date == "2027-02-01");
+        Assert.Equal(120800, day.MarketValue, 2);
+        Assert.Equal(100000, day.Invested, 2);
+    }
+
+    [Fact]
+    public void 分割_券商已用配股記錄新增股數_不重複調整()
+    {
+        var trades = new[] { T("2026-06-01", "B", 1000, 100), T("2027-02-03", "D", 3000, 0) };
+        var r = HoldingPnl.Calculate(trades, Array.Empty<StockDividendEntity>(), Array.Empty<HoldingDividendOverrideEntity>(),
+            SplitPrices.Prepend(("2026-06-01", 100)), splits: HoldingPnl.DetectSplits(SplitPrices));
+        Assert.True(Assert.Single(r.Splits).Recorded);
+        Assert.Equal(4000, r.Summary.Shares);
+        Assert.Equal(100000, r.Summary.TotalCost, 2);
     }
 }
 
