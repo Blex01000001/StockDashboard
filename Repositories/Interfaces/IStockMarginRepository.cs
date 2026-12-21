@@ -9,5 +9,8 @@ namespace StockDashboard.Repositories.Interfaces
 
         // 單一股票全部每日融資融券 (由舊到新)
         Task<IEnumerable<StockMarginDailyEntity>> GetByStockIdAsync(string stockId);
+
+        // 全市場最新一筆的日期 (yyyy-MM-dd)；沒有資料為 null
+        Task<string?> GetLastDateAsync();
     }
 }

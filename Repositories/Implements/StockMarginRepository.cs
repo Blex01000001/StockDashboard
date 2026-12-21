@@ -46,5 +46,11 @@ namespace StockDashboard.Repositories.Implements
                 $"SELECT {Columns} FROM StockMarginDaily WHERE StockId = @StockId ORDER BY TradeDate",
                 new { StockId = stockId });
         }
+
+        public async Task<string?> GetLastDateAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            return await connection.ExecuteScalarAsync<string?>("SELECT MAX(TradeDate) FROM StockMarginDaily");
+        }
     }
 }

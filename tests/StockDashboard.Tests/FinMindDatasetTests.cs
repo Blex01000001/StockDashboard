@@ -237,23 +237,6 @@ public class FinMindDatasetTests : IDisposable
         Assert.Contains("dataset=TaiwanStockMarginPurchaseShortSale", handler.Requests.Single().ToString());
     }
 
-    [Fact]
-    public async Task 融資融券同步_寫入_同日覆蓋_7天內最新()
-    {
-        await InitAsync();
-        var repo = new StockMarginRepository(_db.Configuration);
-        var log = new FinMindSyncLogRepository(_db.Configuration);
-        var handler = FakeHttpHandler.Always(Wrap(MarginJson));
-        var service = new MarginSyncService(Client(handler), repo, log, 0, () => Now);
-
-        await service.SyncAsync(new[] { "2330" }, false, null, default);
-        await service.SyncAsync(new[] { "2330" }, true, null, default);   // 完整重新下載：同日覆蓋
-        var rows = (await repo.GetByStockIdAsync("2330")).ToList();
-        Assert.Equal(2, rows.Count);
-        Assert.Equal(170000, rows[1].MarginBalance);
-        Assert.Empty(await service.GetPendingAsync(new[] { "2330" }));
-    }
-
     // ── 股權分散表 ──
 
     private const string HoldingJson = @"

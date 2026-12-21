@@ -22,7 +22,7 @@ namespace StockDashboard.Services
     }
 
     /// <summary>
-    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦集保股權分散 (免費 CSV，每週一次) ⑧重大訊息 (證交所 OpenAPI 當日) ⑨財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表；月資料每月、季資料每季只更新一次)。
+    /// 一鍵更新到今天：依序同步 ①全市場日線 ②三大法人 (證交所，其後接全市場融資融券：證交所＋櫃買中心) ③加權指數 ④費半 ⑤Brent 原油 (Yahoo) ⑥上櫃日線 ⑦集保股權分散 (免費 CSV，每週一次) ⑧重大訊息 (證交所 OpenAPI 當日) ⑨財報與籌碼 (FinMind：除權除息、月營收、資產負債表、現金流量表、本益比、股權分散表；月資料每月、季資料每季只更新一次)。
     /// - 證交所兩步 (日線→三大法人) 與 Yahoo 三步 (加權指數→費半→原油) 各自是一組：組內任何一步出錯就略過同組後面的步驟
     ///   (同一個來源，多半是同一個原因被封鎖，不重試)；另一組不受影響，照常執行
     /// - 上櫃日線：自動找「最近停止更新」的股票 (最後一天落後資料庫最新日期、60 天內、最多 30 檔；多半是上櫃) 用 FinMind 補到今天
@@ -44,16 +44,18 @@ namespace StockDashboard.Services
         private readonly IFinMindDailyUpdateService? _finMindData;
         private readonly ITdccHoldingSyncService? _tdcc;
         private readonly IAnnouncementSyncService? _announcements;
+        private readonly IMarginMarketSyncService? _margin;
         private readonly Func<DateTime> _now;
 
         public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, IFinMindPriceSyncService otcPrice,
-            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null, IAnnouncementSyncService? announcements = null)
-            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData, tdcc, announcements) { }
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null, IAnnouncementSyncService? announcements = null, IMarginMarketSyncService? margin = null)
+            : this(market, institutional, institutionalRepository, index, () => DateTime.Now, otcPrice, oil, finMindData, tdcc, announcements, margin) { }
 
         // 測試用：可指定「現在時間」；不給 otcPrice 就沒有「上櫃日線」這一步
         public DailyUpdateService(IMarketDailySyncService market, IInstitutionalSyncService institutional, IInstitutionalRepository institutionalRepository, IMarketIndexSyncService index, Func<DateTime> now, IFinMindPriceSyncService? otcPrice = null,
-            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null, IAnnouncementSyncService? announcements = null)
+            IYahooOilSyncService? oil = null, IFinMindDailyUpdateService? finMindData = null, ITdccHoldingSyncService? tdcc = null, IAnnouncementSyncService? announcements = null, IMarginMarketSyncService? margin = null)
         {
+            _margin = margin;
             _tdcc = tdcc;
             _announcements = announcements;
             _otcPrice = otcPrice;
@@ -122,6 +124,18 @@ namespace StockDashboard.Services
                     : new DailyStepResult("三大法人", DailyStepStatus.Done, (r.Requests == 0 ? "已是最新" : $"新抓到 {r.DaysWithData} 個交易日、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）") + note);
                 return step;
             });
+
+            // 全市場融資融券 (證交所＋櫃買中心，一天 2 個請求，取代 FinMind 逐檔下載)：與證交所同一組，上一步出錯就略過
+            if (_margin != null)
+            {
+                await Step("融資融券", twseFailed, "證交所上一步出錯，略過 (同一個來源，多半是被封鎖，請稍後再試)", () => twseFailed = true, async report =>
+                {
+                    var r = await _margin.SyncRecentAsync(report, cancellationToken);
+                    return r.Error != null ? new DailyStepResult("融資融券", DailyStepStatus.Failed, $"中斷：{r.Error}")
+                        : r.Cancelled ? new DailyStepResult("融資融券", DailyStepStatus.Cancelled, "已停止")
+                        : new DailyStepResult("融資融券", DailyStepStatus.Done, r.Requests == 0 ? "已是最新" : r.DaysWithData == 0 ? $"沒有新的交易日資料（請求 {r.Requests} 次）" : $"新抓到 {r.DaysWithData} 個交易日（到 {r.LastDate}）、寫入 {r.RowsWritten} 筆（請求 {r.Requests} 次）");
+                });
+            }
 
             // Yahoo 只有「被擋、連不上、請求過多」才讓同一組後面的步驟略過；單一代號查無資料不影響其他
             bool symbolMissing = false;
@@ -206,7 +220,7 @@ namespace StockDashboard.Services
                 });
             }
 
-            // FinMind 財報與籌碼 (除權除息、月營收、資產負債表、現金流量表、本益比、融資融券、股權分散表)：
+            // FinMind 財報與籌碼 (除權除息、月營收、資產負債表、現金流量表、本益比、股權分散表)：
             // 月資料每月、季資料每季只更新一次，其餘 7 天內同步過的略過；同一組，上櫃日線出錯 (多半是額度) 就略過
             if (_finMindData != null)
             {
