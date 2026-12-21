@@ -184,6 +184,7 @@ builder.Services.AddScoped<ITdccHoldingBackfillService, TdccHoldingBackfillServi
 builder.Services.AddScoped<IAnnouncementSyncService, AnnouncementSyncService>();
 builder.Services.AddScoped<IAnnouncementBackfillService, AnnouncementBackfillService>();
 builder.Services.AddScoped<IMarginMarketSyncService, MarginMarketSyncService>();
+builder.Services.AddScoped<IMarginMarketBackfillService, MarginMarketBackfillService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
 builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)

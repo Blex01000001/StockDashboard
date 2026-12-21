@@ -158,4 +158,46 @@ public class MarginMarketTests : IDisposable
         await service.SyncRecentAsync(null, default);
         Assert.Equal("twse 12-14", fake.Calls[0]);   // 12-14 (週一) 起，週末略過
     }
+
+    // ── 歷史回補 ──
+
+    private static List<StockMarginDailyEntity> Many(string date, int n) =>
+        Enumerable.Range(0, n).Select(i => new StockMarginDailyEntity { StockId = $"S{i:D4}", TradeDate = date, MarginBalance = 1 }).ToList();
+
+    [Fact]
+    public async Task 回補_由新到舊_略過抓齊的日期_假日與櫃買缺資料不寫入()
+    {
+        var repo = await InitAsync();
+        await repo.UpsertAsync(Many("2026-12-18", 600));    // 抓齊 → 略過
+        await repo.UpsertAsync(Many("2026-12-17", 3));      // FinMind 零星資料 → 重抓覆蓋
+        var fake = new FakeClient();
+        foreach (var d in new[] { "2026-12-17", "2026-12-16" }) fake.TwseDays.Add(d);
+        fake.TpexDays.Add("2026-12-17");                    // 12-16 櫃買沒資料；12-15 假日
+        var service = new MarginMarketBackfillService(fake, repo, 0, () => new DateTime(2026, 12, 18));
+
+        var r = await service.BackfillAsync(1, null, default);
+
+        Assert.Null(r.Error);
+        Assert.Equal((1, 1, 1, 2), (r.DaysWritten, r.DaysSkipped, r.OtcMissing, r.RowsWritten));
+        Assert.Equal("2026-12-17", r.OldestDate);
+        Assert.Equal("twse 12-17", fake.Calls[0]);          // 12-18 抓齊略過，由新到舊從 12-17 開始
+        Assert.Equal(2, (await repo.GetByStockIdAsync("2330")).Count() + (await repo.GetByStockIdAsync("6488")).Count());
+        Assert.Contains("2026-12-17", (await repo.GetCompleteDatesAsync(1)));
+    }
+
+    [Fact]
+    public async Task 回補_錯誤立即停止_取消回報已停止()
+    {
+        var repo = await InitAsync();
+        var fake = new FakeClient { Throw = true };
+        var failed = await new MarginMarketBackfillService(fake, repo, 0, () => new DateTime(2026, 12, 18)).BackfillAsync(1, null, default);
+        Assert.Contains("blocked", failed.Error);
+        Assert.Single(fake.Calls);
+
+        var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var stopped = await new MarginMarketBackfillService(new FakeClient(), repo, 0, () => new DateTime(2026, 12, 18)).BackfillAsync(1, null, cts.Token);
+        Assert.True(stopped.Cancelled);
+        Assert.Null(stopped.Error);
+    }
 }

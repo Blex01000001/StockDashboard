@@ -52,5 +52,13 @@ namespace StockDashboard.Repositories.Implements
             using var connection = new SqliteConnection(_connectionString);
             return await connection.ExecuteScalarAsync<string?>("SELECT MAX(TradeDate) FROM StockMarginDaily");
         }
+
+        public async Task<HashSet<string>> GetCompleteDatesAsync(int minRows)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            var dates = await connection.QueryAsync<string>(
+                "SELECT TradeDate FROM StockMarginDaily GROUP BY TradeDate HAVING COUNT(*) >= @MinRows", new { MinRows = minRows });
+            return dates.ToHashSet(StringComparer.Ordinal);
+        }
     }
 }
