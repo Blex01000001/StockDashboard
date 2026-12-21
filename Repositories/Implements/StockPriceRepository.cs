@@ -143,16 +143,21 @@ namespace StockDashboard.Repositories.Implements
             return rows.ToDictionary(r => r.Month, r => r.LastDate);
         }
 
-        public async Task<List<string>> GetStalledStockIdsAsync(int windowDays, int max)
+        public async Task<List<string>> GetStalledStockIdsAsync(int windowDays, int max, int minTradingDaysBehind = 2)
         {
             using var connection = new SqliteConnection(_connectionString);
-            string? newest = await connection.ExecuteScalarAsync<string?>("SELECT MAX(TradeDate) FROM StockDailyPrice");
-            if (newest == null || !DateTime.TryParse(newest, out var newestDate)) return new List<string>();
+            // 資料庫裡最新的幾個交易日 (全市場有任何一檔有資料的日期)；落後幾個交易日以此計算
+            var recent = (await connection.QueryAsync<string>(
+                "SELECT DISTINCT TradeDate FROM StockDailyPrice ORDER BY TradeDate DESC LIMIT @N",
+                new { N = Math.Max(1, minTradingDaysBehind) })).ToList();
+            if (recent.Count == 0 || !DateTime.TryParse(recent[0], out var newestDate)) return new List<string>();
+            // 只有「最新一天沒成交」的股票 (特別股、反向 ETF 等) 不算停止更新：最後一筆要早於「往前第 N 個交易日」才算
+            string cutoff = recent[^1];
             var rows = await connection.QueryAsync<string>(
                 @"SELECT StockId FROM StockDailyPrice GROUP BY StockId
-                  HAVING MAX(TradeDate) < @Newest AND MAX(TradeDate) >= @Earliest
+                  HAVING MAX(TradeDate) < @Cutoff AND MAX(TradeDate) >= @Earliest
                   ORDER BY MAX(TradeDate) DESC, StockId LIMIT @Max",
-                new { Newest = newest, Earliest = newestDate.AddDays(-windowDays).ToString("yyyy-MM-dd"), Max = max });
+                new { Cutoff = cutoff, Earliest = newestDate.AddDays(-windowDays).ToString("yyyy-MM-dd"), Max = max });
             return rows.ToList();
         }
 

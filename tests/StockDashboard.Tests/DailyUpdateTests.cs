@@ -422,7 +422,23 @@ public sealed class StalledStocksTests : IDisposable
             P("1111", "2025-01-01"),               // 太久以前：不算
         });
 
-        Assert.Equal(new[] { "9999", "6423" }, await repo.GetStalledStockIdsAsync(60, 30));
-        Assert.Equal(new[] { "9999" }, await repo.GetStalledStockIdsAsync(60, 1));
+        Assert.Equal(new[] { "9999", "6423" }, await repo.GetStalledStockIdsAsync(60, 30, 1));
+        Assert.Equal(new[] { "9999" }, await repo.GetStalledStockIdsAsync(60, 1, 1));
+    }
+
+    [Fact]
+    public async Task 只有最新一天沒成交的不算停止更新()
+    {
+        await DatabaseInitializer.InitializeAsync(_db.Configuration, NullLogger.Instance);
+        var repo = new StockPriceRepository(_db.Configuration);
+        StockDailyPriceEntity P(string id, string date) => new() { StockId = id, TradeDate = date, Volume = 1, ClosePrice = 1 };
+        await repo.UpsertPricesAsync(new[]
+        {
+            P("2330", "2026-12-18"), P("2330", "2026-12-21"),
+            P("2891B", "2026-12-18"),                            // 只缺 12-21 一個交易日：不算 (特別股常整天沒成交)
+            P("6423", "2026-12-17"),                             // 缺 12-18 與 12-21 兩個交易日：算
+        });
+
+        Assert.Equal(new[] { "6423" }, await repo.GetStalledStockIdsAsync(60, 30));
     }
 }

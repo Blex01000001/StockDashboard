@@ -20,6 +20,7 @@ namespace StockDashboard.Services
         public override string Dataset => DatasetName;
         public override string Label => "本益比／殖利率／股價淨值比";
         public override int FreshDays => 7;
+        protected override bool SkipEtf => true;   // ETF 沒有 EPS／淨值比，回補時略過 (單檔手動同步不受影響)
         protected override DateTime EarliestDate => new(2005, 1, 1);
         protected override int OverlapDays => 7;
 
