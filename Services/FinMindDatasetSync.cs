@@ -41,6 +41,8 @@ namespace StockDashboard.Services
         public abstract string Dataset { get; }
         public abstract string Label { get; }
         public virtual int RequestsPerStock => 1;
+        /// <summary>true = 「全部回補／一鍵更新」略過 ETF (00 開頭)：該資料集對 ETF 沒有意義 (例如本益比、股價淨值比)</summary>
+        protected virtual bool SkipEtf => false;
         public abstract int FreshDays { get; }
         public virtual DateTime FreshSince(DateTime today) => today.Date.AddDays(-FreshDays);
         protected abstract DateTime EarliestDate { get; }
@@ -61,7 +63,8 @@ namespace StockDashboard.Services
         {
             string from = FreshSince(_now()).ToString("yyyy-MM-dd");
             var synced = await _log.GetSyncedAsync(Dataset);
-            return stockIds.Where(id => !(synced.TryGetValue(id, out var last) && string.CompareOrdinal(last, from) >= 0)).ToList();
+            return stockIds.Where(id => !(SkipEtf && id.StartsWith("00", StringComparison.Ordinal)))
+                .Where(id => !(synced.TryGetValue(id, out var last) && string.CompareOrdinal(last, from) >= 0)).ToList();
         }
 
         public async Task<FinMindSyncResult> SyncAsync(IReadOnlyList<string> stockIds, bool fullReload, IProgress<FinMindSyncProgress>? progress, CancellationToken cancellationToken)
