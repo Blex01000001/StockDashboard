@@ -97,6 +97,14 @@ builder.Services.AddHttpClient<IMarketIndexApiClient, MarketIndexApiClient>(clie
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 
+// ── 外部 API：證交所 + 櫃買中心 全市場每日融資融券 (一天 2 個請求) ──
+builder.Services.AddHttpClient<IMarginMarketApiClient, MarginMarketApiClient>(client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+
 // ── 外部 API：櫃買中心開放資料 (櫃買指數近期日收盤；Yahoo 的 ^TWOII 已下架) ──
 builder.Services.AddHttpClient<ITpexIndexApiClient, TpexIndexApiClient>(client =>
 {
@@ -175,6 +183,7 @@ builder.Services.AddScoped<ITdccHoldingSyncService, TdccHoldingSyncService>();
 builder.Services.AddScoped<ITdccHoldingBackfillService, TdccHoldingBackfillService>();
 builder.Services.AddScoped<IAnnouncementSyncService, AnnouncementSyncService>();
 builder.Services.AddScoped<IAnnouncementBackfillService, AnnouncementBackfillService>();
+builder.Services.AddScoped<IMarginMarketSyncService, MarginMarketSyncService>();
 builder.Services.AddScoped<IDailyUpdateService, DailyUpdateService>();
 builder.Services.AddScoped<IFinMindDailyUpdateService, FinMindDailyUpdateService>();
 builder.Services.AddSingleton<IDailyUpdateRunner, DailyUpdateRunner>();            // 一鍵更新 (單例：關閉頁面也繼續跑)
@@ -186,7 +195,6 @@ builder.Services.AddScoped<IFinMindDatasetSync, MonthRevenueSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, BalanceSheetSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, CashFlowSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, ValuationSyncService>();
-builder.Services.AddScoped<IFinMindDatasetSync, MarginSyncService>();
 builder.Services.AddScoped<IFinMindDatasetSync, HoldingLevelSyncService>();
 builder.Services.AddScoped<IFinMindPriceSyncService, FinMindPriceSyncService>();
 builder.Services.AddScoped<IScanRequestBuilder, ScanRequestBuilder>();
