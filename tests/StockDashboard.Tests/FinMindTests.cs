@@ -313,8 +313,8 @@ public class FinMindPriceTests : IDisposable
     public async Task 最近停止更新的股票當天查過就不再查()
     {
         var (repo, api) = await InitAsync();
-        // 2330 是最新日期；6423 落後 → 屬於「最近停止更新」
-        await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "2330", TradeDate = "2026-02-05", Volume = 1, ClosePrice = 1000 } });
+        // 2330 是最新日期；6423 落後兩個交易日 → 屬於「最近停止更新」
+        await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "2330", TradeDate = "2026-02-04", Volume = 1, ClosePrice = 1000 }, new StockDailyPriceEntity { StockId = "2330", TradeDate = "2026-02-05", Volume = 1, ClosePrice = 1000 } });
         await repo.UpsertPricesAsync(new[] { new StockDailyPriceEntity { StockId = "6423", TradeDate = "2026-02-03", Volume = 1, ClosePrice = 85 } });
         api.Empty = true;   // FinMind 還沒有新資料：沒有紀錄就會每次都重抓
         var log = new FinMindSyncLogRepository(_db.Configuration);

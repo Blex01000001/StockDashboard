@@ -10,9 +10,9 @@ namespace StockDashboard.Repositories.Interfaces
         Task<Dictionary<string, string>> GetMonthLastDatesAsync(string stockId);
 
         // 是否已經追溯到該股票的上市日 (往前連續多個月沒有資料)
-        // 「最近停止更新」的股票：最後一天早於資料庫最新日期、但在最新日期往前 windowDays 天內，最近停的排前面，最多 max 檔
+        // 「最近停止更新」的股票：最後一天落後資料庫最新日期至少 minTradingDaysBehind 個交易日 (預設 2：只有最新一天沒成交的不算)、但在最新日期往前 windowDays 天內，最近停的排前面，最多 max 檔
         // (上櫃股票不在證交所全市場日線裡，最後一天會落後；停牌或剛下市的也會出現)
-        Task<List<string>> GetStalledStockIdsAsync(int windowDays, int max);
+        Task<List<string>> GetStalledStockIdsAsync(int windowDays, int max, int minTradingDaysBehind = 2);
 
         Task<bool> IsHistoryReachedAsync(string stockId);
 

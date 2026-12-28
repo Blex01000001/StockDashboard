@@ -214,6 +214,16 @@ public class FinMindDatasetTests : IDisposable
         Assert.Equal(2, (await repo.GetByStockIdAsync("2330")).Count());   // 同日覆蓋，不重複
     }
 
+    [Fact]
+    public async Task 本益比回補略過ETF_其他資料集不受影響()
+    {
+        await InitAsync();
+        var log = new FinMindSyncLogRepository(_db.Configuration);
+        var per = new ValuationSyncService(Client(FakeHttpHandler.Always(Wrap(PerJson))), new StockValuationRepository(_db.Configuration), log, 0, () => Now);
+
+        Assert.Equal(new[] { "2330", "6188" }, await per.GetPendingAsync(new[] { "2330", "00878", "6188", "00902" }));
+    }
+
     // ── 融資融券 ──
 
     private const string MarginJson = @"
