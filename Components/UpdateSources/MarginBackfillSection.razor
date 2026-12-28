@@ -1,0 +1,41 @@
+@* 全市場融資融券：每日由一鍵更新累積 (證交所＋櫃買中心)，這裡可回補最近幾年的歷史 *@
+<section class="source-group">
+    <div class="source-header">
+        <span class="source-name">💳 融資融券</span>
+        <span class="source-note">免費、免金鑰；每日資料由一鍵更新累積（證交所＋櫃買中心，一個交易日 2 個請求），這裡可回補歷史</span>
+    </div>
+
+    <div class="update-grid">
+        <div class="card-box card-wide">
+            <h3 class="card-title">📊 回補全市場融資融券歷史</h3>
+            <div class="api-url"><code>twse.com.tw — MI_MARGN ／ tpex.org.tw — margin/balance</code></div>
+            <p class="description">
+                由新到舊逐個平日請求，一個交易日 2 個請求、間隔約 2.5 秒（補 1 年約 20 分鐘、5 年約 1.7 小時）。
+                已抓齊的日期會略過，可隨時停止、再按一次接著做；被封鎖或出錯立即停止不重試，已存的保留。
+                寫入 <code class="code-tag">StockMarginDaily</code>（單位：張）。證交所同步一次只跑一個，別的同步在跑時請稍候。
+            </p>
+
+            <div class="list-sync-row">
+                <select @bind="Years" class="dark-input" disabled="@IsRunning">
+                    @foreach (var y in new[] { 1, 2, 3, 5, 10 })
+                    {
+                        <option value="@y">最近 @y 年</option>
+                    }
+                </select>
+                @if (IsRunning)
+                {
+                    <button @onclick="Stop" class="action-btn stop-btn">⏹ 停止</button>
+                }
+                else
+                {
+                    <button @onclick="Start" class="action-btn" disabled="@(Gate.Current != null)" title="@(Gate.Current == null ? null : $"「{Gate.Current}」正在進行，請等它跑完或停止後再開始")">🔄 回補歷史</button>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(StatusMessage))
+            {
+                <div class="status-box @(IsError ? "error" : "success")">@StatusMessage</div>
+            }
+        </div>
+    </div>
+</section>
