@@ -12,7 +12,7 @@
 
 3. 【先討論】還原股價：型態掃描與技術圖表已有「還原股價」開關（型態掃描預設還原、技術圖表預設原始價）；`/stock-compare` 也已有開關（預設原始價）；尚未做：技術圖表預設是否也改還原價、還原價與看盤軟體的對照（TWSE 參考價含現增／配股的『權』是否正確）。
 
-10. 【使用者】實測不開 Visual Studio 的 BAT：雙擊 `tools\update-data.bat`（一鍵更新，第一次會順便把加權指數歷史補到 1997 年）確認能跑完、結束碼 0；想每天自動更新可用 Windows「工作排程器」排程 `tools\update-data.bat /silent`（收盤後約 15:30 以後）；`tools\start-dashboard.bat` 啟動網站、`tools\backfill-daily.bat` 回補日線（Ctrl+C 暫停、再跑續跑）。BAT 用 `dotnet run -c Release`，第一次會先建置一次（較慢）。
+10. 【使用者】實測不開 Visual Studio 的 BAT：雙擊 `tools\update-data.bat`（一鍵更新，第一次會順便把加權指數歷史補到 1997 年）確認能跑完、結束碼 0；想每天自動更新可用 Windows「工作排程器」排程 `tools\update-data.bat /silent`（收盤後約 15:30 以後）；`tools\start-dashboard.bat` 啟動網站（啟動前自動從 GitHub master 拉最新程式，`/noupdate` 可跳過；`update-app.bat` 未在 Windows 實測，請確認有顯示「Already up to date」或更新清單）、`tools\backfill-daily.bat` 回補日線（Ctrl+C 暫停、再跑續跑）。BAT 用 `dotnet run -c Release`，第一次會先建置一次（較慢）。
 
 13. 【先討論】機器學習下一步：MLP（PyTorch，RTX 3060 用 CUDA 版；`ml/stockml/trainers/mlp_trainer.py` 已寫好但沙盒裝不到 PyTorch，尚未實測）、walk-forward（滾動重訓）、特徵重要度 SHAP、籌碼（三大法人）／原油／費半特徵、依分數調整部位。
 
